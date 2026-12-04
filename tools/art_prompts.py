@@ -215,6 +215,9 @@ ITEMS = {
     "Runestone Bandolier": "a leather bandolier laid out flat in a wide open U, five stitched pockets spaced along it, a "
                        "jagged crystal shard standing out of each, buckle tarnished, stitching coming loose. Seen from "
                        "the front, the whole bandolier in clear view",
+    "Magic Compass": "a round brass pocket compass standing upright, lid open, one long needle pointing off to the side, a "
+                     "blank dial without letters, a thin curl of smoke rising from the needle, the case dented and worn. "
+                     "Front view, the whole compass in clear view",
     "Holy Amulet": "a round amulet hanging from a leather cord, the cord in a clean V above it, a sunburst carved on "
                    "its face, a small chip missing from the rim. Front view, the whole amulet and cord in clear view",
     "Boots of the Long Stride": "a pair of tall worn leather riding boots standing side by side, spaced apart, small "

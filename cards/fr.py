@@ -31,7 +31,7 @@ NAMES = {
     "Writ of Favor": "Lettre d'introduction", "Greater Potion of Healing": "Potion de soins supérieurs",
     "Restorative Salve": "Onguent réparateur", "Pocket Sand": "Sable de poche",
     "Alchemist's Fire Recipe": "Recette de feu grégeois", "Druid's Totem": "Totem druidique",
-    "Arcane Crystal": "Cristal arcanique", "Healer's Kit": "Trousse de soins",
+    "Arcane Crystal": "Cristal arcanique", "Healer's Kit": "Trousse de soins", "Magic Compass": "Boussole magique",
     # Runes
     "Springheel": "Bond", "Stone Blood": "Sang de pierre", "Iron Will": "Volonté de fer",
     "Clear Mind": "Esprit clair", "Cleave": "Enchaînement", "Steady Aim": "Visée juste",
@@ -238,6 +238,12 @@ TEXT = {
         "**Réaction (2/C.R.)**, quand une attaque vous touche : +2 à la Défense visée contre cette attaque, ce qui peut la transformer en échec.",
     "**Action (1/L.R.)**, in a settlement where the guild operates: a contact finds you within 1 hour. They share one fact the guild would know, or hide you for a night.":
         "**Action (1/L.R.)**, dans une localité où la guilde opère : un contact vous trouve dans l'heure. Il vous révèle un fait que la guilde connaîtrait, ou vous cache pour une nuit.",
+    "**Enchant:** during a long rest, burn over the needle a piece of the creature or object you seek: blood or hair, a splinter or a thread. The piece is consumed.":
+        "**Enchanter :** pendant un long repos, brûlez au-dessus de l'aiguille un morceau de la créature ou de l'objet que vous cherchez : sang ou cheveux, écharde ou fil. Le morceau est consumé.",
+    "From then on, the needle points to it, at any distance: a direction, never how far. It follows a dead creature's body.":
+        "Dès lors, l'aiguille pointe vers sa cible, à n'importe quelle distance : une direction, jamais un éloignement. Elle suit le corps d'une créature morte.",
+    "It can be enchanted again only once the needle has touched what it points to, or that thing is destroyed.":
+        "La boussole ne peut être enchantée de nouveau qu'une fois que l'aiguille a touché sa cible, ou que celle-ci est détruite.",
     "While it's in your Pack, your Pack holds up to 5 Runestones instead of 3.":
         "Tant qu'elle est dans votre Sac, il contient jusqu'à 5 Pierres runiques au lieu de 3.",
     "Your Cues reach 90 ft instead of 60 ft.": "Vos Répliques portent à 36 m au lieu de 24 m.",
@@ -630,6 +636,7 @@ LORE = {
     # jewelry
     "A band of cold silver. It tightens around the finger just before the blow lands.": "Un anneau d'argent froid. Il se resserre sur le doigt juste avant que le coup ne porte.",
     "Press it into wax and doors open. Lose it, and someone comes asking why.": "Pressez-la dans la cire et les portes s'ouvrent. Perdez-la, et quelqu'un viendra demander pourquoi.",
+    "It has no use for north. It remembers the smoke, and turns toward what is missing.": "Le nord ne l'intéresse pas. Elle se souvient de la fumée, et se tourne vers ce qui manque.",
     "Leather straps padded for stone. Runestones knock softly against each other as you walk.": "Des sangles de cuir rembourrées pour la pierre. Les Pierres runiques s'entrechoquent doucement à chaque pas.",
     "A blessed token on a worn cord. Prayers spoken over it seem to travel further.": "Un médaillon béni sur un cordon usé. Les prières dites sur lui semblent porter plus loin.",
     "Soft boots that never wear out. Every few steps, one lands farther than it should.": "Des bottes souples qui ne s'usent jamais. Tous les quelques pas, l'un d'eux tombe plus loin qu'il ne devrait.",

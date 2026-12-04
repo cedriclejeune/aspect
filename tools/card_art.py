@@ -777,7 +777,7 @@ ART = {
     "Boots of the Long Stride": boots, "Ring of Sparks": ring_of_sparks,
     "Dancer's Bells": lambda: P("M14 30 Q50 60 86 30", sw=2.4, extra=f' stroke="{CRIMSON}"') + "".join(C(x, y, 9, GOLD) + C(x, y + 4, 2, INK, 0) for x, y in ((26, 48), (50, 58), (74, 48))),
     "Potion of Healing": flask, "Greater Potion of Healing": lambda: flask(CRIMSON, big=True) + star(50, 62, 10, 5, .45, GOLD),
-    "Coin Pouch": pouch, "Pocket Sand": pocket_sand, "Writ of Favor": scroll, "Alchemist's Fire Recipe": fire_flask,
+    "Coin Pouch": pouch, "Pocket Sand": pocket_sand, "Writ of Favor": scroll, "Magic Compass": compass, "Alchemist's Fire Recipe": fire_flask,
     # Runes
     "Springheel": springheel, "Stone Blood": stone_blood, "Iron Will": iron_will, "Clear Mind": clear_mind, "Cleave": cleave,
     "Steady Aim": steady_aim, "Shield Bash": shield_bash, "Battle Hymn": battle_hymn, "Rallying Cry": banner, "Shield Wall": shield_wall, "Wolfpack": pack_hunter,

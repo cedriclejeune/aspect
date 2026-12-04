@@ -152,6 +152,11 @@ ITEMS = [
     card("Alchemist's Fire Recipe", "II", "gear", "Recipe · 3 flasks", ["**Reaction:** throw a flask up to 30 ft. Make one attack (DEX or INT + 3) against the DEX Defense of each creature within 5 ft of the impact: 2d6 Fire on a hit, half on a miss."], group="loot", uses=3),
     card("Runestone Bandolier", "I", "gear", "Container", ["While it's in your Pack, your Pack holds up to 5 Runestones instead of 3."]),
     card("Healer's Kit", "I", "gear", "Consumable", ["**Action:** tend a creature within 5 ft. It regains 1d4 HP."], copies=2),
+    card("Magic Compass", "II", "gear", "Container", [
+        "**Enchant:** during a long rest, burn over the needle a piece of the creature or object you seek: blood or hair, a splinter or a thread. The piece is consumed.",
+        "From then on, the needle points to it, at any distance: a direction, never how far. It follows a dead creature's body.",
+        "It can be enchanted again only once the needle has touched what it points to, or that thing is destroyed.",
+    ], group="loot"),
 ]
 
 
@@ -746,6 +751,7 @@ LORE = {
     "Pocket Sand": "The oldest trick there is. It still works.",
     "Alchemist's Fire Recipe": "Three corked flasks and the knowledge to fill them. Keep them away from the campfire.",
     "Healer's Kit": "Linen, thread, a bone needle and a pot of salve. Enough to keep a friend breathing.",
+    "Magic Compass": "It has no use for north. It remembers the smoke, and turns toward what is missing.",
     # Runes: a line about the power, never about a former owner (DESIGN 4)
     "Springheel": "The ground lets go of you a little sooner, and takes you back a little later.",
     "Stone Blood": "Blood gone thick and slow as stone. Poison sinks into it and goes no further.",

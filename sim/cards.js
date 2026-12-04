@@ -297,6 +297,30 @@ globalThis.BEARERS_CARDS = {
    ],
    "fx": []
   },
+  "C-II-01": {
+   "id": "C-II-01",
+   "name": "Magic Compass",
+   "rank": "II",
+   "kind": "gear",
+   "type": "Container",
+   "kw": [
+    "Container"
+   ],
+   "text": [
+    "**Enchant:** during a long rest, burn over the needle a piece of the creature or object you seek: blood or hair, a splinter or a thread. The piece is consumed.",
+    "From then on, the needle points to it, at any distance: a direction, never how far. It follows a dead creature's body.",
+    "It can be enchanted again only once the needle has touched what it points to, or that thing is destroyed."
+   ],
+   "strip": {},
+   "group": "loot",
+   "sym": [
+    "STR",
+    "DEX",
+    "INT",
+    "WIL"
+   ],
+   "fx": []
+  },
   "D-I-01": {
    "id": "D-I-01",
    "name": "Acolyte's Litany",
