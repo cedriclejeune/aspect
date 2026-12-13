@@ -100,6 +100,14 @@ ANIMAL_STYLE = """Style:
 - a real animal, true to its anatomy, scruffy and characterful
 - one whole animal alone, no people, short ground shadow
 - white background, no frame, no text"""
+SEA_STYLE = """Style:
+- pen and ink, Chris Riddell
+- black line on white, no grey
+- varied contour lines, sparse hatching in shadows only
+- mostly untouched white paper
+- grotesque, menacing, characterful
+- the sea as a few simple wave lines at the bottom, no horizon fill
+- white background, no frame, no text"""
 ITEM_STYLE = """Style:
 - pen and ink, Chris Riddell
 - black line on white, no grey
@@ -276,8 +284,10 @@ def table(items):
 
 def style_of(name, style):
     """ANIMAL_STYLE for the beasts in art_prompts.ANIMALS: the figure lines (caricature, big hands and feet) turned the hawk
-    into a man-bird."""
+    into a man-bird. SEA_STYLE for the sea monsters in art_prompts.SEA."""
     import art_prompts
+    if name in art_prompts.SEA:  # sea monsters rise from the waves: no "full-body figure, ground shadow"
+        return SEA_STYLE
     return ANIMAL_STYLE if name in art_prompts.ANIMALS else style
 
 

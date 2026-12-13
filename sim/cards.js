@@ -8435,6 +8435,179 @@ globalThis.BEARERS_CARDS = {
     "HP": 59,
     "SPD": 40
    }
+  },
+  {
+   "name": "Kraken",
+   "body": {
+    "STR": 7,
+    "DEX": 0,
+    "INT": 2,
+    "WIL": 4,
+    "HP": 140,
+    "SPD": 60,
+    "size": "Gargantuan"
+   },
+   "carries": [
+    "T-II-03",
+    "T-II-07"
+   ],
+   "bonus": {},
+   "extraDice": 0,
+   "recharge": {},
+   "powers": [],
+   "senses": {
+    "darkvision": 120
+   },
+   "alert": false,
+   "boss": true,
+   "leader": false,
+   "own": [
+    "**Sea Beast:** swims at full Speed, never leaves the water.",
+    "**Tentacles:** a foe each, acting on its turn: 4 when it hunts, 8 in its lair. While one is up, it has cover.",
+    "**Driven Off:** hunting, it flees once half its Tentacles are cut off. In its lair it never flees, and one grows back each turn.",
+    "**Beak:** reach 10 ft. +10 to hit, 3d10 + 7 Physical.",
+    "**Capsize (Recharge 5–6):** action. Attack (+8) against the DEX Defense of each creature on a ship within 15 ft: **Prone**; overboard on a hit by 5 or more.",
+    "**Ink Cloud (1/S.R.):** reaction, when hurt. Ink blocks sight within 30 ft; it swims off without provoking."
+   ],
+   "ownFx": [
+    {
+     "id": "foe-kraken#0",
+     "name": "Beak",
+     "use": "action",
+     "reach": 10,
+     "target": "enemy",
+     "atk": {
+      "flat": 10,
+      "vs": "weapon"
+     },
+     "do": [
+      {
+       "dmg": "3d10+7",
+       "type": "Physical"
+      }
+     ]
+    },
+    {
+     "id": "foe-kraken#1",
+     "name": "Capsize",
+     "use": "action",
+     "recharge": 5,
+     "reach": 15,
+     "target": "enemies",
+     "atk": {
+      "flat": 8,
+      "vs": "DEX"
+     },
+     "do": [
+      {
+       "cond": "Prone"
+      }
+     ]
+    },
+    {
+     "id": "foe-kraken#2",
+     "name": "Tentacles",
+     "use": "passive",
+     "hunt": 4,
+     "lair": 8
+    },
+    {
+     "id": "foe-kraken#3",
+     "name": "Ink Cloud",
+     "use": "reaction",
+     "uses": "1/SR",
+     "target": "self",
+     "area": 30,
+     "do": [
+      {
+       "move": "safe",
+       "ft": 60
+      }
+     ]
+    }
+   ],
+   "totals": {
+    "STR": 7,
+    "DEX": 0,
+    "INT": 2,
+    "WIL": 4,
+    "STRd": 17,
+    "DEXd": 10,
+    "INTd": 12,
+    "WILd": 14,
+    "HP": 148,
+    "SPD": 60
+   }
+  },
+  {
+   "name": "Kraken Tentacle",
+   "body": {
+    "STR": 5,
+    "DEX": 2,
+    "INT": -4,
+    "WIL": 0,
+    "HP": 30,
+    "SPD": 0,
+    "size": "Huge"
+   },
+   "carries": [],
+   "bonus": {},
+   "extraDice": 0,
+   "recharge": {},
+   "powers": [],
+   "senses": {},
+   "alert": false,
+   "boss": false,
+   "leader": false,
+   "own": [
+    "**Limb:** part of the Kraken. It acts on the Kraken's turn, never moves from where it rose and never checks Morale. At 0 HP it is cut off; its damage doesn't hurt the Kraken.",
+    "**Grab:** reach 15 ft. +8 to hit, 2d6 + 5 Physical, and the target is **Grappled** and **Restrained** by it. It holds one creature at a time.",
+    "**Crush:** action. The creature it holds takes 2d6 + 5 Physical, no roll.",
+    "**Drag Under:** at the end of its turn, it pulls the creature it holds 15 ft, into the water if it can. Underwater, that creature can't breathe."
+   ],
+   "ownFx": [
+    {
+     "id": "foe-kraken-tentacle#0",
+     "name": "Limb",
+     "use": "passive",
+     "fearless": true
+    },
+    {
+     "id": "foe-kraken-tentacle#1",
+     "name": "Grab",
+     "use": "action",
+     "reach": 15,
+     "target": "enemy",
+     "atk": {
+      "flat": 8,
+      "vs": "weapon"
+     },
+     "do": [
+      {
+       "dmg": "2d6+5",
+       "type": "Physical"
+      },
+      {
+       "cond": "Grappled"
+      },
+      {
+       "cond": "Restrained"
+      }
+     ]
+    }
+   ],
+   "totals": {
+    "STR": 5,
+    "DEX": 2,
+    "INT": -4,
+    "WIL": 0,
+    "STRd": 15,
+    "DEXd": 12,
+    "INTd": 6,
+    "WILd": 10,
+    "HP": 30,
+    "SPD": 0
+   }
   }
  ],
  "frames": [

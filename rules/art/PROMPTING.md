@@ -101,6 +101,11 @@ Every prompt is built as: **subject**, then **style list**, then **reference lin
 - **Avoid "a few small solid black fills".** It caused a stray black rectangle on clothing twice.
   The wording now is "solid black only in the deepest shadows".
 
+- **Sea monsters use SEA_STYLE** (`art_prompts.SEA`): STYLE's "one full-body figure alone, short ground shadow" fights a
+  creature rising from water. "The sea as a few simple wave lines at the bottom" gave clean, light water every time (Kraken, 2026-12-12).
+- **"No head and no body visible" with several tentacles** still left one loose tentacle tip floating in the air. Say
+  "every tentacle joined to the water" if it matters.
+
 ## Characters (the players' Bearers)
 
 The campaign's Bearers are drawn from their 3D-printed minis (Eldritch Foundry STL exports in `Campagnes/<campaign>/Models/`),

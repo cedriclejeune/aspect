@@ -93,6 +93,7 @@ NAMES = {
     "Goblin Boss": "Chef gobelin", "Gnoll": "Gnoll", "Shadow": "Ombre", "Dire Wolf": "Loup sanguinaire", "Ghoul": "Goule",
     "Bugbear": "Gobelours", "Animated Armor": "Armure animée", "Harpy": "Harpie", "Brown Bear": "Ours brun",
     "Gelatinous Cube": "Cube gélatineux", "Owlbear": "Ours-hibou",
+    "Kraken": "Kraken", "Kraken Tentacle": "Tentacule de kraken",
     # Rank II WIL decks (from festive-hypatia)
     "Herald's Repertoire": 'Répertoire du héraut',
     "Vicar's Litany": 'Litanie du vicaire',
@@ -550,6 +551,25 @@ TEXT = {
         "**Engloutissement (Recharge 5–6) :** action. Attaque (+4) contre la Défense d'AGI d'une créature à 2 m ou moins : 3d6 Poison, et elle est **Entravée** dans le cube pendant 2 tours.",
     "**Beak:** +7 to hit, 1d10 + 5 Physical.": "**Bec :** +7 au toucher, 1d10 + 5 Physique.",
     "**Claws:** +7 to hit, 2d8 + 5 Physical.": "**Griffes :** +7 au toucher, 2d8 + 5 Physique.",
+    "**Sea Beast:** swims at full Speed, never leaves the water.":
+        "**Bête des mers :** nage à pleine Vitesse, ne quitte jamais l'eau.",
+    "**Tentacles:** a foe each, acting on its turn: 4 when it hunts, 8 in its lair. While one is up, it has cover.":
+        "**Tentacules :** un adversaire chacun, qui agit à son tour : 4 quand il chasse, 8 dans son antre. Tant qu'il en reste un, il est à l'abri.",
+    "**Driven Off:** hunting, it flees once half its Tentacles are cut off. In its lair it never flees, and one grows back each turn.":
+        "**Repoussé :** en chasse, il fuit dès que la moitié de ses Tentacules sont tranchés. Dans son antre, il ne fuit jamais, et un repousse à chaque tour.",
+    "**Beak:** reach 10 ft. +10 to hit, 3d10 + 7 Physical.": "**Bec :** allonge 3 m. +10 au toucher, 3d10 + 7 Physique.",
+    "**Capsize (Recharge 5–6):** action. Attack (+8) against the DEX Defense of each creature on a ship within 15 ft: **Prone**; overboard on a hit by 5 or more.":
+        "**Chavirer (Recharge 5–6) :** action. Attaque (+8) contre la Défense d'AGI de chaque créature sur un navire à 4,5 m ou moins : **À terre** ; par-dessus bord si l'attaque réussit de 5 ou plus.",
+    "**Ink Cloud (1/S.R.):** reaction, when hurt. Ink blocks sight within 30 ft; it swims off without provoking.":
+        "**Nuage d'encre (1/R.C.) :** réaction, quand il est blessé. L'encre bloque la vue à 9 m ou moins ; il s'éloigne à la nage sans provoquer.",
+    "**Limb:** part of the Kraken. It acts on the Kraken's turn, never moves from where it rose and never checks Morale. At 0 HP it is cut off; its damage doesn't hurt the Kraken.":
+        "**Membre :** une partie du Kraken. Il agit au tour du Kraken, ne quitte jamais l'endroit où il a surgi et ne teste jamais son Moral. À 0 PV, il est tranché ; ses dégâts ne blessent pas le Kraken.",
+    "**Grab:** reach 15 ft. +8 to hit, 2d6 + 5 Physical, and the target is **Grappled** and **Restrained** by it. It holds one creature at a time.":
+        "**Saisie :** allonge 4,5 m. +8 au toucher, 2d6 + 5 Physique, et la cible est **Agrippée** et **Entravée** par lui. Il ne tient qu'une créature à la fois.",
+    "**Crush:** action. The creature it holds takes 2d6 + 5 Physical, no roll.":
+        "**Broyer :** action. La créature qu'il tient subit 2d6 + 5 Physique, sans jet.",
+    "**Drag Under:** at the end of its turn, it pulls the creature it holds 15 ft, into the water if it can. Underwater, that creature can't breathe.":
+        "**Entraîner au fond :** à la fin de son tour, il tire de 4,5 m la créature qu'il tient, dans l'eau s'il le peut. Sous l'eau, cette créature ne peut pas respirer.",
     # Rank II WIL decks (from festive-hypatia)
     '**Learned:** ½ INT extra spell points. Your checks to recall lore add both INT and WIL.': "**Érudit :** ½ INT points de sort supplémentaires. Vos tests pour se souvenir de connaissances ajoutent l'INT et la VOL.",
     '**Solitude:** ½ WIL extra Resolve. Your checks to forage and endure add both INT and WIL.': "**Solitude :** ½ VOL Ardeur supplémentaire. Vos tests pour cueillir et endurer ajoutent l'INT et la VOL.",

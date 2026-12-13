@@ -83,7 +83,7 @@ UI = {
                groups={"STARTER": "DÉPART", "LOOT": "BUTIN", "WOUND": "BLESSURE"},
                coin="Dans une Bourse, il ne prend pas de place. En vrac, c'est un sac de pièces : 1 pièce.",
                blank=("Corps", "Attaques", "Pouvoirs", "Butin"), blank_kw="Adversaire · taille · sens",
-               sizes={"Tiny": "Très petit", "Small": "Petit", "Medium": "Moyen", "Large": "Grand"}, senses=None,
+               sizes={"Tiny": "Très petit", "Small": "Petit", "Medium": "Moyen", "Large": "Grand", "Huge": "Très grand", "Gargantuan": "Gigantesque"}, senses=None,
                sub={"calling": "Vocation", "equip": "Équipement", "item": "Objet", "aspect": "Rune", "spell": "Sort", "power": "Pouvoir"}),
 }
 T = UI["en"]
@@ -519,7 +519,7 @@ def foe_lines(f):
         senses = fr.keyword(senses)
     kw = " · ".join([T["foe"]] + ([T["boss"]] if f["boss"] else []) + ([T["leader"]] if f["leader"] else [])
                     + [T["sizes"].get(size, size)] + ([senses] if senses else []))
-    return values, lines, kw, T["drops"] + " · ".join(f'*{c["name"]}* ({c["id"]})' for c in cards)
+    return values, lines, kw, (T["drops"] + " · ".join(f'*{c["name"]}* ({c["id"]})' for c in cards)) if cards else ""
 
 
 def foe_card(f):

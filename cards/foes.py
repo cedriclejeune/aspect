@@ -181,6 +181,35 @@ FOES = [
                      do=[dict(dmg="1d10+5", type="Physical")]),
                 dict(name="Claws", use="action", reach=5, target="enemy", atk=dict(flat=7, vs="weapon"),
                      do=[dict(dmg="2d8+5", type="Physical")])]),
+    # sea monsters: the Kraken Boss fights with its Tentacles, a foe card each
+    foe("Kraken", ["Night Eyes", "Defiance"], body=(7, 0, 2, 4, 140, 60, "Gargantuan"), senses="Darkvision 120",
+        boss=True,
+        own=["**Sea Beast:** swims at full Speed, never leaves the water.",
+             "**Tentacles:** a foe each, acting on its turn: 4 when it hunts, 8 in its lair. While one is up, it has cover.",
+             "**Driven Off:** hunting, it flees once half its Tentacles are cut off. In its lair it never flees, and one "
+             "grows back each turn.",
+             "**Beak:** reach 10 ft. +10 to hit, 3d10 + 7 Physical.",
+             "**Capsize (Recharge 5–6):** action. Attack (+8) against the DEX Defense of each creature on a ship within "
+             "15 ft: **Prone**; overboard on a hit by 5 or more.",
+             "**Ink Cloud (1/S.R.):** reaction, when hurt. Ink blocks sight within 30 ft; it swims off without provoking."],
+        own_fx=[dict(name="Beak", use="action", reach=10, target="enemy", atk=dict(flat=10, vs="weapon"),
+                     do=[dict(dmg="3d10+7", type="Physical")]),
+                dict(name="Capsize", use="action", recharge=5, reach=15, target="enemies", atk=dict(flat=8, vs="DEX"),
+                     do=[dict(cond="Prone")]),
+                dict(name="Tentacles", use="passive", hunt=4, lair=8),  # GM-run: the Tentacle foes and Driven Off
+                dict(name="Ink Cloud", use="reaction", uses="1/SR", target="self", area=30,
+                     do=[dict(move="safe", ft=60)])]),
+    foe("Kraken Tentacle", [], body=(5, 2, -4, 0, 30, 0, "Huge"),
+        own=["**Limb:** part of the Kraken. It acts on the Kraken's turn, never moves from where it rose and never checks "
+             "Morale. At 0 HP it is cut off; its damage doesn't hurt the Kraken.",
+             "**Grab:** reach 15 ft. +8 to hit, 2d6 + 5 Physical, and the target is **Grappled** and **Restrained** by it. "
+             "It holds one creature at a time.",
+             "**Crush:** action. The creature it holds takes 2d6 + 5 Physical, no roll.",
+             "**Drag Under:** at the end of its turn, it pulls the creature it holds 15 ft, into the water if it can. "
+             "Underwater, that creature can't breathe."],
+        own_fx=[dict(name="Limb", use="passive", fearless=True),
+                dict(name="Grab", use="action", reach=15, target="enemy", atk=dict(flat=8, vs="weapon"),
+                     do=[dict(dmg="2d6+5", type="Physical"), dict(cond="Grappled"), dict(cond="Restrained")])]),
 ]
 
 BLANKS = 4  # blank foe cards for monsters built from scratch (GM 2.2)

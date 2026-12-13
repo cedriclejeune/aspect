@@ -130,6 +130,14 @@ SUBJECTS = {
                        "view, the cube alone in the corridor, no people inside it or near it",
     "Owlbear": "an owlbear, a huge bear's body covered in brown feathers and fur, an owl's head with a hooked beak and "
                "round staring eyes, long claws. Front view, rearing up, no wings, thick feathered arms raised, beak open",
+    "Kraken": "a colossal kraken rising out of the sea: a huge bulbous squid head with warts, barnacles and old scars, two "
+              "great round eyes with small dark pupils, a hooked parrot beak half open; eight thick suckered tentacles "
+              "curling up out of the waves around it, one wrapped round a broken oar. Front view, only the head and "
+              "tentacles above the water, the whole creature in clear view",
+    "Kraken Tentacle": "a single giant kraken tentacle rising tall out of the sea in an S curve, thick at the water, "
+                       "tapering to a curled tip, two rows of big round suckers along its inner side, barnacles and old "
+                       "scars, sea water dripping from it. Side view, the whole tentacle in clear view from the waves to "
+                       "the tip, nothing else",
 }
 
 # Gear: one object alone on the card back, whole and in clear view. Nothing buried, stuck in the ground, piled, coiled,
@@ -283,7 +291,8 @@ ITEMS = {
                 "a fat purse standing beside them. Three-quarter view, every ingot in clear view",
 }
 
-ANIMALS = {"Hawk", "Bear"}  # drawn with gen_art.ANIMAL_STYLE: a real animal, not a caricature figure
+ANIMALS = {"Hawk", "Bear", "Corbeau"}  # drawn with gen_art.ANIMAL_STYLE: a real animal, not a caricature figure
+SEA = {"Kraken", "Kraken Tentacle"}  # drawn with gen_art.SEA_STYLE: rising from waves, not standing on the ground
 
 CARDS = {  # Callings, Runes, deck covers, deck cards and Wounds: one figure acting the card out, drawn with --cards
     # Callings: who the Bearer is, acting out the perk
