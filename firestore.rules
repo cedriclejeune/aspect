@@ -9,11 +9,11 @@ service cloud.firestore {
         && request.auth.token.email.lower() in ['christian.pige@gmail.com', 'cedric.lej@gmail.com'];
     }
 
-    // Campagnes, vue publique des fiches, carnet partagé : tout le monde lit, le MJ écrit.
-    match /campagnes/{id} { allow read: if true; allow write: if isMJ(); }
-    match /table/{id}     { allow read: if true; allow write: if isMJ(); }
-    match /carnet/{id}    { allow read: if true; allow write: if isMJ(); }
-    match /entites/{id}   { allow read: if true; allow write: if isMJ(); }
+    // Campagnes, vue publique des fiches, carnet partagé : toute personne connectée lit, le MJ écrit.
+    match /campagnes/{id} { allow read: if signedIn(); allow write: if isMJ(); }
+    match /table/{id}     { allow read: if signedIn(); allow write: if isMJ(); }
+    match /carnet/{id}    { allow read: if signedIn(); allow write: if isMJ(); }
+    match /entites/{id}   { allow read: if signedIn(); allow write: if isMJ(); }
 
     // Zone privée du MJ : fiches complètes, histoire non révélée, notes « Moi et le MJ ».
     match /mj/{id}        { allow read, write: if isMJ(); }
