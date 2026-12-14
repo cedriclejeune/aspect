@@ -11,6 +11,7 @@ Le manuel de jeu (règles, cartes, bestiaire, campagnes, fiches) et l'outil **Li
 | `porteurs-firebase.js` | Connexion Google et Firestore, derrière l'interface `window.claude.use("db" \| "user")` que le manuel utilisait dans les artéfacts Claude |
 | `porte.js` | Écran de connexion : le manuel et Lieux restent cachés tant qu'on n'est pas connecté |
 | `compte.js` | Bouton de compte, fiches des joueurs en ligne, réception des fiches par le MJ |
+| `migration.js` | « Reprendre l'ancien manuel » : importe l'export JSON de l'artéfact Claude (campagnes, fiches, carnet) |
 
 ## Qui peut faire quoi
 
