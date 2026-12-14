@@ -1317,3 +1317,21 @@ h2.sec[aria-expanded="false"]{margin-bottom:6px}
 .acct.mj{box-shadow:0 0 0 2px var(--braise)}
 .acct[hidden]{display:none}
 a.tab{text-decoration:none;display:inline-flex;align-items:center}
+/* Infobulle des cartes au survol : détail complet, posé du côté le plus libre */
+.ctip{position:fixed;z-index:9999;width:min(380px,calc(100vw - 24px));overflow:auto;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s;
+  background:var(--box-bg);color:var(--box-ink);border:1px solid var(--box-acc);border-radius:12px;padding:12px 14px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:.92rem;line-height:1.45}
+.ctip.on{opacity:1;transform:none}
+.ctip-h{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
+.ctip-h img{width:64px;height:88px;object-fit:cover;border-radius:6px;background:#fff;flex:none}
+.ctip-rune{width:64px;height:88px;border-radius:6px;background:var(--vellum);color:#a08a63;display:grid;place-items:center;font-family:var(--f-rune);font-size:2rem;flex:none}
+.ctip-h b{display:block;font-family:var(--f-display);font-size:1.08rem;line-height:1.2;margin:1px 0 3px}
+.ctip-eye{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--box-acc)}
+.ctip-kw{font-size:.8rem;opacity:.8}
+.ctip-t{margin:6px 0;white-space:pre-line}
+.ctip .atk{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
+.ctip .atk span{border:1px solid var(--box-line);border-radius:999px;padding:1px 9px;font-size:.8rem}
+.ctip .strip{margin:6px 0}
+.ctip-pows{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.ctip-pows span{font-size:.76rem;border:1px solid var(--box-line);border-radius:6px;padding:1px 6px}
+.ctip-lore{margin:6px 0 0;font-style:italic;font-size:.84rem;opacity:.75}
+@media (prefers-reduced-motion:reduce){.ctip{transition:none;transform:none}}

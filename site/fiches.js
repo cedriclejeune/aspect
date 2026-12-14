@@ -778,3 +778,61 @@ function campSheetsHTML(c) {
 
 /* ---------- Branchement dans le manuel ---------- */
 startI18n(); setHdr(); route(); initStore(); initSheets(); Carnet.init();
+
+/* ===================================================================
+   INFOBULLE DES CARTES
+   Au survol d'une carte (souris seulement), son détail s'ouvre à côté, du côté où l'écran a le plus de place.
+   Le clic ouvre toujours la fiche complète ; sur écran tactile rien ne change.
+   =================================================================== */
+(() => {
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  let tip = null, timer = 0, cur = null;
+  const body = c => {
+    const isPow = !!c.pid, rune = (typeof TYPE_RUNE !== "undefined" && TYPE_RUNE[isPow ? "sorts" : TYPE_GROUP[c.tk]]) || "ᚱ";
+    const pows = !isPow && G.powers ? G.powers.filter(p => p.deck_id === c.id) : [];
+    const lore = c.lore && c.lore.length > 220 ? c.lore.slice(0, 210).replace(/\s+\S*$/, "") + "…" : c.lore;
+    return `<div class="ctip-h">${c.art ? `<img src="${esc(c.art)}" alt="">` : `<span class="ctip-rune">${rune}</span>`}<div>
+        <div class="ctip-eye">${esc(isPow ? `${c.kind} · ${c.deck}` : c.type || "")}${c.rank ? ` · ${LANG === "en" ? "Rank" : "Rang"} ${c.rank}` : ""}</div>
+        <b>${esc(c.n)}</b>${c.kw ? `<div class="ctip-kw">${esc(c.kw)}</div>` : ""}
+        ${isPow && c.cost ? `<div class="ctip-kw">${LANG === "en" ? "Cost" : "Coût"} : ${esc(c.cost)}</div>` : ""}</div></div>
+      ${c.hit || c.dmg ? `<div class="atk">${c.hit ? `<span>${LANG === "en" ? "Hit" : "Toucher"} ${esc(c.hit)}</span>` : ""}${c.dmg ? `<span>${LANG === "en" ? "Damage" : "Dégâts"} ${esc(c.dmg)}</span>` : ""}</div>` : ""}
+      ${c.text ? `<p class="ctip-t">${esc(c.text)}</p>` : ""}
+      ${!isPow && typeof stripHTML === "function" ? stripHTML(c.strip) : ""}
+      ${pows.length ? `<div class="ctip-pows">${pows.slice(0, 10).map(p => `<span>${esc(p.n)}</span>`).join("")}${pows.length > 10 ? `<span>+${pows.length - 10}</span>` : ""}</div>` : ""}
+      ${lore ? `<p class="ctip-lore">${esc(lore)}</p>` : ""}`;
+  };
+  const hide = () => { clearTimeout(timer); cur = null; if (tip) tip.classList.remove("on"); };
+  // le côté le plus libre : à droite ou à gauche si la bulle y tient, sinon dessous ou dessus ; toujours dans l'écran
+  const place = el => {
+    const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, m = 12;
+    tip.style.left = "0px"; tip.style.top = "0px";
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const room = { right: W - r.right, left: r.left, below: H - r.bottom, above: r.top };
+    let x, y;
+    const side = room.right >= tw + m * 2 || room.left >= tw + m * 2 ? (room.right >= room.left ? "right" : "left") : (room.below >= room.above ? "below" : "above");
+    if (side === "right" || side === "left") { x = side === "right" ? r.right + m : r.left - tw - m; y = r.top + r.height / 2 - th / 2; }
+    else { x = r.left + r.width / 2 - tw / 2; y = side === "below" ? r.bottom + m : r.top - th - m; }
+    tip.style.left = Math.round(Math.max(m, Math.min(x, W - tw - m))) + "px";
+    tip.style.top = Math.round(Math.max(m, Math.min(y, H - th - m))) + "px";
+    tip.dataset.side = side;
+  };
+  const show = (el, c) => {
+    if (!tip) { tip = document.createElement("div"); tip.className = "ctip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
+    tip.innerHTML = body(c);
+    // la bulle ne dépasse jamais l'écran : plus étroite sur petit écran, le texte défile si besoin
+    tip.style.maxHeight = (innerHeight - 24) + "px";
+    tip.classList.add("on"); place(el);
+    tip.querySelectorAll("img").forEach(i => i.complete || i.addEventListener("load", () => cur === el && place(el), { once: true }));
+  };
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    const el = e.target.closest?.("[data-card]");
+    if (!el) return; if (el === cur) return;
+    const c = typeof G !== "undefined" && G.byId?.[el.dataset.card];
+    hide(); if (!c || !(c.text || c.lore)) return;
+    cur = el; timer = setTimeout(() => cur === el && el.isConnected && show(el, c), 260);
+  });
+  document.addEventListener("pointerout", e => { if (cur && !cur.contains(e.relatedTarget)) hide(); });
+  ["pointerdown", "keydown", "wheel"].forEach(t => document.addEventListener(t, hide, { passive: true, capture: true }));
+  addEventListener("scroll", hide, { passive: true, capture: true });
+})();
