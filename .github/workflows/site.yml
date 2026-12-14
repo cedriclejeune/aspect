@@ -1,0 +1,46 @@
+# Porteurs · publie le site sur Firebase à chaque push sur main.
+# Reconstruit d'abord les règles, le glossaire et les cartes (site/data, art, symbols, fig) à partir du dépôt.
+# Secret requis : FIREBASE_SERVICE_ACCOUNT (clé JSON d'un compte de service du projet Firebase).
+# Variable requise : FIREBASE_PROJECT_ID (Settings → Secrets and variables → Actions → Variables).
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "rules/**", "cards/**", "tools/**", "GLOSSARY.md", "firebase.json", "firestore.rules", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Reconstruire les données du manuel
+        run: |
+          pip install markdown pillow
+          python3 site/outils/sync.py "$GITHUB_WORKSPACE" site site/version.json
+          echo "Fichiers changés :"; cat site/changed.txt || true
+          rm -f site/changed.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Publier sur Firebase (site et règles Firestore)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive

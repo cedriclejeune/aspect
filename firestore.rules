@@ -1,0 +1,28 @@
+rules_version = '2';
+// Porteurs · qui lit et qui écrit quoi.
+// Les MJ : garder la même liste que dans site/config.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMJ() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['christian.pige@gmail.com'];
+    }
+
+    // Campagnes, vue publique des fiches, carnet partagé : tout le monde lit, le MJ écrit.
+    match /campagnes/{id} { allow read: if true; allow write: if isMJ(); }
+    match /table/{id}     { allow read: if true; allow write: if isMJ(); }
+    match /carnet/{id}    { allow read: if true; allow write: if isMJ(); }
+    match /entites/{id}   { allow read: if true; allow write: if isMJ(); }
+
+    // Zone privée du MJ : fiches complètes, histoire non révélée, notes « Moi et le MJ ».
+    match /mj/{id}        { allow read, write: if isMJ(); }
+    match /fiches/{id}    { allow read, write: if isMJ(); }   // ancien format, migré puis effacé par le MJ
+
+    // Fiches en ligne d'un joueur : lui seul les écrit ; lui et le MJ les lisent.
+    match /joueurs/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isMJ());
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}
