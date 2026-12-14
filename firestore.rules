@@ -6,7 +6,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isMJ() {
       return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['christian.pige@gmail.com'];
+        && request.auth.token.email.lower() in ['christian.pige@gmail.com', 'cedric.lej@gmail.com'];
     }
 
     // Campagnes, vue publique des fiches, carnet partagé : tout le monde lit, le MJ écrit.

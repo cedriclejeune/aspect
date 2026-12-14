@@ -10,6 +10,7 @@ window.PORTEURS_CONFIG = {
     appId: ""
   },
   mj: [
-    "christian.pige@gmail.com"
+    "christian.pige@gmail.com",
+    "cedric.lej@gmail.com"
   ]
 };
