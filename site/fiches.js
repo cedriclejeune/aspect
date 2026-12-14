@@ -115,9 +115,9 @@ async function removeSheet(s) {
 function refreshSheets() {
   const h = location.hash.slice(1);
   if (h === "" || h === "accueil") { if (!$("#sheet").classList.contains("on")) renderHome(); }   // les Porteurs sous chaque campagne
-  else if (h === "fiches") renderSheets();
   else if (h.startsWith("p-") && !$("#sheet").classList.contains("on") && !(document.activeElement && $("#v-perso").contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) renderSheet(h.slice(2).split("--"), true);
   else if (h.startsWith("c-") && (h.includes("--perso") || h.includes("--compagnie") || h.includes("--carnet"))) refreshCamp();
+  else if (h === "campagnes" || h === "fiches") { renderSheets(); renderCampList(); }
 }
 
 /* ---------- Codes de partage (joueur → MJ) ---------- */
@@ -291,7 +291,8 @@ function renderSheets() {
   const v = $("#v-fiches");
   // page Campagnes : « Mes Porteurs » en haut ; les fiches complètes des joueurs (MJ) et la vue publique sont dans l'onglet Compagnie
   const hosted = !!window.PorteursAuth?.camp;
-  const all = allSheets(), mine = all.filter(s => s.kind === "local" || (!hosted && s.kind === "dm")), others = hosted ? [] : all.filter(s => s.kind === "pub");
+  // site hébergé : les Porteurs d'une campagne s'affichent dans la carte de leur campagne ; ici, ceux qui n'en ont pas
+  const all = allSheets(), mine = all.filter(s => s.kind === "local" ? !(hosted && getCamp(s.p.campagne)) : (!hosted && s.kind === "dm")), others = hosted ? [] : all.filter(s => s.kind === "pub");
   const asDM = Sheets.dm && !hosted;
   const status = asDM
     ? `<p class="notice">Vous êtes le MJ : vous voyez les fiches complètes. Les joueurs ne voient des autres que la vue publique (Vocation, équipement porté, blessures, état). Les fiches des joueurs connectés arrivent d'elles-mêmes ; pour un joueur sans compte, collez ici le code qu'il vous envoie.</p>`
@@ -302,10 +303,10 @@ function renderSheets() {
     : `<p class="notice">Vos Porteurs restent sur cet appareil. Pour qu'ils apparaissent à la table, ouvrez une fiche, puis Options → Envoyer au MJ, et transmettez-lui le code. Les autres joueurs ne verront que la vue publique : Vocation, équipement porté, blessures, état. Votre or, votre Sac et vos notes privées restent à vous.</p>`;
   v.innerHTML = `<div class="page-head"><div class="eyebrow">Sagas, quêtes et Porteurs</div><h1 class="title">Campagnes</h1>
     <p class="lede">Vos Porteurs, puis vos campagnes. Une fiche de Porteur réunit Vocation, matériel, Runes, totaux, PV, Sac et pierres runiques ; les totaux se calculent seuls.</p></div>
-    <h2 class="sec">Mes Porteurs · ${mine.length}</h2>${status}
+    <h2 class="sec">${hosted ? "Mes Porteurs sans campagne" : "Mes Porteurs"} · ${mine.length}</h2>${status}
     ${!asDM ? `<label class="field" style="max-width:360px"><span>Votre nom de joueur</span><input type="text" id="pName" value="${esc(playerName())}" placeholder="Montré à la table avec vos Porteurs et vos notes" data-always="1"></label>` : ""}
     <div class="row" style="margin:12px 0 4px"><button class="btn" id="newPJ">+ Nouveau Porteur</button><button class="btn ghost" id="importPJ">${asDM ? "Importer le code d'un joueur" : "Importer un code"}</button></div>
-    <div class="camp-grid">${mine.map(sheetTile).join("") || `<p class="empty">Aucun Porteur. Créez le premier : il commence avec le matériel de départ (13.1).</p>`}</div>
+    <div class="camp-grid">${mine.map(sheetTile).join("") || `<p class="empty">${hosted ? "Aucun Porteur sans campagne. Vos Porteurs de campagne sont dans la carte de leur campagne, plus bas." : "Aucun Porteur. Créez le premier : il commence avec le matériel de départ (13.1)."}</p>`}</div>
     ${others.length ? `<h2 class="sec">À la table · ${others.length}</h2><div class="camp-grid">${others.map(sheetTile).join("")}</div>` : ""}`;
   $("#newPJ").addEventListener("click", newCharacterForm);
   $("#importPJ").addEventListener("click", () => { if (hosted) Sheets._asPlayer = true; importForm(); });

@@ -552,7 +552,7 @@ async function initStore() {
 function refreshCamp() {
   const h = location.hash.slice(1) || "accueil";
   if (h === "accueil") renderHome();
-  else if (h === "campagnes") renderCampList();
+  else if (h === "campagnes" || h === "fiches") { if (typeof renderSheets === "function") renderSheets(); renderCampList(); }
   else if (h.startsWith("c-") && !$("#sheet").classList.contains("on")) renderCampaign(h.slice(2).split("--"), true);
 }
 async function write(path, data) {
@@ -595,13 +595,30 @@ function statusNote() {
   if (Store.status === "error") return `<p class="notice">Les campagnes n'ont pas pu être lues. Rechargez la page plus tard.</p>`;
   return "";
 }
+/* Page Campagnes : la carte de la campagne à gauche, ses Porteurs à droite (les vôtres d'abord) */
+function campCard(c) {
+  const sheets = typeof allSheets === "function" ? allSheets().filter(s => s.p.campagne === c.id).sort((a, b) => (b.kind === "local") - (a.kind === "local")) : [];
+  const named = new Set(sheets.map(s => norm(s.p.nom)));
+  const roster = (c.personnages || []).filter(p => p.statut !== "PNJ" && !named.has(norm(p.nom)));
+  const row = s => {
+    const p = s.kind === "pub" ? s.p : normalize(clone(s.p)), voc = G.byId[p.vocation];
+    const state = s.kind === "pub" ? condPill(p.cond) : (() => { const t = totals(p), cur = p.pv.actuel ?? t.HP; return `<span class="cpj-pv${cur <= t.HP / 3 ? " low" : ""}"><b>${cur}</b>/${t.HP} PV</span>`; })();
+    return `<button class="cpj${s.kind === "local" ? " mine" : ""}" data-go="p-${esc(p.id)}"><span class="cpj-av">${portraitOf(p) ? portraitImg(p, 10) : "ᛗ"}</span>
+      <span class="cpj-tx"><b>${esc(p.nom)}</b><small>${esc([voc?.n, s.kind === "local" ? "vous" : s.joueur].filter(Boolean).join(" · "))}</small></span>${state}</button>`;
+  };
+  const rosterRow = p => { const a = pjArt(p.nom) || pnjArt(p.nom);
+    return `<div class="cpj off"><span class="cpj-av">${a ? `<img src="${a}" alt="" loading="lazy">` : "ᛗ"}</span><span class="cpj-tx"><b>${esc(p.nom)}</b><small>${esc(p.joueur || p.role || "")}</small></span><span class="muted" style="font-size:.78rem">Sans fiche</span></div>`; };
+  return `<div class="camp-card">${campTile(c)}<div class="camp-pjs"><h3 class="cpj-h">La Compagnie · ${sheets.length + roster.length}</h3>
+    <div class="cpj-list">${sheets.map(row).join("")}${roster.map(rosterRow).join("")}${sheets.length + roster.length ? "" : `<p class="empty" style="font-size:.9rem;padding:4px 0">Aucun Porteur pour l'instant.</p>`}</div></div></div>`;
+}
 function renderCampList() {
   const v = $("#v-campagnes");
   const camps = campList();
   v.innerHTML = `<h2 class="sec" style="margin-top:28px">Vos campagnes</h2>
     <p class="muted" style="font-size:.92rem;margin:0 0 12px">Chaque campagne garde son propre lore, ses personnages, ses objets, sa progression et l'histoire découverte par la Compagnie.</p>
     ${statusNote()}
-    <div class="camp-grid">${camps.map(campTile).join("")}
+    <div class="camp-cards">${camps.map(campCard).join("")}</div>
+    <div class="camp-grid" style="margin-top:12px">
     ${Store.canEdit ? `<button class="camp add" id="newCamp"><span class="cicon">+</span><span><b>Nouvelle campagne</b><small>Saga ou quête en une séance</small></span></button>` : ""}</div>
     ${!camps.length && Store.status === "live" ? `<p class="empty">Aucune campagne pour l'instant.${Store.canEdit ? " Créez la première." : " Le MJ n'en a pas encore créé."}</p>` : ""}
     ${!Store.canEdit && Store.status === "live" ? `<p class="muted" style="font-size:.88rem;margin-top:16px">Seul le MJ, connecté avec son compte Google, peut créer et modifier les campagnes.</p>` : ""}`;
