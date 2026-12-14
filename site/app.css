@@ -1335,3 +1335,15 @@ a.tab{text-decoration:none;display:inline-flex;align-items:center}
 .ctip-pows span{font-size:.76rem;border:1px solid var(--box-line);border-radius:6px;padding:1px 6px}
 .ctip-lore{margin:6px 0 0;font-style:italic;font-size:.84rem;opacity:.75}
 @media (prefers-reduced-motion:reduce){.ctip{transition:none;transform:none}}
+/* Infobulle « d'où vient ce total » */
+.ctip.ctip-why{width:min(300px,calc(100vw - 24px))}
+.ctip .why-t{display:block;font-family:var(--f-display);font-size:1.1rem;margin:2px 0 6px}
+.ctip table.why{width:100%;border-collapse:collapse;font-size:.88rem}
+.ctip table.why td{padding:3px 0;border-top:1px solid var(--box-line);vertical-align:top}
+.ctip table.why td small{display:block;font-size:.72rem;opacity:.65}
+.ctip table.why td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;padding-left:12px;white-space:nowrap}
+.ctip table.why td.plus{color:#5fb878}.ctip table.why td.moins{color:#e0705e}
+:root:is([data-theme="papier"],[data-theme="donjon"],[data-theme="hilda"],[data-theme="chadbjorn"]) .ctip table.why td.plus{color:#2f7a45}
+:root:is([data-theme="papier"],[data-theme="donjon"],[data-theme="hilda"],[data-theme="chadbjorn"]) .ctip table.why td.moins{color:#a3301f}
+.ctip table.why tr.why-sum td{border-top:2px solid var(--box-acc);font-weight:700;color:inherit}
+[data-why]{cursor:help}button[data-why]{cursor:pointer}

@@ -244,6 +244,18 @@ function totals(p) {
   TOTAL_KEYS.forEach(k => t[k] += num(p.ajust?.[k]));
   return t;
 }
+/* D'où vient un total : la Vocation, chaque carte portée, les Blessures, l'emplacement d'Armure vide et l'ajustement manuel */
+let WHY_P = null;  // le Porteur de la barre affichée, pour l'infobulle
+function totalsWhy(p, k) {
+  const en = LANG === "en", out = [], add = (n, src, v) => { if (v) out.push([n, src, v]); };
+  if (k === "VIG") { add(en ? "Base" : "Base", "", 10); totalsWhy(p, "INT").forEach(r => out.push(r)); return out; }
+  const voc = G.byId[p.vocation]; add(voc?.n, "Vocation", num(voc?.strip?.[k]));
+  equipped(p).forEach(c => add(c.n, c.type || "", num(c.strip?.[k])));
+  (p.blessures || []).map(id => G.cards.find(c => (c.id || c.n) === id)).filter(Boolean).forEach(c => add(c.n, en ? "Wound" : "Blessure", num(c.strip?.[k])));
+  if (k === "SPD" && !cardId(p.equip.armure?.[0])) add(en ? "No armour" : "Sans armure", en ? "empty Armour slot" : "emplacement d'Armure vide", en ? 10 : 4);
+  add(en ? "Manual adjustment" : "Ajustement manuel", en ? "Bearer tab" : "onglet Porteur", num(p.ajust?.[k]));
+  return out;
+}
 function pools(p, t) {
   const voc = G.byId[p.vocation], eq = equipped(p);
   const books = eq.filter(c => c.tk === "Spellbook"), runes = eq.filter(c => POWER_TYPES.includes(c.tk));
@@ -443,7 +455,7 @@ function tabArrows(bar) {
 function railFolded() { try { return localStorage.getItem("porteurs.rail") === "plie"; } catch (e) { return false; } }
 function paintRail(s) {
   const el = document.getElementById("prail"); if (!el || !s?.p) return;
-  const p = s.p, t = totals(p), last = RAIL_LAST[p.id], K = ["STR", "DEX", "INT", "WIL"], now = Date.now();
+  const p = s.p, t = totals(p), last = RAIL_LAST[p.id], K = ["STR", "DEX", "INT", "WIL"], now = Date.now(); WHY_P = p;
   // écarts depuis le dernier affichage ; une sauvegarde suivie d'un nouveau rendu garde l'écart allumé quelques secondes
   let diff = {}; if (last) Object.keys(t).forEach(k => { if (t[k] !== last.t[k]) diff[k] = t[k] - last.t[k]; });
   const fresh = Object.keys(diff).length > 0;
@@ -452,7 +464,7 @@ function paintRail(s) {
   const row = (k, kind) => {
     const key = kind === "save" ? k + "d" : k, v = t[key], [ico, lbl] = STRIP_LBL[key], d = dOf(key);
     const big = kind === "save" ? v : sign(v), sub = kind === "save" ? `d20 ${sign(v - 10)}` : `d20 ${sign(v)}`;
-    const en = LANG === "en", attr = kind === "save" ? `data-save="${k}" title="${en ? "Save" : "Sauvegarde"} : d20 ${sign(v - 10)}"` : `data-check="${k}" title="${en ? "Check" : "Test"} : d20 ${sign(v)}"`;
+    const en = LANG === "en", attr = kind === "save" ? `data-save="${k}" data-why="${key}" aria-label="${en ? "Save" : "Sauvegarde"} : d20 ${sign(v - 10)}"` : `data-check="${k}" data-why="${key}" aria-label="${en ? "Check" : "Test"} : d20 ${sign(v)}"`;
     const cls = `rr${kind === "test" ? " rt" : ""}${d > 0 ? " up" : d < 0 ? " down" : ""}`, name = `<span class="rl" data-noi18n><span class="full">${RAIL_FULL[k][LANG === "en" ? 1 : 0]}</span><span class="ab">${LANG === "en" ? k : symLabel(k)}</span></span>`;
     // Tests : une seule ligne, le nom aussi grand que le jet « d20 +2 » ; Sauvegardes : la Défense et son jet dessous
     if (kind === "test") return `<button class="${cls}" ${attr}><img src="symbols/${ico}.svg" alt="">${name}<b><span class="d20">d20</span> ${sign(v)}</b></button>`;
@@ -465,8 +477,8 @@ function paintRail(s) {
   const en = LANG === "en";
   el.innerHTML = `<button class="rail-tog" data-railfold aria-label="${en ? "Show or hide totals" : "Afficher ou replier les totaux"}"><span class="rt-open">›</span><span class="rt-shut">‹ ${en ? "Totals" : "Totaux"}</span></button><div class="rail-in"><h3>Tests</h3>${K.map(k => row(k, "test")).join("")}
     <hr><h3>Sauvegardes</h3>${K.map(k => row(k, "save")).join("")}
-    <hr><div class="rx${hpd > 0 ? " up" : hpd < 0 ? " down" : ""}"><span><span class="full">PV max</span><span class="ab" data-noi18n>${LANG === "en" ? "HP" : "PV"}</span></span><b>${Math.max(0, t.HP)}</b></div><div class="rx${spd > 0 ? " up" : spd < 0 ? " down" : ""}"><span><span class="full">Vitesse</span><span class="ab" data-noi18n>${LANG === "en" ? "Spd" : "Vit."}</span></span><b>${t.SPD}<span class="full"> ${UNIT()}</span></b></div>
-    <div class="rx"><span><span class="full">Vigilance</span><span class="ab" data-noi18n>${LANG === "en" ? "Aw." : "Vig."}</span></span><b>${10 + t.INT}</b></div>${usesHtml}</div>`;
+    <hr><div class="rx${hpd > 0 ? " up" : hpd < 0 ? " down" : ""}" data-why="HP"><span><span class="full">PV max</span><span class="ab" data-noi18n>${LANG === "en" ? "HP" : "PV"}</span></span><b>${Math.max(0, t.HP)}</b></div><div class="rx${spd > 0 ? " up" : spd < 0 ? " down" : ""}" data-why="SPD"><span><span class="full">Vitesse</span><span class="ab" data-noi18n>${LANG === "en" ? "Spd" : "Vit."}</span></span><b>${t.SPD}<span class="full"> ${UNIT()}</span></b></div>
+    <div class="rx" data-why="VIG"><span><span class="full">Vigilance</span><span class="ab" data-noi18n>${LANG === "en" ? "Aw." : "Vig."}</span></span><b>${10 + t.INT}</b></div>${usesHtml}</div>`;
   RAIL_LAST[p.id] = { t: { ...t }, d: diff, at: fresh ? now : last?.at || 0 };
   if (LANG === "en" && typeof trNode === "function") trNode(el);
 } /* Ce que voit un autre joueur : l'apparence, pas les secrets */
@@ -816,16 +828,30 @@ startI18n(); setHdr(); route(); initStore(); initSheets(); Carnet.init();
     tip.style.top = Math.round(Math.max(m, Math.min(y, H - th - m))) + "px";
     tip.dataset.side = side;
   };
-  const show = (el, c) => {
+  const show = (el, c) => showHTML(el, body(c));
+  const showHTML = (el, html) => {
     if (!tip) { tip = document.createElement("div"); tip.className = "ctip"; tip.setAttribute("role", "tooltip"); document.body.append(tip); }
-    tip.innerHTML = body(c);
+    tip.innerHTML = html; tip.classList.toggle("ctip-why", !!el.dataset.why);
     // la bulle ne dépasse jamais l'écran : plus étroite sur petit écran, le texte défile si besoin
     tip.style.maxHeight = (innerHeight - 24) + "px";
     tip.classList.add("on"); place(el);
     tip.querySelectorAll("img").forEach(i => i.complete || i.addEventListener("load", () => cur === el && place(el), { once: true }));
   };
+  // détail d'un total : chaque source et sa valeur, puis la somme
+  const why = el => {
+    const k = el.dataset.why, p = WHY_P; if (!p) return "";
+    const en = LANG === "en", rows = totalsWhy(p, k), tot = rows.reduce((a, r) => a + r[2], 0);
+    const lab = { VIG: en ? "Awareness" : "Vigilance", HP: en ? "Max HP" : "PV max", SPD: en ? "Speed" : "Vitesse" }[k] || (RAIL_FULL[k.replace(/d$/, "")] ? (/d$/.test(k) ? (en ? "Defence · " : "Défense · ") : "") + RAIL_FULL[k.replace(/d$/, "")][en ? 1 : 0] : k);
+    const kind = /d$/.test(k) ? (en ? "Defence · save d20 " : "Défense · sauvegarde d20 ") + sign(tot - 10) : /^(STR|DEX|INT|WIL)$/.test(k) ? (en ? "Check · d20 " : "Test · d20 ") + sign(tot) : "";
+    const isMod = /^(STR|DEX|INT|WIL)$/.test(k);
+    return `<div class="ctip-eye">${esc(kind)}</div><b class="why-t">${esc(lab)} ${isMod ? sign(tot) : tot}${k === "SPD" ? " " + UNIT() : ""}</b>
+      <table class="why">${rows.map(([n, src, v]) => `<tr><td>${esc(n || "")}${src ? `<small>${esc(src)}</small>` : ""}</td><td class="${v > 0 ? "plus" : "moins"}">${sign(v)}</td></tr>`).join("") || `<tr><td>${en ? "Nothing changes it" : "Rien ne le modifie"}</td><td>0</td></tr>`}
+      <tr class="why-sum"><td>${en ? "Total" : "Total"}</td><td>${isMod ? sign(tot) : tot}</td></tr></table>`;
+  };
   document.addEventListener("pointerover", e => {
     if (e.pointerType && e.pointerType !== "mouse") return;
+    const w = e.target.closest?.("[data-why]");
+    if (w) { if (w === cur) return; hide(); cur = w; timer = setTimeout(() => { if (cur !== w || !w.isConnected) return; const h = why(w); if (!h) return; showHTML(w, h); }, 200); return; }
     const el = e.target.closest?.("[data-card]");
     if (!el) return; if (el === cur) return;
     const c = typeof G !== "undefined" && G.byId?.[el.dataset.card];
