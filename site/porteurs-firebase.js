@@ -95,9 +95,17 @@
     const setPart = (name, key, map) => { vcol(name).parts.set(key, map); emit(name); };
     const dropPart = (name, key) => { if (vcol(name).parts.delete(key)) emit(name); };
 
+    // une campagne toute neuve n'existe pas encore sur le serveur quand on s'abonne à ses sous-collections :
+    // un refus est alors réessayé quelques fois, puis abandonné
+    const tries = new Map();
     const listen = (key, ref, onSnap) => {
       if (subs.has(key)) return;
-      subs.set(key, F.onSnapshot(ref, onSnap, e => console.warn("Porteurs:", key, e?.code || e)));
+      subs.set(key, F.onSnapshot(ref, s => { tries.delete(key); onSnap(s); }, e => {
+        subs.delete(key);
+        const n = (tries.get(key) || 0) + 1; tries.set(key, n);
+        if (e?.code === "permission-denied" && n <= 5) setTimeout(() => { if (!subs.has(key)) syncCamp(key.split(":")[0]); }, 400 * n);
+        else console.warn("Porteurs:", key, e?.code || e);
+      }));
     };
     const unlisten = key => { const u = subs.get(key); if (u) { u(); subs.delete(key); } };
     const mapOf = (snap, col, cid, fn) => {
