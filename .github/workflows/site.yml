@@ -1,7 +1,7 @@
 # Porteurs · publie le site sur Firebase à chaque push sur main.
 # Reconstruit d'abord les règles, le glossaire et les cartes (site/data, art, symbols, fig) à partir du dépôt.
 # Secret requis : FIREBASE_SERVICE_ACCOUNT (clé JSON d'un compte de service du projet Firebase).
-# Variable requise : FIREBASE_PROJECT_ID (Settings → Secrets and variables → Actions → Variables).
+# Le projet (porteur-534b7) vient de .firebaserc.
 name: Site
 
 on:
@@ -43,4 +43,4 @@ jobs:
         run: |
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --non-interactive
