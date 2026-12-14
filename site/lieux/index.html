@@ -125,6 +125,8 @@ textarea{min-height:92px;resize:vertical}
 .drop img{max-height:120px;border-radius:6px;display:block;margin:6px auto 0}
 .saved{display:grid;gap:6px}
 .saved .row{justify-content:space-between;border-bottom:1px solid var(--roche);padding-bottom:4px}
+.impbox{display:grid;gap:6px;margin-top:12px}.impbox textarea{width:100%}
+.saved .row .cj,#loadmenu .cj{flex:none;font-size:.8rem;padding:3px 8px;border:1px solid var(--roche);border-radius:999px;background:none;color:inherit;cursor:pointer}.saved .row .cj:hover,#loadmenu .cj:hover{border-color:var(--braise)}
 .saved button.l{background:none;border:0;color:var(--parchemin);cursor:pointer;text-align:left;padding:0;flex:1}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--roche);color:var(--parchemin);padding:8px 14px;border-radius:999px;font-size:.9rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
@@ -343,7 +345,7 @@ body.play #t-new,body.play #t-save{display:none}
 @media (prefers-reduced-motion:reduce){#atmofx>i{animation:none}}
 .lod{margin-left:auto;font:700 .62rem/1 system-ui,sans-serif;letter-spacing:.04em;padding:3px 6px;border-radius:6px;border:1px solid currentColor;white-space:nowrap;flex-shrink:0}
 .lod.l1{color:#8a7c66}.lod.l2{color:#a8741c;background:rgba(201,162,74,.12)}.lod.l3{color:#fff;background:#a8322a;border-color:#a8322a}
-.filebtns{display:flex;gap:6px;align-items:center}.loadwrap{position:relative}#loadmenu{min-width:300px;max-height:60vh;overflow:auto;justify-items:stretch}#loadmenu .lm{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:1px solid var(--parchemin);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;color:inherit}#loadmenu .lm:hover{border-color:var(--braise)}#loadmenu .hint{opacity:.7;font-size:.8em}
+.filebtns{display:flex;gap:6px;align-items:center}.loadwrap{position:relative}#loadmenu{min-width:min(420px,90vw);max-height:60vh;overflow:auto;justify-items:stretch}#loadmenu .lmrow{display:flex;gap:6px;align-items:center}#loadmenu .lm{flex:1;display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:1px solid var(--parchemin);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;color:inherit}#loadmenu .lm:hover{border-color:var(--braise)}#loadmenu .hint{opacity:.7;font-size:.8em}
 body:not(.play) .mapcol{position:relative;align-content:start}
 body:not(.play) .toolbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:30;flex-wrap:nowrap;background:var(--ardoise);border:1px solid var(--parchemin);border-radius:12px;padding:6px 8px;box-shadow:0 6px 20px rgba(0,0,0,.16);gap:6px;width:max-content;max-width:calc(100% - 20px)}
 body:not(.play) .toolbar .tb,body:not(.play) .toolbar .seg button{white-space:nowrap}
@@ -475,9 +477,11 @@ button,.tb,.chip,[role=tab]{touch-action:manipulation}
         <p class="hint" data-t="Gardés sur cet appareil seulement, en attendant la table partagée.|Kept on this device only, until the shared table exists.">Gardés sur cet appareil seulement.</p>
         <div class="saved" id="saved"></div>
         <div class="row"><button class="tb" id="copy" data-t="Copier en JSON|Copy as JSON">Copier en JSON</button></div>
-        <label class="sr" for="paste">JSON</label>
-        <textarea id="paste" placeholder="{ … }" style="min-height:60px"></textarea>
-        <div class="row"><button class="tb" id="import" data-t="Ouvrir ce JSON|Open this JSON">Ouvrir ce JSON</button></div>
+        <div id="impbox" class="impbox">
+          <label for="paste" class="hint" data-t="Importer un lieu : collez son JSON (copié sur une autre instance).|Import a location: paste its JSON (copied from another instance).">Importer un lieu : collez son JSON (copié sur une autre instance).</label>
+          <textarea id="paste" placeholder="{ … }" style="min-height:60px"></textarea>
+          <div class="row"><button class="tb" id="import" data-t="Importer et ouvrir|Import and open">Importer et ouvrir</button></div>
+        </div>
       </div>
     </div>
 
@@ -1968,9 +1972,12 @@ function histGo(d) {
   drag = null; $("#name").value = L.name;
   changed();
 }
+async function copyJSON(o) { if (!o) return; const s = JSON.stringify(o);
+  try { await navigator.clipboard.writeText(s); toast(T(`JSON copié : ${o.name || "lieu"}.`, `JSON copied: ${o.name || "location"}.`)); }
+  catch (e) { $("#paste").value = s; $("#paste").select(); toast(T("Sélectionné dans la zone d'import : copiez-le (Ctrl+C).", "Selected in the import box: copy it (Ctrl+C).")); } }
 function renderSaved() {
   const list = store.get("lieux.saved", []);
-  $("#saved").innerHTML = list.length ? list.map((s, i) => `<div class="row"><button class="l" data-open="${i}">${esc(s.name)} <span class="hint">${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}</span></button><button class="x" data-drop="${i}" aria-label="${T("Supprimer", "Delete")}">×</button></div>`).join("") : `<p class="hint">${T("Aucun lieu gardé.", "No saved locations.")}</p>`;
+  $("#saved").innerHTML = list.length ? list.map((s, i) => `<div class="row"><button class="l" data-open="${i}">${esc(s.name)} <span class="hint">${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}</span></button><button class="cj" data-json="${i}" title="${T("Copier le JSON de ce lieu, pour l'importer ailleurs", "Copy this location's JSON, to import it elsewhere")}">${T("Copier JSON", "Copy JSON")}</button><button class="x" data-drop="${i}" aria-label="${T("Supprimer", "Delete")}">×</button></div>`).join("") : `<p class="hint">${T("Aucun lieu gardé.", "No saved locations.")}</p>`;
 }
 
 /* ============ Tabs, tools, language ============ */
@@ -2100,11 +2107,17 @@ function start() {
   $("#stop").onclick = () => CTL?.abort();
   $("#save").onclick = () => { const list = store.get("lieux.saved", []); const i = list.findIndex(s => s.name === L.name); if (i >= 0) list[i] = L; else list.unshift(L); toast(store.set("lieux.saved", list) ? T("Lieu gardé sur cet appareil.", "Location saved on this device.") : T("Cet appareil n'a pas pu garder le lieu.", "This device couldn't save the location.")); renderSaved(); };
   $("#new").onclick = () => { L = blank(); SEL = null; $("#name").value = L.name; changed(); };
-  $("#saved").onclick = e => { const o = e.target.closest("[data-open]"), d = e.target.closest("[data-drop]"); const list = store.get("lieux.saved", []);
+  $("#saved").onclick = e => { const o = e.target.closest("[data-open]"), d = e.target.closest("[data-drop]"), j = e.target.closest("[data-json]"); const list = store.get("lieux.saved", []);
+    if (j) { copyJSON(list[+j.dataset.json]); return; }
     if (o) { L = JSON.parse(JSON.stringify(list[+o.dataset.open])); SEL = null; $("#name").value = L.name; changed(); toast(T("Lieu ouvert.", "Location opened.")); }
     if (d) { list.splice(+d.dataset.drop, 1); store.set("lieux.saved", list); renderSaved(); } };
-  $("#copy").onclick = async () => { const s = JSON.stringify(L); try { await navigator.clipboard.writeText(s); toast(T("JSON copié.", "JSON copied.")); } catch (e) { $("#paste").value = s; $("#paste").select(); toast(T("Sélectionné : copiez-le.", "Selected: copy it.")); } };
-  $("#import").onclick = () => { try { const j = JSON.parse($("#paste").value); if (!Array.isArray(j.items) || !j.w || !j.h) throw 0; L = j; L.dabs = L.dabs || []; SEL = null; $("#name").value = L.name || ""; changed(); toast(T("Lieu ouvert.", "Location opened.")); } catch (e) { toast(T("Ce texte n'est pas un lieu.", "That text isn't a location.")); } };
+  $("#copy").onclick = () => copyJSON(L);
+  /* import: open the pasted location and keep it in Lieux gardés (same name replaces) */
+  $("#import").onclick = () => { let j; try { j = JSON.parse($("#paste").value); if (!j || !Array.isArray(j.items) || !j.w || !j.h) throw 0; } catch (e) { toast(T("Ce texte n'est pas un lieu.", "That text isn't a location.")); return; }
+    L = j; L.dabs = L.dabs || []; L.name = L.name || T("Lieu importé", "Imported location"); SEL = null; $("#name").value = L.name;
+    const list = store.get("lieux.saved", []); const i = list.findIndex(s => s.name === L.name); if (i >= 0) list[i] = L; else list.unshift(L); const ok = store.set("lieux.saved", list);
+    $("#paste").value = ""; renderSaved(); const sb = $("#st-back"); if (sb && sb.offsetParent) sb.click(); changed();
+    toast(ok ? T("Lieu importé et gardé.", "Location imported and saved.") : T("Lieu ouvert, mais cet appareil n'a pas pu le garder.", "Location opened, but this device couldn't save it.")); };
   /* Ctrl/Cmd+C copies the selected element, Ctrl/Cmd+V drops a copy under the mouse (either view); off the map it lands just beside */
   let CLIP = null, MOUSE = null;
   document.addEventListener("pointermove", e => { MOUSE = { x: e.clientX, y: e.clientY }; }, { passive: true });
@@ -2283,7 +2296,7 @@ function start() {
   };
   /* Préparer start screen: the describe box, the image drop and Générer up front; templates and saved places below.
      It borrows the generator's own fields from the side panel while it is open */
-  const ST = [["#desc", "#st-desc"], ["#dropzone", "#st-drop"], ["#photo", "#st-drop"], ["#sizerow", "#st-row"], ["#gorow", "#st-row"], ["#ai-msg", "#st-msg"], ["#tpls", "#st-tpl"], ["#saved", "#st-saved"]];
+  const ST = [["#desc", "#st-desc"], ["#dropzone", "#st-drop"], ["#photo", "#st-drop"], ["#sizerow", "#st-row"], ["#gorow", "#st-row"], ["#ai-msg", "#st-msg"], ["#tpls", "#st-tpl"], ["#saved", "#st-saved"], ["#impbox", "#st-saved"]];
   const startOpen = () => !$("#startscr").hidden;
   const setStart = on => {
     if (on === startOpen()) return;
@@ -2325,11 +2338,11 @@ function start() {
   /* header: save and load, in both modes */
   const openSaved = i => { const list = store.get("lieux.saved", []); if (!list[i]) return; L = JSON.parse(JSON.stringify(list[i])); SEL = null; $("#name").value = L.name; const sb = $("#st-back"); if (sb && sb.offsetParent) sb.click(); changed(); toast(T("Lieu ouvert.", "Location opened.")); };
   const loadMenu = () => { const list = store.get("lieux.saved", []);
-    $("#loadmenu").innerHTML = list.length ? list.map((s, i) => `<button class="lm" data-load="${i}"><span>${esc(s.name)}</span><span class="hint">${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}</span></button>`).join("") : `<p class="hint">${T("Aucun lieu gardé. Clique sur 💾 Sauvegarder pour garder celui-ci.", "No saved location. Click 💾 Save to keep this one.")}</p>`; };
+    $("#loadmenu").innerHTML = list.length ? list.map((s, i) => `<div class="lmrow"><button class="lm" data-load="${i}"><span>${esc(s.name)}</span><span class="hint">${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}</span></button><button class="cj" data-json="${i}" title="${T("Copier le JSON de ce lieu, pour l'importer ailleurs", "Copy this location's JSON, to import it elsewhere")}">${T("Copier JSON", "Copy JSON")}</button></div>`).join("") : `<p class="hint">${T("Aucun lieu gardé. Clique sur 💾 Sauvegarder pour garder celui-ci.", "No saved location. Click 💾 Save to keep this one.")}</p>`; };
   $("#h-save").onclick = () => $("#save").click();
   $("#h-new").onclick = () => $("#m-prep").click();          // Préparer, on its start screen, from either mode
   $("#h-load").onclick = e => { e.stopPropagation(); const on = $("#loadmenu").hidden; if (on) loadMenu(); $("#loadmenu").hidden = !on; $("#h-load").setAttribute("aria-expanded", on); };
-  $("#loadmenu").onclick = e => { const b = e.target.closest("[data-load]"); if (!b) return; openSaved(+b.dataset.load); $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); };
+  $("#loadmenu").onclick = e => { const j = e.target.closest("[data-json]"); if (j) { e.stopPropagation(); copyJSON(store.get("lieux.saved", [])[+j.dataset.json]); return; } const b = e.target.closest("[data-load]"); if (!b) return; openSaved(+b.dataset.load); $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); };
   document.addEventListener("click", e => { if (!$("#loadmenu").hidden && !e.target.closest(".loadwrap")) { $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#loadmenu").hidden) { $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); } });
   $("#t-more").onclick = e => { e.stopPropagation(); const on = $("#moremenu").hidden; $("#moremenu").hidden = !on; $("#t-more").setAttribute("aria-expanded", on); };
