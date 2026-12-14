@@ -19,6 +19,9 @@ const sign = n => (n >= 0 ? "+" : "") + n;
 const clone = o => JSON.parse(JSON.stringify(o));
 const COND = { indemne: "Indemne", blesse: "Blessé", grave: "Gravement blessé", aterre: "À terre" };
 
+/* Un Porteur peut jouer dans plusieurs campagnes : p.campagnes (p.campagne = la première, pour la carte, le lore et le carnet) */
+const campsOf = p => Array.isArray(p?.campagnes) ? p.campagnes.filter(Boolean) : (p?.campagne ? [p.campagne] : []);
+const inCampOf = (p, cid) => campsOf(p).includes(cid);
 const Sheets = { work: {}, me: null, myName: "", dm: false, db: null, table: {}, local: [], status: "loading", timers: {}, queue: {} };
 
 /* ---------- Stockage ---------- */
@@ -83,7 +86,7 @@ function condition(p) {
 }
 function projection(p, joueur) {
   const q = normalize(clone(p));
-  return { id: q.id, nom: q.nom, vocation: q.vocation || "", campagne: q.campagne || "", joueur: joueur || "", cond: condition(q),
+  return { id: q.id, nom: q.nom, vocation: q.vocation || "", campagne: campsOf(q)[0] || "", campagnes: campsOf(q), joueur: joueur || "", cond: condition(q),
     equip: { armure: q.equip.armure, main: q.equip.main, bijou: q.equip.bijou, objet: q.equip.objet.map(o => cardId(o)) }, blessures: q.blessures || [], maj: q.maj || "" };
 }
 function dbWrite(path, body, del) {
@@ -117,7 +120,8 @@ function refreshSheets() {
   if (h === "" || h === "accueil") { if (!$("#sheet").classList.contains("on")) renderHome(); }   // les Porteurs sous chaque campagne
   else if (h.startsWith("p-") && !$("#sheet").classList.contains("on") && !(document.activeElement && $("#v-perso").contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) renderSheet(h.slice(2).split("--"), true);
   else if (h.startsWith("c-") && (h.includes("--perso") || h.includes("--compagnie") || h.includes("--carnet"))) refreshCamp();
-  else if (h === "campagnes" || h === "fiches") { renderSheets(); renderCampList(); }
+  else if (h === "porteurs" || h === "fiches") renderSheets();
+  else if (h === "campagnes") renderCampList();
 }
 
 /* ---------- Codes de partage (joueur → MJ) ---------- */
@@ -142,7 +146,7 @@ async function unpackCode(raw) {
 }
 /* Ce qu'un joueur envoie : ses Porteurs choisis, et ses notes et entrées qui ne sont pas « moi seul » */
 async function bundleFor(sheets) {
-  const camps = new Set(sheets.map(p => p.campagne).filter(Boolean));
+  const camps = new Set(sheets.flatMap(campsOf));
   const share = x => x.vis !== "moi" && (!x.campagne || camps.has(x.campagne) || !camps.size);
   return packCode({ joueur: playerName(), sheets, notes: Carnet.local.notes.filter(share), ents: Carnet.local.ents.filter(share) });
 }
@@ -168,7 +172,7 @@ async function importBundle(b, skip = []) {
 function newCharacter(nom, vocation, campagne) {
   const potion = G.cards.find(c => c.en === "Potion of Healing"), pouch = G.cards.find(c => c.en === "Coin Pouch");
   return {
-    id: uid("pj"), nom, vocation, campagne: campagne || "", cree: new Date().toISOString(),
+    id: uid("pj"), nom, vocation, campagne: campagne || "", campagnes: campagne ? [campagne] : [], cree: new Date().toISOString(),
     equip: { armure: [""], main: ["", ""], bijou: [""], objet: [{ c: potion?.id || "", n: 1 }, { c: "", n: 1 }], rune: [{ c: "", d: false }, { c: "", d: false }, { c: "", d: false }] },
     runeSlots: 3, extras: [], blessures: [], ajust: {},
     pv: { actuel: null, temp: 0 }, morts: { ok: 0, ko: 0 }, sorts: { depense: 0, bonus: 0 }, ardeur: { depense: 0, bonus: 0 },
@@ -221,6 +225,7 @@ const portraitImg = (p, r = 12) => { const pt = portraitOf(p); return pt ? `<img
   }, true);
 })();
 function normalize(p) {
+  p.campagnes = campsOf(p); p.campagne = p.campagnes[0] || "";
   p.equip = p.equip || {};
   SLOT_DEF.forEach(([k]) => {
     const n = slotCount(p, k), arr = p.equip[k] = (p.equip[k] || []).slice(0, n);
@@ -280,33 +285,31 @@ function canEquip(p, c) {
 const condPill = c => `<span class="pill ${c === "indemne" ? "done" : c === "aterre" ? "secret" : "on"}">${COND[c] || ""}</span>`;
 function sheetTile(s) {
   // les données de la base sont en lecture seule : on travaille sur une copie
-  const p = s.kind === "pub" ? s.p : normalize(clone(s.p)), voc = G.byId[p.vocation], camp = getCamp(p.campagne);
-  const who = s.kind === "local" ? (window.PorteursAuth?.user ? (getCamp(s.p.campagne)?.nom ? esc(getCamp(s.p.campagne).nom) : "Dans votre compte") : "Sur cet appareil") : s.joueur ? esc(s.joueur) : s.kind === "dm" ? "MJ" : "";
+  const p = s.kind === "pub" ? s.p : normalize(clone(s.p)), voc = G.byId[p.vocation], camps = campsOf(p).map(getCamp).filter(Boolean), camp = camps[0];
+  const who = s.kind === "local" ? (window.PorteursAuth?.user ? "" : "Sur cet appareil") : s.joueur ? esc(s.joueur) : s.kind === "dm" ? "MJ" : "";
   const state = s.kind === "pub" ? condPill(p.cond) : (() => { const t = totals(p); return `<span><b>${p.pv.actuel ?? t.HP}</b>/${t.HP} PV</span>`; })();
   return `<button class="camp" data-go="p-${esc(p.id)}"><span class="cicon" style="background:${camp ? colorOf(camp) : "var(--givre)"}" aria-hidden="true">${portraitOf(p) ? portraitImg(p) : "ᛗ"}</span>
-    <span><b>${esc(p.nom)}</b><small>${esc(voc?.n || "Sans Vocation")}${camp ? " · " + esc(camp.nom) : ""}</small></span>
+    <span><b>${esc(p.nom)}</b><small>${esc(voc?.n || "Sans Vocation")}${camps.length ? " · " + camps.map(x => esc(x.nom)).join(", ") : window.PorteursAuth?.camp ? " · aucune campagne" : ""}</small></span>
     <p class="minis" style="grid-column:1/-1">${state}${who ? `<span>${who}</span>` : ""}</p></button>`;
 }
 function renderSheets() {
   const v = $("#v-fiches");
-  // page Campagnes : « Mes Porteurs » en haut ; les fiches complètes des joueurs (MJ) et la vue publique sont dans l'onglet Compagnie
+  // site hébergé : vos Porteurs (les fiches complètes des joueurs, pour le MJ, sont dans l'onglet Compagnie de la campagne)
   const hosted = !!window.PorteursAuth?.camp;
-  // site hébergé : les Porteurs d'une campagne s'affichent dans la carte de leur campagne ; ici, ceux qui n'en ont pas
-  const all = allSheets(), mine = all.filter(s => s.kind === "local" ? !(hosted && getCamp(s.p.campagne)) : (!hosted && s.kind === "dm")), others = hosted ? [] : all.filter(s => s.kind === "pub");
+  const all = allSheets(), mine = all.filter(s => s.kind === "local" || (!hosted && s.kind === "dm")), others = hosted ? [] : all.filter(s => s.kind === "pub");
   const asDM = Sheets.dm && !hosted;
   const status = asDM
-    ? `<p class="notice">Vous êtes le MJ : vous voyez les fiches complètes. Les joueurs ne voient des autres que la vue publique (Vocation, équipement porté, blessures, état). Les fiches des joueurs connectés arrivent d'elles-mêmes ; pour un joueur sans compte, collez ici le code qu'il vous envoie.</p>`
-    : window.PorteursAuth?.user
-    ? `<p class="notice">Vos Porteurs sont enregistrés dans votre compte : vous les retrouvez sur tous vos appareils, et le MJ les reçoit sans code. Les autres joueurs ne verront que la vue publique : Vocation, équipement porté, blessures, état. Vos notes « Moi seul » restent sur cet appareil.</p>`
-    : window.PorteursAuth?.enabled
-    ? `<p class="notice">Vos Porteurs restent sur cet appareil. Connectez-vous avec Google (en haut à droite) pour les retrouver partout et les envoyer au MJ sans code. Sinon : ouvrez une fiche, puis Options → Envoyer au MJ, et transmettez-lui le code.</p>`
+    ? `<p class="notice">Vous êtes le MJ : vous voyez les fiches complètes. Les joueurs ne voient des autres que la vue publique (Vocation, équipement porté, blessures, état). Collez ici les codes que vos joueurs vous envoient : l'import met leur fiche à jour.</p>`
+    : hosted
+    ? `<p class="muted" style="font-size:.92rem;margin:0">Vos Porteurs vous suivent sur tous vos appareils. Chacun peut jouer dans une ou plusieurs campagnes (Options de la fiche) ; le MJ de chaque campagne voit sa fiche, les autres joueurs seulement la vue publique.</p>`
     : `<p class="notice">Vos Porteurs restent sur cet appareil. Pour qu'ils apparaissent à la table, ouvrez une fiche, puis Options → Envoyer au MJ, et transmettez-lui le code. Les autres joueurs ne verront que la vue publique : Vocation, équipement porté, blessures, état. Votre or, votre Sac et vos notes privées restent à vous.</p>`;
-  v.innerHTML = `<div class="page-head"><div class="eyebrow">Sagas, quêtes et Porteurs</div><h1 class="title">Campagnes</h1>
-    <p class="lede">Vos Porteurs, puis vos campagnes. Une fiche de Porteur réunit Vocation, matériel, Runes, totaux, PV, Sac et pierres runiques ; les totaux se calculent seuls.</p></div>
-    <h2 class="sec">${hosted ? "Mes Porteurs sans campagne" : "Mes Porteurs"} · ${mine.length}</h2>${status}
-    ${!asDM ? `<label class="field" style="max-width:360px"><span>Votre nom de joueur</span><input type="text" id="pName" value="${esc(playerName())}" placeholder="Montré à la table avec vos Porteurs et vos notes" data-always="1"></label>` : ""}
-    <div class="row" style="margin:12px 0 4px"><button class="btn" id="newPJ">+ Nouveau Porteur</button><button class="btn ghost" id="importPJ">${asDM ? "Importer le code d'un joueur" : "Importer un code"}</button></div>
-    <div class="camp-grid">${mine.map(sheetTile).join("") || `<p class="empty">${hosted ? "Aucun Porteur sans campagne. Vos Porteurs de campagne sont dans la carte de leur campagne, plus bas." : "Aucun Porteur. Créez le premier : il commence avec le matériel de départ (13.1)."}</p>`}</div>
+  v.innerHTML = `<div class="page-head"><div class="eyebrow">Cartes de Porteur et de Décompte</div><h1 class="title">Porteurs</h1>
+    <p class="lede">Vocation, matériel, Runes, totaux, PV, Sac et pierres runiques. Les totaux se calculent seuls à partir des cartes équipées.</p></div>
+    ${status}
+    ${!hosted && !asDM ? `<label class="field" style="max-width:360px"><span>Votre nom de joueur</span><input type="text" id="pName" value="${esc(playerName())}" placeholder="Montré à la table avec vos Porteurs et vos notes" data-always="1"></label>` : ""}
+    <div class="row" style="margin:14px 0 4px"><button class="btn" id="newPJ">+ Nouveau Porteur</button><button class="btn ghost" id="importPJ">${asDM ? "Importer le code d'un joueur" : "Importer un code"}</button></div>
+    <h2 class="sec">${asDM ? "Fiches complètes" : "Mes Porteurs"} · ${mine.length}</h2>
+    <div class="camp-grid">${mine.map(sheetTile).join("") || `<p class="empty">Aucun Porteur. Créez le premier : il commence avec le matériel de départ (13.1).</p>`}</div>
     ${others.length ? `<h2 class="sec">À la table · ${others.length}</h2><div class="camp-grid">${others.map(sheetTile).join("")}</div>` : ""}`;
   $("#newPJ").addEventListener("click", newCharacterForm);
   $("#importPJ").addEventListener("click", () => { if (hosted) Sheets._asPlayer = true; importForm(); });
@@ -319,7 +322,7 @@ function newCharacterForm() {
     fields: [
       { k: "nom", label: "Nom", req: true },
       { k: "vocation", label: "Vocation", type: "select", opts: voc.map(c => [c.id, `${c.n} · ${c.sym.map(symLabel).join(" · ")}`]), hint: "Gardée à vie. Ses deux affinités décident du matériel et des Runes que vous pouvez équiper." },
-      { k: "campagne", label: "Campagne", type: "select", opts: [["", "Aucune"], ...campList().map(c => [c.id, c.nom])] }
+      { k: "campagne", label: "Campagne", type: "select", opts: [["", "Aucune"], ...campList().map(c => [c.id, c.nom])], hint: "Vous pourrez en ajouter d'autres dans les Options de la fiche." }
     ],
     saveLabel: "Créer",
     onSave: async v => {
@@ -495,7 +498,8 @@ function sheetMenu(s, ed) {
   const p = s.p, camps = campList();
   openSheet(`<h3 class="st">${esc(p.nom)}</h3><div class="form">
     ${ed ? `<label class="field"><span>Nom</span><input type="text" id="mNom" value="${esc(p.nom)}"></label>
-    <label class="field"><span>Campagne</span><select id="mCamp"><option value="">Aucune</option>${camps.map(c => `<option value="${esc(c.id)}"${c.id === p.campagne ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>
+    <fieldset class="field" style="border:0;padding:0;margin:0"><span>Campagnes</span>${camps.length ? camps.map(c => `<label class="checkrow"><input type="checkbox" data-mcamp="${esc(c.id)}"${inCampOf(p, c.id) ? " checked" : ""}><span>${esc(c.nom)}</span></label>`).join("") : `<span class="hint">Aucune campagne. Créez-en une, ou rejoignez celle d'un MJ avec son lien d'invitation.</span>`}
+      <span class="hint">Un Porteur peut jouer dans plusieurs campagnes : sa fiche est la même partout.</span></fieldset>
     ${s.kind === "dm" ? `<label class="field"><span>Joueur</span><input type="text" id="mJoueur" value="${esc(s.joueur || "")}"></label>` : ""}
     <div class="row"><button class="btn" id="mSave">Enregistrer</button></div>` : ""}
     ${s.kind === "local" && !Sheets.dm ? `<h2 class="sec">Envoyer au MJ</h2><p class="muted" style="font-size:.9rem;margin:0">Le code contient ce Porteur et vos notes partagées (« Moi et le MJ » ou « Toute la table »). Envoyez-le au MJ : en l'important, il met votre fiche à jour pour la table. Renvoyez-le après chaque séance.</p>`
@@ -506,10 +510,10 @@ function sheetMenu(s, ed) {
     ${ed ? `<button class="btn danger" id="mDel" style="margin-left:auto">Supprimer</button>` : ""}</div></div>`, body => {
     let code = "";
     (s.kind === "local" && !Sheets.dm ? bundleFor([p]) : packCode({ joueur: s.joueur || playerName(), sheets: [p], notes: [], ents: [] })).then(c => { code = c; const t = $("#mCode", body); if (t) t.value = c; });
-    $("#mSave", body)?.addEventListener("click", async () => { p.nom = $("#mNom", body).value.trim() || p.nom; p.campagne = $("#mCamp", body).value; if ($("#mJoueur", body)) s.joueur = $("#mJoueur", body).value.trim(); await persist(s); closeSheet(); refreshSheets(); toast("Fiche enregistrée."); });
+    $("#mSave", body)?.addEventListener("click", async () => { p.nom = $("#mNom", body).value.trim() || p.nom; p.campagnes = [...body.querySelectorAll("[data-mcamp]:checked")].map(x => x.dataset.mcamp); p.campagne = p.campagnes[0] || ""; if ($("#mJoueur", body)) s.joueur = $("#mJoueur", body).value.trim(); await persist(s); closeSheet(); refreshSheets(); toast("Fiche enregistrée."); });
     $("#mCopy", body).addEventListener("click", async () => { try { await navigator.clipboard.writeText(code); toast("Code copié."); } catch (e) { $("#mCode", body).select(); toast("Sélectionnez le code et copiez-le."); } });
     $("#mMove", body)?.addEventListener("click", async () => { await writeDM(clone(p), playerName()); Sheets.local = Sheets.local.filter(x => x.id !== p.id); saveLocal(); closeSheet(); refreshSheets(); toast("Porteur mis à la table."); });
-    $("#mDel", body)?.addEventListener("click", () => confirmDelete(async () => { await removeSheet(s); go("fiches"); }));
+    $("#mDel", body)?.addEventListener("click", () => confirmDelete(async () => { await removeSheet(s); go("porteurs"); }));
   });
 }
 const totalCell = (k, val, t) => { const [ico, lbl] = STRIP_LBL[k], inner = `<img src="symbols/${ico}.svg" alt=""><b>${k.length === 3 && !k.endsWith("d") && k !== "SPD" ? sign(val) : val}</b><small>${lbl}</small>`;
@@ -777,9 +781,9 @@ function tabPorteur(s, body, ed) {
 
 /* ---------- Dans une campagne : les fiches liées ---------- */
 function campSheetsHTML(c) {
-  const list = allSheets().filter(s => s.p.campagne === c.id);  // vue publique pour les fiches des autres
-  const imp = Store.canEdit && window.PorteursAuth?.camp ? `<button class="btn ghost small" data-import-dm>Importer le code d'un joueur</button>` : "";
-  if (!list.length) return `<h2 class="sec">Fiches des joueurs · 0</h2><p class="empty" style="padding:6px 0">Aucune fiche liée. Dans « Campagnes », créez un Porteur et choisissez cette campagne${Store.canEdit ? ", ou invitez vos joueurs" : ""}.</p><div class="row"><button class="btn ghost small" data-go="campagnes">Mes Porteurs</button>${imp}</div>`;
+  const list = allSheets().filter(s => inCampOf(s.p, c.id));  // vue publique pour les fiches des autres
+  const imp = Store.canEdit && window.PorteursAuth?.camp ? `<button class="btn ghost small" data-attach-pj="${esc(c.id)}">Ajouter un Porteur</button><button class="btn ghost small" data-import-dm>Importer le code d'un joueur</button>` : "";
+  if (!list.length) return `<h2 class="sec">Fiches des joueurs · 0</h2><p class="empty" style="padding:6px 0">Aucune fiche liée. Dans « Porteurs », créez un Porteur et cochez cette campagne${Store.canEdit ? ", ou invitez vos joueurs" : ""}.</p><div class="row"><button class="btn ghost small" data-go="porteurs">Mes Porteurs</button>${imp}</div>`;
   return `<h2 class="sec">Fiches des joueurs · ${list.length}</h2><div class="camp-grid">${list.map(sheetTile).join("")}</div>${imp ? `<div class="row" style="margin-top:8px">${imp}</div>` : ""}`;
 }
 

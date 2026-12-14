@@ -63,8 +63,10 @@
       <p><b>${esc(u.name || "")}</b><br><span class="muted">${esc(u.email)}</span></p>
       ${camps.length ? `<h2 class="sec">Vos campagnes</h2><div class="list">${camps.map(c => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(c.nom)}</h3><span class="pill">${role(c)}</span></div></article>`).join("")}</div>`
         : `<p class="notice">Vous n'êtes dans aucune campagne. Créez-en une (vous en serez le MJ) ou demandez au MJ son lien d'invitation.</p>`}
+      <label class="field" style="margin-top:12px"><span>Votre nom de joueur</span><input type="text" id="acctName" value="${esc(playerName() || u.name || "")}" placeholder="Montré à la table avec vos Porteurs et vos notes"></label>
       <div class="row" style="margin-top:12px"><button class="btn ghost" id="acctOut">Se déconnecter</button></div>`, body => {
       body.querySelector("#acctOut").addEventListener("click", () => Auth.signOut());
+      body.querySelector("#acctName").addEventListener("change", e => { setPlayerName(e.target.value.trim()); saveLocal(); toast("Nom de joueur enregistré."); });
     });
   }
   btn?.addEventListener("click", panel);
@@ -86,16 +88,20 @@
   const joueurNom = () => playerName() || Auth.user?.name || "";
   function syncMine() {
     if (!playerName() && Auth.user.name) setPlayerName(Auth.user.name);
-    const sent = new Map();    // pid -> { json, cid } : dernier état envoyé ou reçu
+    const sent = new Map();    // pid -> { json } : dernier état envoyé ou reçu
     let first = true;
     C().onMine(list => {
       let changed = false;
       for (const s of list) {
         if (!s.p || !s.p.id) continue;
-        sent.set(s.p.id, { json: JSON.stringify(s.p), cid: s.cid });
+        sent.set(s.p.id, { json: JSON.stringify(s.p) });
         const i = Sheets.local.findIndex(x => x.id === s.p.id);
         if (i < 0) { Sheets.local.push(s.p); changed = true; }
         else if ((s.p.maj || "") > (Sheets.local[i].maj || "")) { Sheets.local[i] = s.p; changed = true; }
+        // campagnes changées par un MJ (ajout ou retrait) : la liste du compte fait foi, sauf si cet appareil a plus récent
+        else if ((s.p.maj || "") >= (Sheets.local[i].maj || "") && JSON.stringify(campsOf(Sheets.local[i])) !== JSON.stringify(campsOf(s.p))) {
+          Sheets.local[i].campagnes = campsOf(s.p); Sheets.local[i].campagne = campsOf(s.p)[0] || ""; changed = true;
+        }
       }
       if (first) {   // Porteurs restés sur cet appareil avant la connexion : ils montent dans le compte
         first = false;
@@ -108,9 +114,8 @@
       if (changed) { localSave(); refreshSheets(); if (location.hash.startsWith("#c-") || location.hash.length < 2 || location.hash === "#accueil") refreshCamp(); }
     });
     function push(p) {
-      const old = sent.get(p.id);
-      sent.set(p.id, { json: JSON.stringify(p), cid: C().isMember(p.campagne) ? p.campagne : "" });
-      C().writeMine(p, joueurNom(), old ? old.cid : undefined)
+      sent.set(p.id, { json: JSON.stringify(p) });
+      C().writeMine(p, joueurNom())
         .catch(() => toast("Ce Porteur n'a pas pu être enregistré dans votre compte. Il reste sur cet appareil."));
     }
     const localSave = saveLocal;
@@ -118,7 +123,7 @@
       const ok = localSave();
       const ids = new Set(Sheets.local.map(p => p.id));
       Sheets.local.forEach(p => { const o = sent.get(p.id); if (!o || o.json !== JSON.stringify(p)) push(p); });
-      [...sent].forEach(([id, o]) => { if (!ids.has(id)) { sent.delete(id); C().deleteMine({ id }, o.cid).catch(() => { }); } });
+      [...sent].forEach(([id]) => { if (!ids.has(id)) { sent.delete(id); C().deleteMine({ id }).catch(() => { }); } });
       return ok;
     };
   }
@@ -162,7 +167,7 @@
     if (!c || !C()?.isMJ(cid)) return;
     let jeton = "";
     try { jeton = await C().invitation(cid); } catch (e) { toast("Le lien d'invitation n'a pas pu être créé."); return; }
-    const sheets = Object.values(Store.mj || {}).filter(d => d && d.p && d.p.campagne === cid);
+    const sheets = Object.values(Store.mj || {}).filter(d => d && d.p && inCampOf(d.p, cid));
     let members = [];
     try { members = await C().members(cid); } catch (e) { }
     const who = uid => members.find(x => x.uid === uid);
@@ -174,8 +179,8 @@
       <h2 class="sec">Personnages</h2>
       <div class="list">${sheets.map(s => { const u = s.uid ? who(s.uid) : null;
         return `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(s.p.nom)}</h3><span class="row" style="gap:6px">${s.uid
-          ? `<span class="pill">${esc(u ? (u.nom || u.email) : s.uid === C().me ? "Vous" : (s.joueur || "Un joueur"))}</span><button class="btn ghost small" data-free="${esc(s.p.id)}">Libérer</button>`
-          : `<span class="pill secret">Libre</span>`}</span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
+          ? `<span class="pill">${esc(u ? (u.nom || u.email) : s.uid === C().me ? "Vous" : (s.joueur || "Un joueur"))}</span>${s.uid === C().me ? "" : `<button class="btn ghost small" data-free="${esc(s.p.id)}">Libérer</button>`}`
+          : `<span class="pill secret">Libre</span>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
       <h2 class="sec">Joueurs · ${members.length}</h2>
       <div class="list">${members.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.nom || x.email)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.email || "")}</span><button class="btn ghost small" data-kick="${esc(x.uid)}">Retirer</button></span></div></article>`).join("") || `<p class="empty">Personne n'a encore rejoint la campagne.</p>`}</div>`, body => {
       const inp = body.querySelector("#invLink");
@@ -184,14 +189,40 @@
         try { jeton = await C().invitation(cid, true); inp.value = linkOf(cid, jeton); toast("Nouveau lien créé. L'ancien ne fonctionne plus."); } catch (e) { toast("Le lien n'a pas pu être changé."); }
       });
       body.querySelectorAll("[data-free]").forEach(b => b.addEventListener("click", async () => {
-        try { await C().release(cid, b.dataset.free); toast("Personnage libéré."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être libéré."); }
+        try { await C().release(b.dataset.free); toast("Personnage libéré."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être libéré."); }
+      }));
+      body.querySelectorAll("[data-detach]").forEach(b => b.addEventListener("click", async () => {
+        try { await C().detach(cid, b.dataset.detach); toast("Porteur retiré de la campagne. Sa fiche est gardée."); closeSheet(); } catch (e) { toast("Le Porteur n'a pas pu être retiré."); }
       }));
       body.querySelectorAll("[data-kick]").forEach(b => b.addEventListener("click", async () => {
         try { await C().removeMember(cid, b.dataset.kick); toast("Joueur retiré de la campagne."); closeSheet(); } catch (e) { toast("Le joueur n'a pas pu être retiré."); }
       }));
     });
   }
+  // MJ : ajouter un Porteur qu'il voit déjà (les siens, ceux de ses autres campagnes)
+  function attachPanel(cid) {
+    const c = getCamp(cid);
+    if (!c || !C()?.isMJ(cid)) return;
+    const mineList = Sheets.local.filter(p => !inCampOf(p, cid)).map(p => ({ p, mine: true }));
+    const others = Object.values(Store.mj || {}).filter(d => d && d.p && !inCampOf(d.p, cid) && !Sheets.local.some(x => x.id === d.p.id)).map(d => ({ p: d.p, joueur: d.joueur }));
+    const list = [...mineList, ...others];
+    openSheet(`<h3 class="st">Ajouter un Porteur à « ${esc(c.nom)} »</h3>
+      <p class="muted">Vos Porteurs, et ceux de vos autres campagnes. Sa fiche reste la même dans toutes ses campagnes. Pour le Porteur d'un nouveau joueur, invitez-le : il l'ajoutera lui-même.</p>
+      <div class="list">${list.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.p.nom)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.mine ? "Le vôtre" : (x.joueur || "Libre"))}${campsOf(x.p).length ? " · " + campsOf(x.p).map(id => getCamp(id)?.nom).filter(Boolean).map(esc).join(", ") : ""}</span><button class="btn small" data-add="${esc(x.p.id)}">Ajouter</button></span></div></article>`).join("") || `<p class="empty">Aucun Porteur à ajouter.</p>`}</div>`, body => {
+      body.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", async () => {
+        const pid = b.dataset.add, own = Sheets.local.find(p => p.id === pid);
+        b.disabled = true;
+        try {
+          if (own) { own.campagnes = [...new Set([...campsOf(own), cid])]; own.campagne = own.campagnes[0]; own.maj = new Date().toISOString(); saveLocal(); }
+          else await C().attach(cid, pid);
+          toast("Porteur ajouté à la campagne."); closeSheet(); refreshCamp();
+        } catch (e) { b.disabled = false; toast("Le Porteur n'a pas pu être ajouté."); }
+      }));
+    });
+  }
   document.addEventListener("click", e => {
+    const a = e.target.closest("[data-attach-pj]");
+    if (a) { e.preventDefault(); attachPanel(a.dataset.attachPj); return; }
     const b = e.target.closest("#inviteCamp");
     if (b) { e.preventDefault(); invitePanel(b.dataset.cid || campInView()); }
   });
@@ -207,10 +238,10 @@
     if (!r.camp) { openSheet(`<h3 class="st">Campagne introuvable</h3><p>Elle a peut-être été supprimée.</p>`); return; }
     if (r.mj) { go(`c-${cid}--apercu`); toast("Vous êtes le MJ de cette campagne."); return; }
     const camp = r.camp;
-    const mineHere = Sheets.local.filter(p => p.campagne === cid);
+    const mineHere = Sheets.local.filter(p => inCampOf(p, cid));
     let free = [];
     try { free = await C().freeSheets(cid); } catch (e) { }
-    const taken = new Set([...free.map(f => norm(f.p?.nom || "")), ...Object.values(Sheets.table || {}).filter(t => t.campagne === cid).map(t => norm(t.nom || ""))]);
+    const taken = new Set([...free.map(f => norm(f.p?.nom || "")), ...Object.values(Sheets.table || {}).filter(t => inCampOf(t, cid)).map(t => norm(t.nom || ""))]);
     const roster = (camp.personnages || []).filter(p => p.statut === "PJ" && !taken.has(norm(p.nom)));
     const vocName = p => G.byId[p?.vocation]?.n || "";
     openSheet(`<h3 class="st">Bienvenue dans « ${esc(camp.nom)} »</h3>

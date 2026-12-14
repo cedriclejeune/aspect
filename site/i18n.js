@@ -9,6 +9,10 @@
 let LANG = (() => { try { return localStorage.getItem("porteurs.lang") || "fr"; } catch (e) { return "fr"; } })();
 
 const EN = {
+  "Ajouter": "Add", "Le vôtre": "Yours", "Porteur ajouté à la campagne.": "Bearer added to the campaign.", "Porteur retiré de la campagne. Sa fiche est gardée.": "Bearer removed from the campaign. The sheet is kept.", "Nom de joueur enregistré.": "Player name saved.", "Aucun Porteur à ajouter.": "No Bearer to add.",
+  "Porteurs": "Bearers", "Que je mène": "Campaigns I run", "Où je joue": "Campaigns I play in", "Ajouter un Porteur": "Add a Bearer", "Campagnes": "Campaigns",
+  "Vous ne menez aucune campagne.": "You don't run any campaign.", "Vous ne jouez dans aucune campagne. Demandez au MJ son lien d'invitation.": "You don't play in any campaign. Ask the GM for their invitation link.",
+  "Un Porteur peut jouer dans plusieurs campagnes : sa fiche est la même partout.": "A Bearer can play in several campaigns: the sheet is the same everywhere.", "aucune campagne": "no campaign", "Retirer de la campagne": "Remove from campaign", "Votre nom de joueur": "Your player name",
   "Dans votre compte": "In your account", "Mes Porteurs": "My Bearers", "Vos campagnes": "Your campaigns", "Adversaires": "Foes", "Sagas, quêtes et Porteurs": "Stories, quests and Bearers",
   "Compagnie": "Company", "Monde": "World", "Quêtes": "Quests", "Sommaire": "Contents",
   "Inviter": "Invite", "Copier le lien": "Copy link", "Nouveau lien": "New link", "Lien d'invitation": "Invitation link", "Libérer": "Release", "Retirer": "Remove", "Libre": "Free",

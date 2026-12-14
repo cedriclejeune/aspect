@@ -58,7 +58,7 @@ const Carnet = {
   /* ---------- Toutes les entrées d'une campagne, quelle que soit leur source ---------- */
   directory(c) {
     const out = [], pack = c.lore && PACKS[c.lore] ? PACKS[c.lore].data() : null, linked = new Set();
-    allSheets().filter(s => s.p.campagne === c.id).forEach(s => out.push({ ref: "pj-" + s.p.id, kind: "perso", n: s.p.nom, sub: [G.byId[s.p.vocation]?.n, s.joueur].filter(Boolean).join(" · "), go: "p-" + s.p.id, src: "Porteur" }));
+    allSheets().filter(s => inCampOf(s.p, c.id)).forEach(s => out.push({ ref: "pj-" + s.p.id, kind: "perso", n: s.p.nom, sub: [G.byId[s.p.vocation]?.n, s.joueur].filter(Boolean).join(" · "), go: "p-" + s.p.id, src: "Porteur" }));
     (c.personnages || []).forEach(p => { if (p.fiche) linked.add(p.fiche); out.push({ ref: "pnj-" + p.id, kind: "perso", n: p.nom, sub: p.role || "", desc: p.notes, go: p.fiche && pack ? `c-${c.id}--fiche--${p.fiche}` : `c-${c.id}--perso`, src: p.statut === "PJ" ? "PJ" : "PNJ" }); });
     if (pack) Object.entries(pack.E).forEach(([id, e]) => { if (linked.has(id) || id === "groupe") return; out.push({ ref: "lore-" + id, kind: e.c === "lieux" ? "lieu" : e.c === "personnages" ? "perso" : "autre", n: e.n, sub: pack.CATS[e.c].n, desc: e.s, go: `c-${c.id}--fiche--${id}`, src: "Lore" }); });
     (c.objets || []).forEach(o => out.push({ ref: "obj-" + o.id, kind: "objet", n: o.nom || G.byId[o.carte]?.n || "Objet", sub: o.detenteur || "", desc: o.notes, go: `c-${c.id}--objets`, src: "Objet de la campagne" }));

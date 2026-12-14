@@ -29,21 +29,15 @@ service cloud.firestore {
         allow delete: if signedIn() && (uid == me() || isMJ(cid));
       }
 
-      // fiches complètes : le MJ voit tout ; un joueur voit les siennes et celles qui sont libres
-      match /persos/{pid} {
-        allow read: if isMJ(cid) || (isMember(cid) && (resource.data.uid == me() || resource.data.uid == null));
-        allow create: if isMJ(cid) || (isMember(cid) && request.resource.data.uid == me());
-        allow update: if isMJ(cid) || (isMember(cid) && request.resource.data.uid == me()
-                                       && (resource.data.uid == me() || resource.data.uid == null));
-        allow delete: if isMJ(cid) || (isMember(cid) && resource.data.uid == me());
-      }
+      // ancien emplacement des fiches (avant les fiches partagées) : lisible par le MJ, le temps de la migration
+      match /persos/{pid} { allow read, delete: if isMJ(cid); }
 
       // vue publique des fiches : écrite par le MJ ou par le joueur du personnage
       match /table/{pid} {
         allow read: if canSee(cid);
         allow write: if isMJ(cid) || (isMember(cid)
-          && exists(/databases/$(database)/documents/campagnes/$(cid)/persos/$(pid))
-          && get(/databases/$(database)/documents/campagnes/$(cid)/persos/$(pid)).data.uid == me());
+          && exists(/databases/$(database)/documents/persos/$(pid))
+          && get(/databases/$(database)/documents/persos/$(pid)).data.uid == me());
       }
 
       match /carnet/{id}  { allow read: if canSee(cid); allow write: if isMJ(cid); }
@@ -57,10 +51,30 @@ service cloud.firestore {
       }
     }
 
-    // la liste des campagnes rejointes, et les Porteurs sans campagne : au compte seulement
+    // la liste des campagnes rejointes : au compte seulement
     match /comptes/{uid} {
       allow read, write: if signedIn() && uid == me();
       match /persos/{pid} { allow read, write: if signedIn() && uid == me(); }
+    }
+
+    // Fiches complètes, une par Porteur, liées à une ou plusieurs campagnes.
+    //   uid : le seul compte qui joue ce Porteur (null : libre, à prendre) ; mjs : les MJ de ses campagnes.
+    match /persos/{pid} {
+      // son joueur, les MJ de ses campagnes ; une fiche libre est visible des personnes connectées (pour la prendre)
+      allow read: if signedIn() && (resource.data.uid == me() || me() in resource.data.mjs || resource.data.uid == null);
+      // créer : la sienne, ou une fiche libre dans une campagne qu'on mène
+      allow create: if signedIn() && (request.resource.data.uid == me()
+        || (request.resource.data.uid == null && me() in request.resource.data.mjs));
+      allow update: if signedIn() && (
+        // le joueur : tout, mais elle reste à lui
+        (resource.data.uid == me() && request.resource.data.uid == me())
+        // le MJ : la fiche, ses campagnes ; il peut la libérer, pas la donner à quelqu'un
+        || (me() in resource.data.mjs && (request.resource.data.uid == resource.data.uid || request.resource.data.uid == null))
+        // prendre une fiche libre, en passant par une campagne dont on est membre et où elle se trouve
+        || (resource.data.uid == null && request.resource.data.uid == me()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'joueur', 'via'])
+            && request.resource.data.via in resource.data.campagnes && isMember(request.resource.data.via)));
+      allow delete: if signedIn() && (resource.data.uid == me() || (resource.data.uid == null && me() in resource.data.mjs));
     }
   }
 }

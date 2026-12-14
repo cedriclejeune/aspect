@@ -5,12 +5,13 @@
 
      campagnes/{cid}                    la campagne (+ mjs : comptes MJ, invitation : jeton du lien d'invitation)
      campagnes/{cid}/membres/{uid}      les joueurs entrés par le lien d'invitation
-     campagnes/{cid}/persos/{pid}       les fiches complètes ; uid = le seul compte qui joue ce personnage (null : libre)
+     persos/{pid}                       les fiches complètes, une par Porteur, liées à une ou plusieurs campagnes (campagnes[]) ;
+                                        uid = le seul compte qui le joue (null : libre), mjs = les MJ de ses campagnes
      campagnes/{cid}/table/{pid}        la vue publique des fiches
      campagnes/{cid}/carnet|entites     le carnet partagé
      campagnes/{cid}/prive/{id}         la zone du MJ : « histoire » (chapitres secrets), notes « Moi et le MJ »
      campagnes/{cid}/apports/{uid}      les notes qu'un joueur partage avec la table ou le MJ
-     comptes/{uid}                      la liste des campagnes rejointes ; comptes/{uid}/persos : Porteurs sans campagne
+     comptes/{uid}                      la liste des campagnes rejointes
 
    Côté manuel, rien ne change : collection("table").onSnapshot reçoit la table de toutes les campagnes visibles,
    doc("mj/pj-<id>").set(...) écrit la fiche dans la bonne campagne, etc. Les règles de sécurité sont dans firestore.rules.
@@ -59,7 +60,8 @@
     const provider = new A.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     Auth.signIn = () => A.signInWithPopup(auth, provider).catch(e => { if (e?.code !== "auth/popup-closed-by-user") throw e; });
-    Auth.signOut = () => A.signOut(auth);
+    // à la déconnexion, les Porteurs quittent cet appareil (ils sont dans le compte) : la personne suivante ne les récupère pas
+    Auth.signOut = () => { try { localStorage.removeItem("porteurs.fiches"); } catch (e) { } return A.signOut(auth); };
 
     // premier état connu, puis rechargement de la page à chaque connexion ou déconnexion
     let first = true;
@@ -113,18 +115,24 @@
       snap.docs.forEach(x => { where.set(col + "/" + x.id, cid); const v = fn ? fn(x) : [x.id, unpack(x.data())]; if (v) m.set(v[0], v[1]); });
       return m;
     };
-    const mine = new Map();           // mes Porteurs : pid -> { p, cid, joueur, maj }
+    /* ---------- Les fiches : persos/{pid}, une fiche pour toutes ses campagnes ----------
+       { p, uid (le compte qui le joue, ou null), joueur, campagnes: [cid], mjs: [uid des MJ de ces campagnes], maj } */
+    const campsOf = p => Array.isArray(p?.campagnes) ? p.campagnes.filter(Boolean) : (p?.campagne ? [p.campagne] : []);
+    const withCamps = (p, cids) => ({ ...p, campagnes: cids, campagne: cids[0] || "" });
+    const mjsFor = (cids, keep) => [...new Set([...(keep || []), ...cids.flatMap(cid => CAMPS.get(cid)?.mjs || [])])];
+    const mine = new Map();           // mes Porteurs : pid -> { p, cids, joueur, maj, mjs }
     const mineCbs = new Set();
     const emitMine = () => mineCbs.forEach(cb => { try { cb([...mine.values()]); } catch (e) { console.error(e); } });
-    const forgetMine = cid => [...mine.keys()].forEach(pid => { if (mine.get(pid).cid === cid) mine.delete(pid); });
+    const seen = new Map();           // fiches des campagnes que je mène : pid -> données du document
+    const tableAt = new Map();        // pid -> Set(cid) des vues publiques connues
 
     function syncCamp(cid) {
       const on = CAMPS.has(cid) || MEMBER.has(cid);
       const keys = ["table", "carnet", "entites"];
       if (!on) {
-        [...keys, "prive", "persos", "persosMoi", "apports", "doc"].forEach(k => unlisten(cid + ":" + k));
-        keys.forEach(k => dropPart(k, cid)); dropPart("mj", cid); dropPart("mj", cid + ":pj"); dropPart("apports", cid);
-        dropPart("campagnes", "doc:" + cid); forgetMine(cid); emitMine();
+        [...keys, "prive", "apports", "doc"].forEach(k => unlisten(cid + ":" + k));
+        keys.forEach(k => dropPart(k, cid)); dropPart("mj", cid); dropPart("apports", cid);
+        dropPart("campagnes", "doc:" + cid);
         return;
       }
       if (MEMBER.has(cid) && !MJ.has(cid))
@@ -132,34 +140,21 @@
           if (s.exists()) { CAMPS.set(cid, unpack(s.data())); setPart("campagnes", "doc:" + cid, new Map([[cid, CAMPS.get(cid)]])); }
           else { CAMPS.delete(cid); dropPart("campagnes", "doc:" + cid); }
         });
-      keys.forEach(k => listen(cid + ":" + k, c("campagnes", cid, k), s => setPart(k, cid, mapOf(s, k, cid))));
+      keys.forEach(k => listen(cid + ":" + k, c("campagnes", cid, k), s => {
+        if (k === "table") { [...tableAt.values()].forEach(set => set.delete(cid)); s.docs.forEach(x => { if (!tableAt.has(x.id)) tableAt.set(x.id, new Set()); tableAt.get(x.id).add(cid); }); }
+        setPart(k, cid, mapOf(s, k, cid));
+      }));
       if (MJ.has(cid)) {
-        unlisten(cid + ":persosMoi"); unlisten(cid + ":doc"); dropPart("campagnes", "doc:" + cid);
+        unlisten(cid + ":doc"); dropPart("campagnes", "doc:" + cid);
         listen(cid + ":prive", c("campagnes", cid, "prive"), s => setPart("mj", cid, mapOf(s, "mj", cid, x => [x.id === "histoire" ? cid : x.id, unpack(x.data())])));
-        listen(cid + ":persos", c("campagnes", cid, "persos"), s => {
-          const m = new Map();
-          forgetMine(cid);
-          s.docs.forEach(x => {
-            const v = unpack(x.data()); where.set("persos/" + x.id, cid);
-            m.set("pj-" + x.id, { p: v.p, joueur: v.joueur || "", maj: v.maj || "", uid: v.uid || null });
-            if (v.uid === ME) mine.set(x.id, { p: v.p, cid, joueur: v.joueur || "", maj: v.maj || "" });
-          });
-          setPart("mj", cid + ":pj", m); emitMine();
-        });
         listen(cid + ":apports", c("campagnes", cid, "apports"), s => setPart("apports", cid, mapOf(s, "apports", cid)));
-      } else {
-        listen(cid + ":persosMoi", F.query(c("campagnes", cid, "persos"), F.where("uid", "==", ME)), s => {
-          forgetMine(cid);
-          s.docs.forEach(x => { const v = unpack(x.data()); where.set("persos/" + x.id, cid); mine.set(x.id, { p: v.p, cid, joueur: v.joueur || "", maj: v.maj || "" }); });
-          emitMine();
-        });
       }
     }
     const syncAll = () => { new Set([...CAMPS.keys(), ...MEMBER, ...[...subs.keys()].map(k => k.split(":")[0])]).forEach(syncCamp); Auth.isMJ = MJ.size > 0; };
 
     // campagnes dont je suis MJ
     let gotMJ = false, gotMember = false;
-    const settle = () => { if (gotMJ && gotMember && !campsReady) { campsReady = true; Object.keys(VC).forEach(emit); } };
+    const settle = () => { if (gotMJ && gotMember && !campsReady) { campsReady = true; Object.keys(VC).forEach(emit); emitMine(); } };
     F.onSnapshot(F.query(c("campagnes"), F.where("mjs", "array-contains", ME)), s => {
       const m = new Map(), was = new Set(MJ);
       MJ.clear();
@@ -167,58 +162,80 @@
       was.forEach(cid => { if (!MJ.has(cid) && !MEMBER.has(cid)) CAMPS.delete(cid); });
       gotMJ = true; setPart("campagnes", "mj", m); syncAll(); settle();
     }, e => { console.warn("Porteurs: campagnes", e?.code); gotMJ = true; settle(); });
-    // campagnes rejointes, et Porteurs sans campagne
+    // campagnes rejointes
     F.onSnapshot(d("comptes", ME), s => {
       MEMBER.clear(); ((s.exists() && s.data().campagnes) || []).forEach(cid => MEMBER.add(cid));
       gotMember = true; syncAll(); settle();
     }, e => { console.warn("Porteurs: compte", e?.code); gotMember = true; settle(); });
-    F.onSnapshot(c("comptes", ME, "persos"), s => {
-      forgetMine("");
-      s.docs.forEach(x => { const v = unpack(x.data()); mine.set(x.id, { p: v.p, cid: "", joueur: v.joueur || "", maj: v.maj || "" }); });
+    // mes Porteurs, toutes campagnes confondues
+    F.onSnapshot(F.query(c("persos"), F.where("uid", "==", ME)), s => {
+      mine.clear();
+      s.docs.forEach(x => { const v = unpack(x.data()); const cids = v.campagnes || []; mine.set(x.id, { p: withCamps(v.p, cids), cids, joueur: v.joueur || "", maj: v.maj || "", mjs: v.mjs || [] }); });
       emitMine();
-    }, () => { });
+    }, e => console.warn("Porteurs: mes Porteurs", e?.code));
+    // les fiches des campagnes que je mène (les miennes comprises)
+    F.onSnapshot(F.query(c("persos"), F.where("mjs", "array-contains", ME)), s => {
+      seen.clear(); const m = new Map();
+      s.docs.forEach(x => {
+        const v = unpack(x.data()); const cids = v.campagnes || [];
+        seen.set(x.id, { ...v, campagnes: cids });
+        m.set("pj-" + x.id, { p: withCamps(v.p, cids), joueur: v.joueur || "", maj: v.maj || "", uid: v.uid || null, campagnes: cids });
+      });
+      setPart("mj", "pj", m);
+    }, e => console.warn("Porteurs: fiches MJ", e?.code));
 
     /* ---------- Chemins du manuel -> chemins Firestore ---------- */
-    const persoDoc = (cid, pid) => cid ? d("campagnes", cid, "persos", pid) : d("comptes", ME, "persos", pid);
     function target(path, data) {
       const [col, id] = path.split("/");
       if (col === "campagnes") return { ref: d("campagnes", id) };
       if (col === "mj") {
-        if (id.startsWith("pj-")) {
-          const pid = id.slice(3), cid = (data && data.p && data.p.campagne) || where.get("persos/" + pid) || "";
-          return { ref: persoDoc(cid, pid), perso: { cid, pid } };
-        }
+        if (id.startsWith("pj-")) return { perso: id.slice(3) };
         if (id.startsWith("note-") || id.startsWith("ent-")) {
           const cid = (data && data.campagne) || where.get("mj/" + id) || "";
           return cid ? { ref: d("campagnes", cid, "prive", id) } : null;
         }
         return { ref: d("campagnes", id, "prive", "histoire") };   // mj/<campagne> : chapitres et notes du MJ
       }
-      if (col === "table" || col === "carnet" || col === "entites") {
-        const cid = (data && data.campagne) || where.get(col + "/" + id) || (col === "table" ? where.get("persos/" + id) : "") || "";
+      if (col === "table") return { table: id };
+      if (col === "carnet" || col === "entites") {
+        const cid = (data && data.campagne) || where.get(col + "/" + id) || "";
         return cid ? { ref: d("campagnes", cid, col, id) } : null;
       }
       return null;
     }
+    // vue publique d'une fiche : dans chacune de ses campagnes où je peux l'écrire ; retirée des autres
+    async function writeTables(pid, proj, cids, ownerIsMe) {
+      const can = cid => MJ.has(cid) || (ownerIsMe && MEMBER.has(cid));
+      for (const cid of cids) if (can(cid)) await F.setDoc(d("campagnes", cid, "table", pid), pack({ ...proj, campagne: cid, campagnes: cids }));
+      for (const cid of [...(tableAt.get(pid) || [])]) if (!cids.includes(cid) && can(cid)) await F.deleteDoc(d("campagnes", cid, "table", pid)).catch(() => { });
+    }
     async function setPath(path, data) {
       const t = target(path, data);
-      if (!t) return;                               // donnée sans campagne : rien à partager
+      if (!t) return;
+      if (t.table) {   // le manuel écrit la vue publique après la fiche : on la répartit dans les campagnes de la fiche
+        const cids = campsOf(data), own = mine.has(t.table);
+        return writeTables(t.table, data, cids, own).catch(e => { throw errCode(e); });
+      }
+      if (t.perso) {   // fiche complète écrite par le MJ : garder son joueur, ajouter les MJ de ses campagnes
+        const pid = t.perso, prev = seen.get(pid) || (mine.has(pid) ? { uid: ME, mjs: mine.get(pid).mjs } : null);
+        const cids = campsOf(data.p);
+        const out = { p: withCamps(data.p, cids), joueur: data.joueur || "", maj: data.maj || data.p?.maj || "", campagnes: cids,
+          uid: prev ? (prev.uid ?? null) : null, mjs: mjsFor(cids, prev?.mjs || [ME]) };
+        return F.setDoc(d("persos", pid), pack(out)).catch(e => { throw errCode(e); });
+      }
       let out = data;
       if (path.startsWith("campagnes/")) {
         const cid = path.split("/")[1], prev = CAMPS.get(cid);
         out = { ...data, mjs: prev?.mjs || data.mjs || [ME], mjNoms: prev?.mjNoms || data.mjNoms || [Auth.user.name || Auth.user.email] };
         if (prev && prev.invitation !== undefined && out.invitation === undefined) out.invitation = prev.invitation;
       }
-      if (t.perso) {   // fiche complète : garder le compte qui joue ce personnage
-        const prev = (vcol("mj").parts.get(t.perso.cid + ":pj") || new Map()).get("pj-" + t.perso.pid);
-        const uid = prev ? prev.uid : (mine.has(t.perso.pid) ? ME : null);
-        out = { p: data.p, joueur: data.joueur || "", maj: data.maj || "", campagne: t.perso.cid, uid: t.perso.cid ? (uid ?? null) : ME };
-      }
       return F.setDoc(t.ref, pack(out)).catch(e => { throw errCode(e); });
     }
     async function delPath(path) {
       const t = target(path, null);
       if (!t) return;
+      if (t.table) { for (const cid of [...(tableAt.get(t.table) || [])]) if (MJ.has(cid) || (mine.has(t.table) && MEMBER.has(cid))) await F.deleteDoc(d("campagnes", cid, "table", t.table)).catch(() => { }); return; }
+      if (t.perso) return F.deleteDoc(d("persos", t.perso)).catch(e => { throw errCode(e); });
       return F.deleteDoc(t.ref).catch(e => { throw errCode(e); });
     }
 
@@ -243,12 +260,14 @@
     /* ---------- Outils des campagnes (compte.js) ---------- */
     const token = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => (b % 36).toString(36)).join("");
     const inCamp = cid => !!cid && (MJ.has(cid) || MEMBER.has(cid));
+    const proj = (p, joueur) => typeof projection === "function" ? projection(p, joueur) : { id: p.id, nom: p.nom };
     Auth.camp = {
       me: ME,
       isMJ: cid => MJ.has(cid),
       isMember: inCamp,
       data: cid => CAMPS.get(cid),
       ready: () => campsReady,
+      campsOf,
       onReady(cb) { if (campsReady) cb(); else { const t = setInterval(() => { if (campsReady) { clearInterval(t); cb(); } }, 100); } },
       onMine(cb) { mineCbs.add(cb); setTimeout(() => cb([...mine.values()]), 0); return () => mineCbs.delete(cb); },
       // lien d'invitation : un nouveau jeton rend l'ancien lien inutilisable
@@ -265,7 +284,22 @@
         return s.docs.map(x => x.data());
       },
       async removeMember(cid, uid) { await F.deleteDoc(d("campagnes", cid, "membres", uid)); },
-      async release(cid, pid) { await F.updateDoc(d("campagnes", cid, "persos", pid), { uid: null }); },   // MJ : libérer un personnage
+      async release(pid) { await F.updateDoc(d("persos", pid), { uid: null }); },   // MJ : libérer un personnage de son compte
+      // MJ : ajouter à sa campagne un Porteur qu'il voit déjà, ou l'en retirer
+      async attach(cid, pid) {
+        const v = seen.get(pid) || (mine.has(pid) ? { ...mine.get(pid), uid: ME, campagnes: mine.get(pid).cids } : null);
+        if (!v) throw new Error("introuvable");
+        const cids = [...new Set([...(v.campagnes || []), cid])];
+        await F.updateDoc(d("persos", pid), { campagnes: cids, mjs: mjsFor(cids, v.mjs) });
+        await F.setDoc(d("campagnes", cid, "table", pid), pack({ ...proj(withCamps(v.p, cids), v.joueur), campagne: cid, campagnes: cids }));
+      },
+      async detach(cid, pid) {
+        const v = seen.get(pid); if (!v) throw new Error("introuvable");
+        const cids = (v.campagnes || []).filter(x => x !== cid);
+        const gone = (CAMPS.get(cid)?.mjs || []).filter(u => !cids.some(x => (CAMPS.get(x)?.mjs || []).includes(u)));
+        await F.deleteDoc(d("campagnes", cid, "table", pid)).catch(() => { });
+        await F.updateDoc(d("persos", pid), { campagnes: cids, mjs: (v.mjs || []).filter(u => !gone.includes(u)) });
+      },
       // joueur : entrer dans une campagne avec le jeton du lien (refusé par les règles si le jeton n'est pas le bon)
       async join(cid, jeton) {
         if (MJ.has(cid)) return { mj: true, camp: CAMPS.get(cid) };
@@ -280,25 +314,27 @@
         syncAll();
         return { camp };
       },
-      async freeSheets(cid) {      // personnages sans joueur
-        const s = await F.getDocs(F.query(c("campagnes", cid, "persos"), F.where("uid", "==", null)));
-        return s.docs.map(x => ({ id: x.id, ...unpack(x.data()) }));
+      async freeSheets(cid) {      // personnages libres de cette campagne
+        const s = await F.getDocs(F.query(c("persos"), F.where("uid", "==", null)));
+        return s.docs.map(x => ({ id: x.id, ...unpack(x.data()) })).filter(v => (v.campagnes || []).includes(cid));
       },
       async claim(cid, pid, joueur) {   // les règles refusent si quelqu'un l'a déjà pris
-        await F.updateDoc(d("campagnes", cid, "persos", pid), { uid: ME, joueur: joueur || Auth.user.name || "" });
+        await F.updateDoc(d("persos", pid), { uid: ME, joueur: joueur || Auth.user.name || "", via: cid });
       },
-      // mes Porteurs : écrire (fiche complète + vue publique), déplacer, effacer
-      async writeMine(p, joueur, oldCid) {
-        const cid = inCamp(p.campagne) ? p.campagne : "";
-        if (oldCid !== undefined && oldCid !== cid) await this.deleteMine(p, oldCid).catch(() => { });
-        await F.setDoc(persoDoc(cid, p.id), pack({ p, joueur: joueur || "", maj: p.maj || "", campagne: cid, uid: ME }));
-        mine.set(p.id, { p, cid, joueur: joueur || "", maj: p.maj || "" });
-        if (cid && typeof projection === "function") await F.setDoc(d("campagnes", cid, "table", p.id), pack(projection(p, joueur)));
-        return cid;
+      // mes Porteurs : écrire la fiche (dans toutes ses campagnes), ou l'effacer
+      async writeMine(p, joueur) {
+        const prev = mine.get(p.id);
+        const cids = campsOf(p).filter(inCamp);
+        const pp = withCamps(p, cids);
+        await F.setDoc(d("persos", p.id), pack({ p: pp, uid: ME, joueur: joueur || "", maj: p.maj || "", campagnes: cids, mjs: mjsFor(cids, []) }));
+        mine.set(p.id, { p: pp, cids, joueur: joueur || "", maj: p.maj || "", mjs: mjsFor(cids, []) });
+        await writeTables(p.id, proj(pp, joueur), cids, true);
+        return cids;
       },
-      async deleteMine(p, cid) {
-        if (cid) await F.deleteDoc(d("campagnes", cid, "table", p.id)).catch(() => { });
-        await F.deleteDoc(persoDoc(cid, p.id));
+      async deleteMine(p) {
+        const cids = mine.get(p.id)?.cids || [];
+        for (const cid of cids) if (MEMBER.has(cid) || MJ.has(cid)) await F.deleteDoc(d("campagnes", cid, "table", p.id)).catch(() => { });
+        await F.deleteDoc(d("persos", p.id));
         mine.delete(p.id);
       },
       async writeApport(cid, bundle) { await F.setDoc(d("campagnes", cid, "apports", ME), pack(bundle)); },

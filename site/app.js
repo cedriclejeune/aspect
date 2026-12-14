@@ -128,8 +128,8 @@ async function loadData() {
 const symImgs = syms => (syms || []).map(s => `<img src="symbols/${SYM[s]}.svg" alt="${s}" width="18" height="18">`).join("");
 
 /* ---------- Navigation ---------- */
-const TAB_OF = { accueil: "accueil", regles: "regles", cartes: "cartes", campagnes: "campagnes", campagne: "campagnes", perso: "campagnes" };
-const CRUMB = { accueil: "Manuel de jeu", regles: "Règles", cartes: "Cartes", campagnes: "Campagnes" };
+const TAB_OF = { accueil: "accueil", regles: "regles", cartes: "cartes", campagnes: "campagnes", campagne: "campagnes", porteurs: "porteurs", perso: "porteurs" };
+const CRUMB = { accueil: "Manuel de jeu", regles: "Règles", cartes: "Cartes", campagnes: "Campagnes", porteurs: "Porteurs" };
 function go(h) { if (location.hash.slice(1) !== h) location.hash = h; else route(); }
 let lastView = "";
 function route() {
@@ -139,11 +139,11 @@ function route() {
   if (h === "regles" || h.startsWith("regles-")) { view = "regles"; arg = h.slice(7) || "joueurs"; }
   else if (h.startsWith("c-")) { view = "campagne"; arg = h.slice(2).split("--"); }
   else if (h.startsWith("p-")) { view = "perso"; arg = h.slice(2).split("--"); }
-  else if (["cartes", "campagnes", "accueil"].includes(h)) view = h;
-  else if (h === "fiches") view = "campagnes";                                  // ancien menu : Fiches -> Campagnes
+  else if (["cartes", "campagnes", "accueil", "porteurs"].includes(h)) view = h;
+  else if (h === "fiches") view = "porteurs";                                   // ancien menu : Fiches -> Porteurs
   else if (h === "bestiaire") { view = "cartes"; cardGroup = "adversaires"; }   // ancien menu : Bestiaire -> Cartes › Adversaires
   if (typeof Sheets !== "undefined") Sheets._asPlayer = false;
-  $$(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view || (view === "campagnes" && v.id === "v-fiches")));
+  $$(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + (view === "porteurs" ? "fiches" : view)));
   const tab = TAB_OF[view];
   $$("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("#crumb").textContent = view === "campagne" || view === "perso" ? "" : (CRUMB[view] || "");
@@ -151,7 +151,8 @@ function route() {
   if (view === "accueil") renderHome();
   if (view === "regles") renderRules(arg);
   if (view === "cartes") renderCards();
-  if (view === "campagnes") { renderSheets(); renderCampList(); }
+  if (view === "campagnes") renderCampList();
+  if (view === "porteurs") renderSheets();
   if (view === "campagne") renderCampaign(arg);
   if (view === "perso") renderSheet(arg);
   if (!keepScroll && !pendingJump && !pendingRuleJump) window.scrollTo(0, 0);
@@ -183,7 +184,7 @@ async function renderHome() {
     <button class="tile" data-go="regles-glossaire"><span class="ico">ᚨ</span><b>Glossaire</b><span>${G.gloss.length || "Les"} termes du jeu, avec leur nom anglais.</span></button>
     <button class="tile" data-go="cartes"><span class="ico">ᛞ</span><b>Cartes de jeu</b><span>${G.cards.length + G.powers.length || ""} cartes : Vocations, matériel, Runes, sorts, Blessures.</span></button>
     <a class="tile" href="lieux/" style="text-decoration:none;color:inherit"><span class="ico">ᛟ</span><b>Lieux</b><span>Cartes de combat : décrivez un lieu, placez arbres, murs et tours, en plan ou en 3D.</span></a>
-    <button class="tile" data-go="fiches"><span class="ico">ᛒ</span><b>Fiches de joueurs</b><span>Vos Porteurs, enregistrés dans votre compte : matériel, Runes, totaux, PV.</span></button>
+    <button class="tile" data-go="porteurs"><span class="ico">ᛒ</span><b>Porteurs</b><span>Vos Porteurs, enregistrés dans votre compte : matériel, Runes, totaux, PV.</span></button>
     <button class="tile" data-go="bestiaire"><span class="ico">ᚦ</span><b>Bestiaire</b><span>${G.foes.length || ""} cartes d'Adversaire, du rat géant au chef ogre.</span></button>
   </div>
   <button class="btn update" data-update><span class="ico" aria-hidden="true">↻</span> Vérifier les nouvelles règles</button>
@@ -519,7 +520,7 @@ function campIcon(c, big) { return `<span class="cicon${big ? " big" : ""}" styl
 // les Porteurs d'une campagne, sous sa tuile : illustration de la Vocation et nom, ouvre la fiche (les vôtres d'abord)
 function campPlayers(c, nCamps) {
   if (typeof allSheets !== "function") return "";
-  const list = allSheets().filter(s => s.p.campagne === c.id || (!s.p.campagne && s.kind === "local" && nCamps === 1))
+  const list = allSheets().filter(s => inCampOf(s.p, c.id) || (!campsOf(s.p).length && s.kind === "local" && nCamps === 1))
     .sort((a, b) => (b.kind === "local") - (a.kind === "local"));
   if (!list.length) return "";
   return `<div class="pj-row">${list.map(s => { const p = s.p, voc = G.byId[p.vocation];
@@ -552,7 +553,7 @@ async function initStore() {
 function refreshCamp() {
   const h = location.hash.slice(1) || "accueil";
   if (h === "accueil") renderHome();
-  else if (h === "campagnes" || h === "fiches") { if (typeof renderSheets === "function") renderSheets(); renderCampList(); }
+  else if (h === "campagnes") renderCampList();
   else if (h.startsWith("c-") && !$("#sheet").classList.contains("on")) renderCampaign(h.slice(2).split("--"), true);
 }
 async function write(path, data) {
@@ -597,7 +598,7 @@ function statusNote() {
 }
 /* Page Campagnes : la carte de la campagne à gauche, ses Porteurs à droite (les vôtres d'abord) */
 function campCard(c) {
-  const sheets = typeof allSheets === "function" ? allSheets().filter(s => s.p.campagne === c.id).sort((a, b) => (b.kind === "local") - (a.kind === "local")) : [];
+  const sheets = typeof allSheets === "function" ? allSheets().filter(s => inCampOf(s.p, c.id)).sort((a, b) => (b.kind === "local") - (a.kind === "local")) : [];
   const named = new Set(sheets.map(s => norm(s.p.nom)));
   const roster = (c.personnages || []).filter(p => p.statut !== "PNJ" && !named.has(norm(p.nom)));
   const row = s => {
@@ -613,14 +614,17 @@ function campCard(c) {
 }
 function renderCampList() {
   const v = $("#v-campagnes");
-  const camps = campList();
-  v.innerHTML = `<h2 class="sec" style="margin-top:28px">Vos campagnes</h2>
-    <p class="muted" style="font-size:.92rem;margin:0 0 12px">Chaque campagne garde son propre lore, ses personnages, ses objets, sa progression et l'histoire découverte par la Compagnie.</p>
+  const camps = campList(), hosted = !!window.PorteursAuth?.camp;
+  const lead = hosted ? camps.filter(c => PorteursAuth.camp.isMJ(c.id)) : camps, play = hosted ? camps.filter(c => !PorteursAuth.camp.isMJ(c.id)) : [];
+  const newBtn = Store.canEdit ? `<button class="camp add" id="newCamp"><span class="cicon">+</span><span><b>Nouvelle campagne</b><small>Saga ou quête : vous en serez le MJ</small></span></button>` : "";
+  v.innerHTML = `<div class="page-head"><div class="eyebrow">Sagas et quêtes</div><h1 class="title">Campagnes</h1>
+    <p class="lede">Chaque campagne garde son lore, sa carte, sa Compagnie, ses objets et l'histoire découverte par les Porteurs.</p></div>
     ${statusNote()}
-    <div class="camp-cards">${camps.map(campCard).join("")}</div>
-    <div class="camp-grid" style="margin-top:12px">
-    ${Store.canEdit ? `<button class="camp add" id="newCamp"><span class="cicon">+</span><span><b>Nouvelle campagne</b><small>Saga ou quête en une séance</small></span></button>` : ""}</div>
-    ${!camps.length && Store.status === "live" ? `<p class="empty">Aucune campagne pour l'instant.${Store.canEdit ? " Créez la première." : " Le MJ n'en a pas encore créé."}</p>` : ""}
+    <h2 class="sec">${hosted ? "Que je mène" : "Campagnes"} · ${lead.length}</h2>
+    ${lead.length ? `<div class="camp-cards">${lead.map(campCard).join("")}</div>` : `<p class="empty" style="padding:4px 0">${hosted ? "Vous ne menez aucune campagne." : Store.status === "live" ? "Aucune campagne pour l'instant." : ""}</p>`}
+    ${newBtn ? `<div class="camp-grid" style="margin-top:12px">${newBtn}</div>` : ""}
+    ${hosted ? `<h2 class="sec">Où je joue · ${play.length}</h2>
+    ${play.length ? `<div class="camp-cards">${play.map(campCard).join("")}</div>` : `<p class="empty" style="padding:4px 0">Vous ne jouez dans aucune campagne. Demandez au MJ son lien d'invitation.</p>`}` : ""}
     ${!Store.canEdit && Store.status === "live" ? `<p class="muted" style="font-size:.88rem;margin-top:16px">Seul le MJ, connecté avec son compte Google, peut créer et modifier les campagnes.</p>` : ""}`;
   $("#newCamp")?.addEventListener("click", () => campForm(null));
   if (window.__newCamp && Store.canEdit) { window.__newCamp = 0; campForm(null); }  // venu du bouton « Créer une campagne » de l'accueil
