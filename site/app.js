@@ -531,7 +531,7 @@ async function initStore() {
     if (!snap.metadata.fromCache) Store.status = "live";
     refreshCamp();
   }, () => { clearTimeout(timer); Store.status = "error"; fallback(); refreshCamp(); });
-  if (Store.canEdit) {
+  if (Store.canEdit || window.PorteursAuth?.camp) {   // site hébergé : la base ne donne la zone du MJ que pour ses campagnes
     db.collection("mj").onSnapshot(snap => { const next = {}; snap.docs.forEach(d => { next[d.id] = d.data(); }); Store.mj = next; refreshCamp(); if (typeof refreshSheets === "function") refreshSheets(); }, () => { });
   }
 }
@@ -726,7 +726,7 @@ function renderCampaign(arg, soft) {
   CarteUI.destroy();
   const y = soft ? window.scrollY : 0;
   v.innerHTML = `<div class="chead">${campIcon(c, true)}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(c.type || "Saga")}${pack ? " · " + PACKS[c.lore].n : ""}</div><h1 class="title">${esc(c.nom)}</h1></div>
-      ${Store.canEdit ? `<button class="btn ghost small" id="editCamp">Modifier</button>` : ""}</div>
+      ${Store.canEdit && window.PorteursAuth?.camp ? `<button class="btn small" id="inviteCamp" data-cid="${esc(c.id)}">Inviter</button>` : ""}${Store.canEdit ? `<button class="btn ghost small" id="editCamp">Modifier</button>` : ""}</div>
     <div class="ctabs" id="ctabs"><div class="chips">${tabs.map(([k, n, r]) => `<button class="chip" data-go="c-${esc(c.id)}--${k}" aria-pressed="${k === tab || (tab === "fiche" && k === "fiches")}"><span class="rune">${r}</span>${n}</button>`).join("")}</div></div>
     <div id="cbody"></div>`;
   $("#editCamp")?.addEventListener("click", () => campForm(c));

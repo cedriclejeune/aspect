@@ -1,28 +1,66 @@
 rules_version = '2';
 // Porteurs · qui lit et qui écrit quoi.
-// Les MJ : garder la même liste que dans site/config.js.
+// Chaque campagne a ses MJ (champ mjs : comptes Firebase) et ses membres (entrés avec le jeton du lien d'invitation).
+// Un personnage (persos/{pid}) appartient à un seul compte (champ uid) ; un joueur ne peut prendre qu'un personnage libre.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isMJ() {
-      return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['christian.pige@gmail.com', 'cedric.lej@gmail.com'];
+    function me() { return request.auth.uid; }
+    function campPath(cid) { return /databases/$(database)/documents/campagnes/$(cid); }
+    function isMJ(cid) { return signedIn() && exists(campPath(cid)) && me() in get(campPath(cid)).data.mjs; }
+    function isMember(cid) { return signedIn() && exists(/databases/$(database)/documents/campagnes/$(cid)/membres/$(me())); }
+    function canSee(cid) { return isMJ(cid) || isMember(cid); }
+
+    match /campagnes/{cid} {
+      allow get: if canSee(cid);
+      allow list: if signedIn() && me() in resource.data.mjs;                  // « mes campagnes de MJ »
+      allow create: if signedIn() && request.resource.data.mjs == [me()];      // qui crée une campagne en est le MJ
+      allow update: if signedIn() && me() in resource.data.mjs && me() in request.resource.data.mjs;
+      allow delete: if signedIn() && me() in resource.data.mjs;
+
+      // entrer dans la campagne : seulement avec le jeton actuel du lien d'invitation
+      match /membres/{uid} {
+        allow get: if signedIn() && (uid == me() || isMJ(cid));
+        allow list: if isMJ(cid);
+        allow create: if signedIn() && uid == me()
+          && request.resource.data.uid == me()
+          && get(campPath(cid)).data.get('invitation', '') != ''
+          && request.resource.data.jeton == get(campPath(cid)).data.invitation;
+        allow delete: if signedIn() && (uid == me() || isMJ(cid));
+      }
+
+      // fiches complètes : le MJ voit tout ; un joueur voit les siennes et celles qui sont libres
+      match /persos/{pid} {
+        allow read: if isMJ(cid) || (isMember(cid) && (resource.data.uid == me() || resource.data.uid == null));
+        allow create: if isMJ(cid) || (isMember(cid) && request.resource.data.uid == me());
+        allow update: if isMJ(cid) || (isMember(cid) && request.resource.data.uid == me()
+                                       && (resource.data.uid == me() || resource.data.uid == null));
+        allow delete: if isMJ(cid) || (isMember(cid) && resource.data.uid == me());
+      }
+
+      // vue publique des fiches : écrite par le MJ ou par le joueur du personnage
+      match /table/{pid} {
+        allow read: if canSee(cid);
+        allow write: if isMJ(cid) || (isMember(cid)
+          && exists(/databases/$(database)/documents/campagnes/$(cid)/persos/$(pid))
+          && get(/databases/$(database)/documents/campagnes/$(cid)/persos/$(pid)).data.uid == me());
+      }
+
+      match /carnet/{id}  { allow read: if canSee(cid); allow write: if isMJ(cid); }
+      match /entites/{id} { allow read: if canSee(cid); allow write: if isMJ(cid); }
+      match /prive/{id}   { allow read, write: if isMJ(cid); }                  // chapitres secrets, notes du MJ
+
+      // notes qu'un joueur partage avec la table ou le MJ
+      match /apports/{uid} {
+        allow read: if isMJ(cid) || (signedIn() && uid == me());
+        allow write: if isMember(cid) && uid == me();
+      }
     }
 
-    // Campagnes, vue publique des fiches, carnet partagé : toute personne connectée lit, le MJ écrit.
-    match /campagnes/{id} { allow read: if signedIn(); allow write: if isMJ(); }
-    match /table/{id}     { allow read: if signedIn(); allow write: if isMJ(); }
-    match /carnet/{id}    { allow read: if signedIn(); allow write: if isMJ(); }
-    match /entites/{id}   { allow read: if signedIn(); allow write: if isMJ(); }
-
-    // Zone privée du MJ : fiches complètes, histoire non révélée, notes « Moi et le MJ ».
-    match /mj/{id}        { allow read, write: if isMJ(); }
-    match /fiches/{id}    { allow read, write: if isMJ(); }   // ancien format, migré puis effacé par le MJ
-
-    // Fiches en ligne d'un joueur : lui seul les écrit ; lui et le MJ les lisent.
-    match /joueurs/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isMJ());
-      allow write: if signedIn() && request.auth.uid == uid;
+    // la liste des campagnes rejointes, et les Porteurs sans campagne : au compte seulement
+    match /comptes/{uid} {
+      allow read, write: if signedIn() && uid == me();
+      match /persos/{pid} { allow read, write: if signedIn() && uid == me(); }
     }
   }
 }

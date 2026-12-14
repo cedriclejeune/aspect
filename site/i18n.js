@@ -9,6 +9,17 @@
 let LANG = (() => { try { return localStorage.getItem("porteurs.lang") || "fr"; } catch (e) { return "fr"; } })();
 
 const EN = {
+  "Inviter": "Invite", "Copier le lien": "Copy link", "Nouveau lien": "New link", "Lien d'invitation": "Invitation link", "Libérer": "Release", "Retirer": "Remove", "Libre": "Free",
+  "Jouer ce personnage": "Play this character", "Prendre un personnage": "Take a character", "Ou créer un nouveau Porteur": "Or create a new Bearer", "Créer": "Create", "Nom du Porteur": "Bearer's name",
+  "Vos campagnes": "Your campaigns", "Joueur": "Player", "Invitation refusée": "Invitation refused", "Ce lien d'invitation n'est plus valide. Demandez au MJ un nouveau lien.": "This invitation link is no longer valid. Ask the GM for a new link.",
+  "Envoyez ce lien à vos joueurs. Ils se connectent avec Google, puis prennent un personnage libre ou en créent un. Chaque personnage n'appartient qu'à un seul compte.": "Send this link to your players. They sign in with Google, then take a free character or create one. Each character belongs to one account only.",
+  "« Nouveau lien » rend l'ancien inutilisable. Les joueurs déjà entrés restent dans la campagne.": "“New link” makes the old one unusable. Players who already joined stay in the campaign.",
+  "Lien copié.": "Link copied.", "Personnage libéré.": "Character released.", "Joueur retiré de la campagne.": "Player removed from the campaign.",
+  "Ce personnage est maintenant le vôtre.": "This character is now yours.", "Quelqu'un d'autre joue déjà ce personnage.": "Someone else is already playing this character.",
+  "Porteur créé. Choisissez sa Vocation dans la fiche.": "Bearer created. Choose their Calling on the sheet.", "Donnez un nom à votre Porteur.": "Give your Bearer a name.",
+  "Aucun personnage libre pour l'instant.": "No free character for now.", "Personne n'a encore rejoint la campagne.": "Nobody has joined the campaign yet.",
+  "Vous êtes le MJ de cette campagne.": "You are the GM of this campaign.",
+  "Vous n'êtes dans aucune campagne. Créez-en une (vous en serez le MJ) ou demandez au MJ son lien d'invitation.": "You are not in any campaign. Create one (you'll be its GM) or ask the GM for their invitation link.",
   // Compte Google (site hébergé)
   "Connexion": "Sign in", "Compte": "Account", "Se connecter avec Google": "Sign in with Google", "Votre compte": "Your account", "Se déconnecter": "Sign out", "Lieux": "Places", "Cartes de combat : décrivez un lieu, placez arbres, murs et tours, en plan ou en 3D.": "Battle maps: describe a place, set trees, walls and towers, as a plan or in 3D.",
   "La connexion a échoué. Réessayez.": "Sign-in failed. Try again.",

@@ -14,9 +14,11 @@ Le manuel de jeu (règles, cartes, bestiaire, campagnes, fiches) et l'outil **Li
 
 ## Qui peut faire quoi
 
-- **Il faut se connecter avec Google pour entrer** (`porte.js`). Toute personne connectée lit les règles, les cartes, les campagnes et la vue publique des fiches.
-- **Un joueur connecté** garde ses Porteurs dans son compte (`joueurs/<uid>`) et les retrouve sur tous ses appareils ; le MJ les reçoit sans code.
-- **Le MJ** (courriel dans `config.js` **et** dans `../firestore.rules`) crée et modifie les campagnes et voit les fiches complètes.
+- **Il faut se connecter avec Google pour entrer** (`porte.js`). Les règles et les cartes sont pour toute personne connectée.
+- **Chaque campagne a son MJ** : la personne qui la crée (champ `mjs`). Le MJ voit et modifie tout dans sa campagne.
+- **Le MJ invite** avec un lien (bouton « Inviter » dans la campagne) : `#rejoindre/<campagne>/<jeton>`. « Nouveau lien » change le jeton et rend l'ancien lien inutilisable.
+- **Un joueur invité** voit la campagne, prend un personnage libre ou en crée un. **Un personnage n'appartient qu'à un seul compte** ; le MJ peut le libérer.
+- Les règles sont dans `../firestore.rules`, testées par `../tests/firestore/`.
 
 ## Travailler en local
 
