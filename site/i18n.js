@@ -9,6 +9,7 @@
 let LANG = (() => { try { return localStorage.getItem("porteurs.lang") || "fr"; } catch (e) { return "fr"; } })();
 
 const EN = {
+  "Compagnie": "Company", "Monde": "World", "Quêtes": "Quests", "Sommaire": "Contents",
   "Inviter": "Invite", "Copier le lien": "Copy link", "Nouveau lien": "New link", "Lien d'invitation": "Invitation link", "Libérer": "Release", "Retirer": "Remove", "Libre": "Free",
   "Jouer ce personnage": "Play this character", "Prendre un personnage": "Take a character", "Ou créer un nouveau Porteur": "Or create a new Bearer", "Créer": "Create", "Nom du Porteur": "Bearer's name",
   "Vos campagnes": "Your campaigns", "Joueur": "Player", "Invitation refusée": "Invitation refused", "Ce lien d'invitation n'est plus valide. Demandez au MJ un nouveau lien.": "This invitation link is no longer valid. Ask the GM for a new link.",
@@ -106,7 +107,7 @@ const EN = {
   "Écrivez les chapitres à l'avance : seuls ceux que vous révélez apparaissent aux joueurs.": "Write chapters ahead: only the ones you reveal appear to players.",
   "Ce que la Compagnie a découvert jusqu'ici.": "What the Party has uncovered so far.", "+ Chapitre": "+ Chapter", "Révélé": "Revealed", "Secret": "Secret",
   "Cacher": "Hide", "Révéler": "Reveal", "Monter": "Move up", "Aucun chapitre.": "No chapters.", "Rien n'a encore été découvert.": "Nothing has been uncovered yet.",
-  "Nouveau chapitre": "New chapter", "Modifier le chapitre": "Edit chapter", "Récit": "Account", "Révélé aux joueurs": "Revealed to players",
+  "Nouveau chapitre": "New chapter", "Modifier le chapitre": "Edit chapter", "Récit": "Story", "Révélé aux joueurs": "Revealed to players",
   "Chapitre révélé aux joueurs.": "Chapter revealed to players.", "Chapitre caché.": "Chapter hidden.",
   "Visibles par vous seul (et les éditeurs du manuel). Les joueurs ne les voient jamais.": "Visible to you only (and the manual's editors). Players never see them.",
   "Enregistrer les notes": "Save notes", "Notes enregistrées.": "Notes saved.",

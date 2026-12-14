@@ -1335,3 +1335,9 @@ a.tab{text-decoration:none;display:inline-flex;align-items:center}
 .ctip-pows span{font-size:.76rem;border:1px solid var(--box-line);border-radius:6px;padding:1px 6px}
 .ctip-lore{margin:6px 0 0;font-style:italic;font-size:.84rem;opacity:.75}
 @media (prefers-reduced-motion:reduce){.ctip{transition:none;transform:none}}
+
+/* ---------- Onglets regroupés : sommaire et sections ---------- */
+.csum{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
+.csec{scroll-margin-top:calc(var(--hdr,57px) + var(--ctabs,52px) + 8px)}
+.csec + .csec{margin-top:28px}
+.csec-h{margin-top:18px}

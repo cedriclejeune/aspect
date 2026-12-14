@@ -117,7 +117,7 @@ function refreshSheets() {
   if (h === "" || h === "accueil") { if (!$("#sheet").classList.contains("on")) renderHome(); }   // les Porteurs sous chaque campagne
   else if (h === "fiches") renderSheets();
   else if (h.startsWith("p-") && !$("#sheet").classList.contains("on") && !(document.activeElement && $("#v-perso").contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) renderSheet(h.slice(2).split("--"), true);
-  else if (h.startsWith("c-") && (h.includes("--perso") || h.includes("--carnet"))) refreshCamp();
+  else if (h.startsWith("c-") && (h.includes("--perso") || h.includes("--compagnie") || h.includes("--carnet"))) refreshCamp();
 }
 
 /* ---------- Codes de partage (joueur → MJ) ---------- */

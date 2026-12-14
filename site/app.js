@@ -705,10 +705,13 @@ function campForm(c) {
 /* ===================================================================
    CAMPAGNE : vue
    =================================================================== */
-const CTABS = [["apercu", "Aperçu", "ᚨ"], ["lore", "Lore", "ᛚ"], ["carte", "Carte", "ᚱ"], ["fiches", "Fiches", "ᛟ"], ["reviser", "Réviser", "ᛞ"], ["perso", "Personnages", "ᛗ"], ["objets", "Objets", "ᛉ"], ["progression", "Progression", "ᛃ"], ["histoire", "Histoire", "ᛊ"], ["carnet", "Carnet", "ᚹ"], ["notes", "Notes du MJ", "ᛜ"]];
+const CTABS = [["apercu", "Aperçu", "ᚨ"], ["recit", "Récit", "ᛊ"], ["carte", "Carte", "ᚱ"], ["compagnie", "Compagnie", "ᛗ"], ["monde", "Monde", "ᛚ"], ["carnet", "Carnet", "ᚹ"]];
+/* anciens onglets -> [onglet regroupé, section] : les anciens liens (favoris, épingles, renvois) restent bons */
+const CALIAS = { histoire: ["recit", "histoire"], progression: ["recit", "quetes"], perso: ["compagnie", "perso"], objets: ["compagnie", "objets"], lore: ["monde", "lore"], fiches: ["monde", "fiches"], notes: ["carnet", "notes"], reviser: ["apercu", null] };
 let pendingJump = null;
 function renderCampaign(arg, soft) {
-  const [cid, tabRaw = "apercu", sub] = arg;
+  let [cid, tabRaw = "apercu", sub] = arg, jump = null;
+  if (CALIAS[tabRaw]) [tabRaw, jump] = CALIAS[tabRaw];
   const c = getCamp(cid);
   const v = $("#v-campagne");
   if (!c) {
@@ -718,7 +721,7 @@ function renderCampaign(arg, soft) {
   }
   if (soft && document.activeElement && v.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const pack = c.lore && PACKS[c.lore] ? PACKS[c.lore].data() : null;
-  const tabs = CTABS.filter(([k]) => (k !== "fiches" && k !== "reviser") || pack).filter(([k]) => k !== "notes" || Store.canEdit).filter(([k]) => k !== "carte" || CarteUI.available(c));
+  const tabs = CTABS.filter(([k]) => k !== "carte" || CarteUI.available(c));
   const tab = tabs.some(t => t[0] === tabRaw) || (tabRaw === "fiche" && pack) ? tabRaw : "apercu";  // carnet : sub = entrée
   $("#crumb").textContent = c.nom;
   // la carte reste ouverte quand la campagne change (nouvelle épingle, autre appareil) : on ne redessine que les épingles
@@ -727,14 +730,36 @@ function renderCampaign(arg, soft) {
   const y = soft ? window.scrollY : 0;
   v.innerHTML = `<div class="chead">${campIcon(c, true)}<div style="min-width:0;flex:1"><div class="eyebrow">${esc(c.type || "Saga")}${pack ? " · " + PACKS[c.lore].n : ""}</div><h1 class="title">${esc(c.nom)}</h1></div>
       ${Store.canEdit && window.PorteursAuth?.camp ? `<button class="btn small" id="inviteCamp" data-cid="${esc(c.id)}">Inviter</button>` : ""}${Store.canEdit ? `<button class="btn ghost small" id="editCamp">Modifier</button>` : ""}</div>
-    <div class="ctabs" id="ctabs"><div class="chips">${tabs.map(([k, n, r]) => `<button class="chip" data-go="c-${esc(c.id)}--${k}" aria-pressed="${k === tab || (tab === "fiche" && k === "fiches")}"><span class="rune">${r}</span>${n}</button>`).join("")}</div></div>
+    <div class="ctabs" id="ctabs"><div class="chips">${tabs.map(([k, n, r]) => `<button class="chip" data-go="c-${esc(c.id)}--${k}" aria-pressed="${k === tab || (tab === "fiche" && k === "monde")}"><span class="rune">${r}</span>${n}</button>`).join("")}</div></div>
     <div id="cbody"></div>`;
   $("#editCamp")?.addEventListener("click", () => campForm(c));
   const body = $("#cbody");
   document.documentElement.style.setProperty("--ctabs", $("#ctabs").offsetHeight + "px");
-  ({ apercu: tabApercu, lore: tabLore, fiches: tabFiches, fiche: tabFiche, reviser: tabReviser, perso: tabPerso, objets: tabObjets, progression: tabProgression, histoire: tabHistoire, notes: tabNotes, carte: (c, b) => CarteUI.tab(c, b), carnet: (c, b, pk, sb) => Carnet.tab(c, b, sb) })[tab](c, body, pack, sub);
+  ({ apercu: tabApercu, recit: tabRecit, compagnie: tabCompagnie, monde: tabMonde, fiche: tabFiche, carte: (c, b) => CarteUI.tab(c, b), carnet: tabCarnet })[tab](c, body, pack, sub);
+  if (jump && !soft) jumpTo(jump);
   centerChip($("#ctabs .chips"), $(`#ctabs [aria-pressed="true"]`));
   if (soft) window.scrollTo(0, y);
+}
+/* Onglet regroupé : un sommaire en haut, puis chaque partie dans sa section (les fonctions d'onglet restent les mêmes) */
+function tabGroup(c, body, pack, parts) {
+  parts = parts.filter(Boolean);
+  body.innerHTML = `${parts.length > 1 ? `<nav class="csum" aria-label="Sommaire">${parts.map(([k, n]) => `<button class="chip" data-csum="${k}">${n}</button>`).join("")}</nav>` : ""}
+    ${parts.map(([k, n]) => `<section class="csec" id="cs-${k}">${parts.length > 1 ? `<h2 class="sec csec-h">${n}</h2>` : ""}<div class="csec-b"></div></section>`).join("")}`;
+  parts.forEach(([k, , fn]) => fn(c, body.querySelector(`#cs-${k} > .csec-b`), pack));
+  body.querySelectorAll("[data-csum]").forEach(b => b.addEventListener("click", () => jumpTo(b.dataset.csum)));
+}
+function jumpTo(k) {
+  const el = document.getElementById("cs-" + k);
+  if (!el) return;
+  const off = ($("#hdr")?.offsetHeight || 57) + ($("#ctabs")?.offsetHeight || 52) + 8;
+  requestAnimationFrame(() => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off, behavior: "smooth" }));
+}
+const tabRecit = (c, body, pack) => tabGroup(c, body, pack, [["histoire", "Histoire", tabHistoire], ["quetes", "Quêtes", tabProgression]]);
+const tabCompagnie = (c, body, pack) => tabGroup(c, body, pack, [["perso", "Personnages", tabPerso], ["objets", "Objets", tabObjets]]);
+const tabMonde = (c, body, pack) => tabGroup(c, body, pack, [["lore", "Lore", tabLore], pack && ["fiches", "Fiches", tabFiches]]);
+function tabCarnet(c, body, pack, sub) {
+  if (sub) return Carnet.tab(c, body, sub);    // une entrée du carnet
+  tabGroup(c, body, pack, [Store.canEdit && ["notes", "Notes du MJ", tabNotes], ["carnet", "Carnet", (c, b) => Carnet.tab(c, b)]]);
 }
 const gmBtn = (label, id) => Store.canEdit ? `<button class="btn small" id="${id}">${label}</button>` : "";
 
@@ -753,9 +778,8 @@ function tabApercu(c, body, pack) {
     ${ep.length ? `<h2 class="sec">Épreuves franchies · ${epDone}/${ep.length}</h2><div class="bar" role="img" aria-label="${epDone} épreuves sur ${ep.length}"><i style="width:${Math.round(100 * epDone / ep.length)}%"></i></div>` : ""}
     ${last ? `<h2 class="sec">Dernier chapitre découvert</h2><article class="item"><h3>${esc(last.titre)}</h3><p>${esc(last.texte)}</p></article>` : ""}
     <h2 class="sec">Continuer</h2><div class="row">
-      ${pack ? `<button class="btn" data-go="c-${c.id}--lore">Lire le lore</button><button class="btn ghost" data-go="c-${c.id}--fiches">Fiches</button><button class="btn ghost" data-go="c-${c.id}--reviser">Réviser</button>`
-      : `<button class="btn" data-go="c-${c.id}--lore">Lire le lore</button>`}
-      <button class="btn ghost" data-go="c-${c.id}--histoire">Histoire</button></div>`;
+      <button class="btn" data-go="c-${c.id}--recit">Récit</button>
+      <button class="btn ghost" data-go="c-${c.id}--lore">Lire le lore</button>${pack ? `<button class="btn ghost" data-go="c-${c.id}--fiches">Fiches</button>` : ""}</div>`;
 }
 
 /* ---- Lore libre (sections) ---- */
@@ -1133,36 +1157,6 @@ function tabFiche(c, body, pack, id) {
     <h4>Dans le texte · ${ms.length}</h4><div class="mentions" data-noi18n>${ms.map(m => `<button class="mention" data-ljump="${m.pid}"><small>${secName[m.sec]}</small>${LC.SNIP[id + "|" + m.pid]}</button>`).join("") || '<p class="empty">Cette fiche résume plusieurs passages, sans mention directe.</p>'}</div></div>`;
   body.addEventListener("click", ev => { const j = ev.target.closest("[data-ljump]"); if (j) { pendingJump = j.dataset.ljump; go(`c-${c.id}--lore`); } });
 }
-const Quiz = {};
-function tabReviser(c, body, pack) {
-  const QS = pack.QS, E = pack.E;
-  const fresh = () => ({ list: shuffle(QS).slice(0, 10).map(q => ({ q: q[0], good: q[1][0], opts: shuffle(q[1]), id: q[2] })), i: 0, res: [] });
-  let Q = Quiz[c.id] = Quiz[c.id] || fresh();
-  const draw = () => {
-    if (Q.i >= Q.list.length) {
-      const ok = Q.res.filter(Boolean).length, miss = [...new Set(Q.list.filter((q, i) => !Q.res[i]).map(q => q.id))];
-      body.innerHTML = `<div class="quiz"><div class="q-card score"><div class="big">${ok}/10</div><p class="muted">${ok >= 9 ? "Digne d'un skalde. Ulfar chanterait votre nom." : ok >= 6 ? "Belle mémoire. Quelques passes restent dans la brume." : "La glace ferme encore bien des passes. Relisez les fiches ci-dessous."}</p>
-        ${miss.length ? `<div class="rels" style="margin-bottom:16px;text-align:left">${miss.map(o => `<button class="rel" data-go="c-${c.id}--fiche--${o}"><small>À relire</small><span>${esc(E[o].n)}</span></button>`).join("")}</div>` : ""}
-        <button class="btn" id="again">Nouvelle partie</button></div></div>`;
-      $("#again").addEventListener("click", () => { Q = Quiz[c.id] = fresh(); draw(); });
-      return;
-    }
-    const q = Q.list[Q.i];
-    body.innerHTML = `<div class="quiz"><div class="q-top"><span>Question ${Q.i + 1} sur 10</span><span class="pips">${Q.list.map((x, i) => `<span class="pip ${Q.res[i] === true ? "ok" : Q.res[i] === false ? "ko" : i === Q.i ? "now" : ""}"></span>`).join("")}</span></div>
-      <div class="q-card" data-noi18n><h3>${esc(q.q)}</h3><div class="opts">${q.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join("")}</div>
-      <div class="explain" id="exp"><p>${esc(E[q.id].s)}</p><div class="row"><button class="btn" id="next">${Q.i < 9 ? "Question suivante" : "Voir le score"}</button><button class="btn ghost" data-go="c-${c.id}--fiche--${q.id}">Voir la fiche</button></div></div></div></div>`;
-    $$(".opt", body).forEach(o => o.addEventListener("click", () => {
-      if (Q.res[Q.i] !== undefined) return;
-      const pick = q.opts[+o.dataset.k];
-      $$(".opt", body).forEach(b => { b.disabled = true; if (b.textContent === q.good) b.classList.add("right"); });
-      if (pick !== q.good) o.classList.add("wrong");
-      Q.res[Q.i] = pick === q.good; $("#exp").classList.add("on");
-    }));
-    $("#next").addEventListener("click", () => { Q.i++; draw(); window.scrollTo(0, 0); });
-  };
-  draw();
-}
-
 /* ===================================================================
    ÉVÉNEMENTS GLOBAUX
    =================================================================== */
