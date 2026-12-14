@@ -31,7 +31,7 @@
   });
   Object.defineProperty(Sheets, "dm", {
     configurable: true,
-    get() { if (!C()) return false; return ctxCamp !== undefined ? C().isMJ(ctxCamp) : Auth.isMJ; },
+    get() { if (!C() || Sheets._asPlayer) return false; return ctxCamp !== undefined ? C().isMJ(ctxCamp) : Auth.isMJ; },
     set() { }
   });
   for (const k of ["write", "remove"]) {   // le carnet écrit dans la base seulement dans les campagnes où je suis MJ

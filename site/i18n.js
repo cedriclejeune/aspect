@@ -9,6 +9,7 @@
 let LANG = (() => { try { return localStorage.getItem("porteurs.lang") || "fr"; } catch (e) { return "fr"; } })();
 
 const EN = {
+  "Dans votre compte": "In your account", "Mes Porteurs": "My Bearers", "Vos campagnes": "Your campaigns", "Adversaires": "Foes", "Sagas, quêtes et Porteurs": "Stories, quests and Bearers",
   "Compagnie": "Company", "Monde": "World", "Quêtes": "Quests", "Sommaire": "Contents",
   "Inviter": "Invite", "Copier le lien": "Copy link", "Nouveau lien": "New link", "Lien d'invitation": "Invitation link", "Libérer": "Release", "Retirer": "Remove", "Libre": "Free",
   "Jouer ce personnage": "Play this character", "Prendre un personnage": "Take a character", "Ou créer un nouveau Porteur": "Or create a new Bearer", "Créer": "Create", "Nom du Porteur": "Bearer's name",

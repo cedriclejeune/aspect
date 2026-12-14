@@ -78,7 +78,7 @@ const TYPE_GROUP = {  // par type de carte (tk), le même dans les deux langues
   Container: "materiel", Instrument: "materiel", Recipe: "materiel", Trait: "runes", Technique: "runes", Domain: "runes",
   Spellbook: "paquets", Glamour: "paquets", Divine: "paquets", Nature: "paquets", Pact: "paquets", Wound: "blessures"
 };
-const GROUPS = [["tout", "Toutes", ""], ["vocations", "Vocations", "ᛟ"], ["materiel", "Matériel", "ᛉ"], ["runes", "Runes", "ᚱ"], ["paquets", "Paquets", "ᚲ"], ["sorts", "Sorts et pouvoirs", "ᛊ"], ["blessures", "Blessures", "ᚾ"]];
+const GROUPS = [["tout", "Toutes", ""], ["vocations", "Vocations", "ᛟ"], ["materiel", "Matériel", "ᛉ"], ["runes", "Runes", "ᚱ"], ["paquets", "Paquets", "ᚲ"], ["sorts", "Sorts et pouvoirs", "ᛊ"], ["blessures", "Blessures", "ᚾ"], ["adversaires", "Adversaires", "ᚦ"]];
 const TYPE_RUNE = { vocations: "ᛟ", materiel: "ᛉ", runes: "ᚱ", paquets: "ᚲ", sorts: "ᛊ", blessures: "ᚾ" };
 
 async function loadJSON(p) { const r = await fetch(p, { cache: "no-cache" }); if (!r.ok) throw new Error(p); return r.json(); }
@@ -128,8 +128,8 @@ async function loadData() {
 const symImgs = syms => (syms || []).map(s => `<img src="symbols/${SYM[s]}.svg" alt="${s}" width="18" height="18">`).join("");
 
 /* ---------- Navigation ---------- */
-const TAB_OF = { accueil: "accueil", regles: "regles", cartes: "cartes", bestiaire: "bestiaire", campagnes: "campagnes", campagne: "campagnes", fiches: "fiches", perso: "fiches" };
-const CRUMB = { accueil: "Manuel de jeu", regles: "Règles", cartes: "Cartes", bestiaire: "Bestiaire", campagnes: "Campagnes", fiches: "Fiches" };
+const TAB_OF = { accueil: "accueil", regles: "regles", cartes: "cartes", campagnes: "campagnes", campagne: "campagnes", perso: "campagnes" };
+const CRUMB = { accueil: "Manuel de jeu", regles: "Règles", cartes: "Cartes", campagnes: "Campagnes" };
 function go(h) { if (location.hash.slice(1) !== h) location.hash = h; else route(); }
 let lastView = "";
 function route() {
@@ -139,8 +139,11 @@ function route() {
   if (h === "regles" || h.startsWith("regles-")) { view = "regles"; arg = h.slice(7) || "joueurs"; }
   else if (h.startsWith("c-")) { view = "campagne"; arg = h.slice(2).split("--"); }
   else if (h.startsWith("p-")) { view = "perso"; arg = h.slice(2).split("--"); }
-  else if (["cartes", "bestiaire", "campagnes", "accueil", "fiches"].includes(h)) view = h;
-  $$(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
+  else if (["cartes", "campagnes", "accueil"].includes(h)) view = h;
+  else if (h === "fiches") view = "campagnes";                                  // ancien menu : Fiches -> Campagnes
+  else if (h === "bestiaire") { view = "cartes"; cardGroup = "adversaires"; }   // ancien menu : Bestiaire -> Cartes › Adversaires
+  if (typeof Sheets !== "undefined") Sheets._asPlayer = false;
+  $$(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view || (view === "campagnes" && v.id === "v-fiches")));
   const tab = TAB_OF[view];
   $$("[data-tab]").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("#crumb").textContent = view === "campagne" || view === "perso" ? "" : (CRUMB[view] || "");
@@ -148,10 +151,8 @@ function route() {
   if (view === "accueil") renderHome();
   if (view === "regles") renderRules(arg);
   if (view === "cartes") renderCards();
-  if (view === "bestiaire") renderFoes();
-  if (view === "campagnes") renderCampList();
+  if (view === "campagnes") { renderSheets(); renderCampList(); }
   if (view === "campagne") renderCampaign(arg);
-  if (view === "fiches") renderSheets();
   if (view === "perso") renderSheet(arg);
   if (!keepScroll && !pendingJump && !pendingRuleJump) window.scrollTo(0, 0);
   lastView = h.split("--").slice(0, 2).join("--");
@@ -368,17 +369,19 @@ async function renderCards() {
   if (!v.dataset.built) {
     v.dataset.built = "1";
     v.innerHTML = `<div class="page-head"><div class="eyebrow">Set de base · Rangs I et II</div><h1 class="title">Cartes</h1>
-      <p class="lede">Tout ce qu'un Porteur peut équiper ou graver. Touchez une carte pour lire son texte complet.</p></div>
+      <p class="lede">Tout ce qu'un Porteur peut équiper ou graver, et les Adversaires qu'il affronte. Touchez une carte pour lire son texte complet.</p></div>
       <div class="sticky-tools"><div>
         <label class="search">${SEARCH_ICO}<input id="cq" type="search" placeholder="Chercher une carte, un effet, un mot-clé…" autocomplete="off"></label>
         <div class="chips" id="cgroups">${GROUPS.map(([k, n, r]) => `<button class="chip" data-cg="${k}" aria-pressed="${k === cardGroup}">${r ? `<span class="rune">${r}</span>` : ""}${n}</button>`).join("")}</div>
         <div class="chips" id="cfilters"><button class="chip" data-cr="" aria-pressed="true">Tous rangs</button><button class="chip" data-cr="I" aria-pressed="false">Rang I</button><button class="chip" data-cr="II" aria-pressed="false">Rang II</button>
           ${["STR", "DEX", "INT", "WIL"].map(s => `<button class="chip" data-cs="${s}" aria-pressed="false"><img src="symbols/${SYM[s]}.svg" alt="" width="18" height="18" style="background:var(--vellum);border-radius:4px">${symLabel(s)}</button>`).join("")}</div>
-      </div></div><div class="cardgrid" id="cgrid"></div>`;
+        <div class="chips" id="ftags" hidden><button class="chip" data-ft="" aria-pressed="true">Tous · ${G.foes.length}</button>${[["Small", "Petits"], ["Medium", "Moyens"], ["Large", "Grands"]].map(([k, n]) => `<button class="chip" data-ft="${k}" aria-pressed="false">${n}</button>`).join("")}${[...new Set(G.foes.flatMap(f => f.tags))].map(t => `<button class="chip" data-ft="${esc(t)}" aria-pressed="false">${tagLabel(t)}</button>`).join("")}</div>
+      </div></div><div class="cardgrid" id="cgrid"></div><div id="cfoes"></div>`;
     $("#cq").addEventListener("input", drawCards);
     v.addEventListener("click", e => {
       const g = e.target.closest("[data-cg]"); if (g) { cardGroup = g.dataset.cg; $$("[data-cg]").forEach(b => b.setAttribute("aria-pressed", b === g)); drawCards(); }
       const r = e.target.closest("[data-cr]"); if (r) { cardRank = r.dataset.cr; $$("[data-cr]").forEach(b => b.setAttribute("aria-pressed", b === r)); drawCards(); }
+      const ft = e.target.closest("[data-ft]"); if (ft) { foeTag = ft.dataset.ft; $$("[data-ft]").forEach(b => b.setAttribute("aria-pressed", b === ft)); drawCards(); }
       const s = e.target.closest("[data-cs]"); if (s) { cardSym = cardSym === s.dataset.cs ? "" : s.dataset.cs; $$("[data-cs]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cs === cardSym)); drawCards(); }
     });
   }
@@ -396,7 +399,15 @@ function drawCards() {
     if (cardSym && (c.pid || !c.sym?.includes(cardSym))) return false;
     return !q || norm([c.n, c.en, c.type, c.kind, c.kw, c.text, c.lore, c.deck].join(" ")).includes(q);
   });
-  $("#cgrid").innerHTML = list.map(cardTile).join("") || `<p class="empty">Aucune carte ne correspond à ces filtres. Retirez un filtre ou changez de mot.</p>`;
+  // Adversaires : une catégorie des cartes (aussi dans « Toutes »), avec leurs propres filtres de taille et de type
+  const foesOn = cardGroup === "adversaires" || (cardGroup === "tout" && !cardRank && !cardSym);
+  const foes = !foesOn ? [] : G.foes.filter(f => (!foeTag || cardGroup !== "adversaires" || f.sk === foeTag || f.tags.includes(foeTag)) && (!q || norm([f.n, f.en, f.own, f.senses, f.carries.map(c => c.n).join(" ")].join(" ")).includes(q)));
+  $$("[data-cg]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cg === cardGroup));
+  $("#ftags").hidden = cardGroup !== "adversaires";
+  $("#cfilters").hidden = cardGroup === "adversaires";
+  $("#cgrid").innerHTML = cardGroup === "adversaires" ? "" : list.map(cardTile).join("") || (foes.length ? "" : `<p class="empty">Aucune carte ne correspond à ces filtres. Retirez un filtre ou changez de mot.</p>`);
+  $("#cfoes").innerHTML = foes.length ? `${cardGroup === "tout" ? `<h2 class="sec">Adversaires · ${foes.length}</h2>` : ""}<div class="foegrid">${foes.map(foeTile).join("")}</div>`
+    : cardGroup === "adversaires" ? `<p class="empty">Aucun adversaire ne correspond.</p>` : "";
 }
 function stripHTML(strip) {
   const cells = Object.entries(STRIP_LBL).filter(([k]) => strip?.[k] !== "" && strip?.[k] !== undefined && strip?.[k] !== null)
@@ -452,11 +463,14 @@ async function renderFoes() {
 function drawFoes() {
   const q = norm($("#fq").value.trim());
   const list = G.foes.filter(f => (!foeTag || f.sk === foeTag || f.tags.includes(foeTag)) && (!q || norm([f.n, f.en, f.own, f.senses, f.carries.map(c => c.n).join(" ")].join(" ")).includes(q)));
-  $("#fgrid").innerHTML = list.map(f => `<button class="foe" data-foe="${esc(f.en)}">
+  $("#fgrid").innerHTML = list.map(foeTile).join("") || `<p class="empty">Aucun adversaire ne correspond.</p>`;
+}
+function foeTile(f) {
+  return `<button class="foe" data-foe="${esc(f.en)}">
     <div class="art" style="background-image:url('${f.art}')"></div>
     <div class="body"><h3>${esc(f.n)}</h3><span class="tags">${esc(f.size)}${f.tags.length ? " · " + f.tags.map(tagLabel).join(" · ") : ""}${f.senses ? " · " + esc(f.senses) : ""}</span>
     <div class="minis"><span><b>${f.totals.HP}</b> PV</span><span><b>${f.totals.SPD}</b> m</span><span>Déf. <b>${f.totals.STRd}</b>/<b>${f.totals.DEXd}</b>/<b>${f.totals.INTd}</b>/<b>${f.totals.WILd}</b></span></div>
-    <span class="tags">${f.carries.map(c => esc(c.n)).join(" · ")}</span></div></button>`).join("") || `<p class="empty">Aucun adversaire ne correspond.</p>`;
+    <span class="tags">${f.carries.map(c => esc(c.n)).join(" · ")}</span></div></button>`;
 }
 function foeSheet(en) {
   const f = G.foes.find(x => x.en === en); if (!f) return;
@@ -584,8 +598,8 @@ function statusNote() {
 function renderCampList() {
   const v = $("#v-campagnes");
   const camps = campList();
-  v.innerHTML = `<div class="page-head"><div class="eyebrow">Sagas et quêtes</div><h1 class="title">Campagnes</h1>
-    <p class="lede">Chaque campagne garde son propre lore, ses personnages, ses objets, sa progression et l'histoire découverte par la Compagnie.</p></div>
+  v.innerHTML = `<h2 class="sec" style="margin-top:28px">Vos campagnes</h2>
+    <p class="muted" style="font-size:.92rem;margin:0 0 12px">Chaque campagne garde son propre lore, ses personnages, ses objets, sa progression et l'histoire découverte par la Compagnie.</p>
     ${statusNote()}
     <div class="camp-grid">${camps.map(campTile).join("")}
     ${Store.canEdit ? `<button class="camp add" id="newCamp"><span class="cicon">+</span><span><b>Nouvelle campagne</b><small>Saga ou quête en une séance</small></span></button>` : ""}</div>
