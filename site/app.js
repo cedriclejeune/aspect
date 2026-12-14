@@ -477,7 +477,7 @@ function foeSheet(en) {
 const COLORS = { braise: "#e3953f", givre: "#9fb9c4", mousse: "#7fa889", sang: "#c4685b", ambre: "#d9b45a", fjord: "#6f93c4", bruyere: "#a98ac0", os: "#d9d0bd" };
 const RUNES = "ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ".split("");
 const PACKS = { archipel: { n: "L'Archipel (Skarnholm)", data: () => window.LORE_ARCHIPEL } };
-const KINDS = ["Saga", "Quête (one-shot)"];
+const KINDS = ["Saga", "Quête"];
 const Store = { db: null, user: null, canEdit: false, status: "loading", camps: {}, mj: {}, queue: {} };
 
 function seedCampaign() {

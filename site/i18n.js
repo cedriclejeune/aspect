@@ -73,7 +73,7 @@ const EN = {
   "Sagas et quêtes": "Stories and quests", "Chaque campagne garde son propre lore, ses personnages, ses objets, sa progression et l'histoire découverte par la Compagnie.": "Each campaign keeps its own lore, characters, items, progression and the story the Party has uncovered.",
   "Nouvelle campagne": "New campaign", "Saga ou quête en une séance": "A story, or a one-session quest", "Créez la première.": "Create the first one.",
   "Le MJ n'en a pas encore créé.": "The GM hasn't created one yet.", "Seul le MJ (le propriétaire de ce manuel ou un éditeur) peut créer et modifier les campagnes.": "Only the GM (this manual's owner or an editor) can create and edit campaigns.",
-  "Nouvelle partie": "New game", "Saga": "Story", "Quête (one-shot)": "Quest (one-shot)", "L'Archipel (Skarnholm)": "The Archipelago (Skarnholm)",
+  "Nouvelle partie": "New game", "Saga": "Story", "Quête": "Quest", "Quête (one-shot)": "Quest (one-shot)", "L'Archipel (Skarnholm)": "The Archipelago (Skarnholm)",
   "Enregistrer": "Save", "Annuler": "Cancel", "Supprimer": "Delete", "+ Ajouter": "+ Add", "Aucune carte": "No card", "Ajouter une carte…": "Add a card…",
   "Supprimer définitivement ?": "Delete for good?", "Cette suppression ne peut pas être annulée.": "This can't be undone.", "Garder": "Keep",
   "Chargement de la campagne…": "Loading the campaign…", "Campagne introuvable": "Campaign not found", "Elle a peut-être été supprimée.": "It may have been deleted.",
