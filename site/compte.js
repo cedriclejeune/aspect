@@ -180,7 +180,7 @@
       <div class="list">${sheets.map(s => { const u = s.uid ? who(s.uid) : null;
         return `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(s.p.nom)}</h3><span class="row" style="gap:6px">${s.uid
           ? `<span class="pill">${esc(u ? (u.nom || u.email) : s.uid === C().me ? "Vous" : (s.joueur || "Un joueur"))}</span>${s.uid === C().me ? "" : `<button class="btn ghost small" data-free="${esc(s.p.id)}">Libérer</button>`}`
-          : `<span class="pill secret">Libre</span>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
+          : `<span class="pill secret">Libre</span><button class="btn ghost small" data-take="${esc(s.p.id)}">Jouer</button>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
       <h2 class="sec">Joueurs · ${members.length}</h2>
       <div class="list">${members.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.nom || x.email)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.email || "")}</span><button class="btn ghost small" data-kick="${esc(x.uid)}">Retirer</button></span></div></article>`).join("") || `<p class="empty">Personne n'a encore rejoint la campagne.</p>`}</div>`, body => {
       const inp = body.querySelector("#invLink");
@@ -190,6 +190,9 @@
       });
       body.querySelectorAll("[data-free]").forEach(b => b.addEventListener("click", async () => {
         try { await C().release(b.dataset.free); toast("Personnage libéré."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être libéré."); }
+      }));
+      body.querySelectorAll("[data-take]").forEach(b => b.addEventListener("click", async () => {
+        try { await C().claim(cid, b.dataset.take, joueurNom()); toast("Ce personnage est maintenant le vôtre."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être pris."); }
       }));
       body.querySelectorAll("[data-detach]").forEach(b => b.addEventListener("click", async () => {
         try { await C().detach(cid, b.dataset.detach); toast("Porteur retiré de la campagne. Sa fiche est gardée."); closeSheet(); } catch (e) { toast("Le Porteur n'a pas pu être retiré."); }

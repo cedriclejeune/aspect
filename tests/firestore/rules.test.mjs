@@ -49,6 +49,9 @@ await t("A n'écrit pas le carnet partagé", assertFails(setDoc(doc(a, "campagne
 await t("A écrit ses apports", assertSucceeds(setDoc(doc(a, "campagnes/arch/apports/a"), { notes: [] })));
 await t("A n'écrit pas les apports de B", assertFails(setDoc(doc(a, "campagnes/arch/apports/b"), { notes: [] })));
 await t("MJ libère Kramus", assertSucceeds(updateDoc(doc(mj, "persos/k"), { uid: null })));
+await t("C ne prend pas Kramus libéré sans être membre", assertFails(updateDoc(doc(c, "persos/k"), { uid: "c", via: "arch" })));
+await t("MJ joue lui-même Kramus libéré", assertSucceeds(updateDoc(doc(mj, "persos/k"), { uid: "mj", joueur: "MJ", via: "arch" })));
+await t("A ne reprend pas Kramus pris par le MJ", assertFails(updateDoc(doc(a, "persos/k"), { uid: "a", via: "arch" })));
 await t("MJ change le jeton", assertSucceeds(updateDoc(doc(mj, "campagnes/arch"), { invitation: "NOUVEAU" })));
 await t("l'ancien jeton ne marche plus", assertFails(setDoc(doc(c, "campagnes/arch/membres/c"), { uid: "c", jeton: "JETON" })));
 await t("MJ liste les membres", assertSucceeds(getDocs(collection(mj, "campagnes/arch/membres"))));

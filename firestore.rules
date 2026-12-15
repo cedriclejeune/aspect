@@ -100,6 +100,8 @@ service cloud.firestore {
         (resource.data.uid == me() && request.resource.data.uid == me())
         // le MJ : la fiche, ses campagnes ; il peut la libérer, pas la donner à quelqu'un
         || (me() in resource.data.mjs && (request.resource.data.uid == resource.data.uid || request.resource.data.uid == null))
+        // le MJ peut aussi jouer lui-même une fiche libre de ses campagnes
+        || (resource.data.uid == null && request.resource.data.uid == me() && me() in resource.data.mjs)
         // prendre une fiche libre, en passant par une campagne dont on est membre et où elle se trouve
         || (resource.data.uid == null && request.resource.data.uid == me()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'joueur', 'via'])
