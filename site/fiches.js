@@ -921,5 +921,17 @@ function lieuxDice(p, t) {
 { const r = refreshSheets, s = saveSoon;
   refreshSheets = function () { r.apply(this, arguments); lieuxExport(); };
   saveSoon = function () { s.apply(this, arguments); lieuxExport(); }; }
-// Lieux a changé les PV d'une fiche de cet appareil : on relit les fiches
-addEventListener("storage", e => { if (e.key === "porteurs.fiches") { loadLocal(); Sheets.work = {}; refreshSheets(); } });
+// Lieux a changé les PV, les utilisations ou l'Ardeur d'une fiche de cet appareil : on reprend seulement ces champs, fiche par fiche.
+// Jamais de remplacement de la liste : une liste vidée ailleurs (déconnexion dans un autre onglet) ne doit pas retirer de fiche ici.
+addEventListener("storage", e => {
+  if (e.key !== "porteurs.fiches" || !e.newValue) return;
+  let list; try { list = JSON.parse(e.newValue); } catch (er) { return; }
+  if (!Array.isArray(list)) return;
+  let changed = false;
+  for (const q of list) {
+    const p = Sheets.local.find(x => x.id === q?.id); if (!p || !q.maj || (p.maj && q.maj <= p.maj)) continue;
+    p.pv = { ...(p.pv || {}), actuel: q.pv?.actuel ?? p.pv?.actuel ?? null }; p.uses = q.uses || p.uses; p.ardeur = { ...(p.ardeur || {}), depense: q.ardeur?.depense ?? p.ardeur?.depense ?? 0 };
+    p.maj = q.maj; delete Sheets.work[p.id]; changed = true;
+  }
+  if (changed) { saveLocal(); refreshSheets(); }
+});
