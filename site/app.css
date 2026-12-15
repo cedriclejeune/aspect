@@ -633,7 +633,6 @@ body.carte-open{overflow:hidden}
 button.tot.tot-save{font:inherit;cursor:pointer;border:0;width:100%}
 button.tot.tot-save:hover,button.tot.tot-save:focus-visible{outline:2px solid var(--braise);outline-offset:-2px}
 /* Accueil : Porteurs sous chaque campagne */
-.camp-block{display:flex;flex-direction:column;gap:8px}
 .pj-row{display:flex;flex-wrap:wrap;gap:8px}
 .pj-chip{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:999px;border:1px solid var(--roche);background:var(--ardoise);color:var(--parchemin);cursor:pointer;font:inherit;text-align:left}
 .pj-chip.mine{border-color:var(--braise)}

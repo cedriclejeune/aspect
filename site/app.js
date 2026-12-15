@@ -176,7 +176,7 @@ async function renderHome() {
     <p>Un jeu de rôle coopératif, sans classes ni niveaux, joué avec des cartes. Chaque Porteur naît avec une <strong>Vocation</strong> qu'il garde à vie ; tout le reste est une carte dans un <strong>Emplacement</strong> : le matériel qu'il équipe et les <strong>Runes</strong> qu'il grave en lui. Ce manuel rassemble les règles, les cartes, les adversaires et vos campagnes.</p>
   </div>
   <h2 class="sec">Vos campagnes</h2>
-  <div class="camp-grid">${camps.map(c => `<div class="camp-block">${campTile(c)}${campPlayers(c, camps.length)}</div>`).join("") || (Store.status === "loading" ? `<p class="empty">Chargement des campagnes…</p>` : `<div class="empty-cta"><p>Aucune campagne pour l'instant.${Store.canEdit ? "" : " Le MJ n'en a pas encore créé : préparez votre Porteur en attendant."}</p>${Store.canEdit ? `<button class="btn" data-go="campagnes" data-newcamp>+ Créer une campagne</button>` : `<button class="btn" data-go="fiches">+ Créer mon Porteur</button>`}</div>`)}</div>
+  <div class="camp-cards">${camps.map(campCard).join("") || (Store.status === "loading" ? `<p class="empty">Chargement des campagnes…</p>` : `<div class="empty-cta"><p>Aucune campagne pour l'instant.${Store.canEdit ? "" : " Le MJ n'en a pas encore créé : préparez votre Porteur en attendant."}</p>${Store.canEdit ? `<button class="btn" data-go="campagnes" data-newcamp>+ Créer une campagne</button>` : `<button class="btn" data-go="fiches">+ Créer mon Porteur</button>`}</div>`)}</div>
   <h2 class="sec">Le manuel</h2>
   <div class="tiles">
     <button class="tile" data-go="regles"><span class="ico">ᛏ</span><b>Règles du joueur</b><span>Personnages, tests, combat, magie, progression.</span></button>
@@ -518,14 +518,6 @@ function getCamp(id) { return Store.camps[id] ? { id, ...Store.camps[id] } : nul
 const colorOf = c => COLORS[c?.couleur] || COLORS.braise;
 function campIcon(c, big) { return `<span class="cicon${big ? " big" : ""}" style="background:${colorOf(c)}" aria-hidden="true">${esc(c.rune || "ᚨ")}</span>`; }
 // les Porteurs d'une campagne, sous sa tuile : illustration de la Vocation et nom, ouvre la fiche (les vôtres d'abord)
-function campPlayers(c, nCamps) {
-  if (typeof allSheets !== "function") return "";
-  const list = allSheets().filter(s => inCampOf(s.p, c.id) || (!campsOf(s.p).length && s.kind === "local" && nCamps === 1))
-    .sort((a, b) => (b.kind === "local") - (a.kind === "local"));
-  if (!list.length) return "";
-  return `<div class="pj-row">${list.map(s => { const p = s.p, voc = G.byId[p.vocation];
-    return `<button class="pj-chip${s.kind === "local" ? " mine" : ""}" data-go="p-${esc(p.id)}" aria-label="Fiche de ${esc(p.nom)}"><span class="pj-av">${typeof portraitOf === "function" && portraitOf(p) ? `<img src="${portraitOf(p).src}" alt="" loading="lazy"${portraitOf(p).pj ? ` class="pj" data-full="${portraitOf(p).full}" data-nom="${esc(p.nom)}"` : ""}>` : voc?.art ? `<img src="${voc.art}" alt="" loading="lazy">` : "ᛗ"}</span><span class="pj-tx"><b>${esc(p.nom)}</b><small>${esc(voc?.n || "")}${s.kind === "local" ? " · vous" : s.joueur ? " · " + esc(s.joueur) : ""}</small></span></button>`; }).join("")}</div>`;
-}
 function campTile(c) {
   return `<button class="camp" data-go="c-${esc(c.id)}--apercu">${campIcon(c)}<span><b>${esc(c.nom)}</b><small>${esc(c.type || "Saga")}${c.lore && PACKS[c.lore] ? " · " + PACKS[c.lore].n : ""}</small></span>${c.resume ? `<p>${esc(c.resume)}</p>` : ""}</button>`;
 }
