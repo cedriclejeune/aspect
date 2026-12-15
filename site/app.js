@@ -732,7 +732,7 @@ function campForm(c) {
 /* ===================================================================
    CAMPAGNE : vue
    =================================================================== */
-const CTABS = [["apercu", "Aperçu", "ᚨ"], ["recit", "Récit", "ᛊ"], ["carte", "Carte", "ᚱ"], ["compagnie", "Compagnie", "ᛗ"], ["monde", "Monde", "ᛚ"], ["carnet", "Carnet", "ᚹ"]];
+const CTABS = [["apercu", "Aperçu", "ᚨ"], ["recit", "Récit", "ᛊ"], ["carte", "Carte", "ᚱ"], ["compagnie", "Compagnie", "ᛗ"], ["monde", "Monde", "ᛚ"], ["lieux", "Lieux", "ᛞ"], ["carnet", "Carnet", "ᚹ"]];
 /* anciens onglets -> [onglet regroupé, section] : les anciens liens (favoris, épingles, renvois) restent bons */
 const CALIAS = { histoire: ["recit", "histoire"], progression: ["recit", "quetes"], perso: ["compagnie", "perso"], objets: ["compagnie", "objets"], lore: ["monde", "lore"], fiches: ["monde", "fiches"], notes: ["carnet", "notes"], reviser: ["apercu", null] };
 let pendingJump = null;
@@ -748,7 +748,7 @@ function renderCampaign(arg, soft) {
   }
   if (soft && document.activeElement && v.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const pack = c.lore && PACKS[c.lore] ? PACKS[c.lore].data() : null;
-  const tabs = CTABS.filter(([k]) => k !== "carte" || CarteUI.available(c));
+  const tabs = CTABS.filter(([k]) => (k !== "carte" || CarteUI.available(c)) && (k !== "lieux" || window.PorteursAuth?.enabled));
   const tab = tabs.some(t => t[0] === tabRaw) || (tabRaw === "fiche" && pack) ? tabRaw : "apercu";  // carnet : sub = entrée
   $("#crumb").textContent = c.nom;
   // la carte reste ouverte quand la campagne change (nouvelle épingle, autre appareil) : on ne redessine que les épingles
@@ -762,7 +762,7 @@ function renderCampaign(arg, soft) {
   $("#editCamp")?.addEventListener("click", () => campForm(c));
   const body = $("#cbody");
   document.documentElement.style.setProperty("--ctabs", $("#ctabs").offsetHeight + "px");
-  ({ apercu: tabApercu, recit: tabRecit, compagnie: tabCompagnie, monde: tabMonde, fiche: tabFiche, carte: (c, b) => CarteUI.tab(c, b), carnet: tabCarnet })[tab](c, body, pack, sub);
+  ({ apercu: tabApercu, recit: tabRecit, compagnie: tabCompagnie, monde: tabMonde, fiche: tabFiche, carte: (c, b) => CarteUI.tab(c, b), lieux: (c, b) => LieuxCamp.tab(c, b), carnet: tabCarnet })[tab](c, body, pack, sub);
   if (jump && !soft) jumpTo(jump);
   centerChip($("#ctabs .chips"), $(`#ctabs [aria-pressed="true"]`));
   if (soft) window.scrollTo(0, y);

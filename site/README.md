@@ -5,7 +5,8 @@ Le manuel de jeu (règles, cartes, bestiaire, campagnes, fiches) et l'outil **Li
 | Chemin | Quoi |
 |---|---|
 | `index.html`, `app.js`, `fiches.js`, `carnet.js`, `dice.js`, `carte.js`, `livre.js`, `regles.js`, `i18n.js`, `app.css` | Le manuel |
-| `lieux/` | L'éditeur de cartes de combat (three.js) |
+| `lieux/` | L'éditeur de cartes de combat (three.js) ; `lieux/partage.js` : bibliothèque en ligne et combat en direct |
+| `lieux-camp.js` | Onglet « Lieux » d'une campagne et annonce aux joueurs quand le MJ ouvre un combat |
 | `data/fr`, `data/en`, `art/`, `symbols/`, `fig/`, `version.json` | **Générés** à partir du dépôt par `outils/sync.py` : ne pas modifier à la main |
 | `config.js` | Clés de l'app Web Firebase et liste des MJ |
 | `porteurs-firebase.js` | Connexion Google et Firestore, derrière l'interface `window.claude.use("db" \| "user")` que le manuel utilisait dans les artéfacts Claude |

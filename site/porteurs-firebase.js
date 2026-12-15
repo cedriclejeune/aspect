@@ -341,6 +341,103 @@
       onApports(cb) { const v = vcol("apports"); v.cbs.add(cb); setTimeout(() => emit("apports"), 0); return () => v.cbs.delete(cb); }
     };
 
+    /* ---------- Lieux : la bibliothèque du MJ, les lieux d'une campagne, le combat en direct ----------
+         lieux/{lid}                                  un lieu de l'outil Lieux (data : le lieu en JSON) ; owner, mjs : qui le voit et le modifie
+         campagnes/{cid}/lieux/{lid}                  le lieu associé à la campagne : épingle de la carte, séance (MJ seulement)
+         campagnes/{cid}/direct/combat                le combat ouvert aux joueurs : la carte vue par les joueurs (sans ce qui est caché),
+                                                      pions : { id du pion -> id du Porteur } pour savoir qui bouge quoi
+         campagnes/{cid}/direct/combat/pions/{iid}    la position d'un pion de Porteur, écrite par son joueur (ou par le MJ) */
+    const now = () => new Date().toISOString();
+    const lid0 = () => "l" + Date.now().toString(36) + token().slice(0, 5);
+    const combatRef = cid => d("campagnes", cid, "direct", "combat");
+    Auth.lieux = {
+      // ma bibliothèque : les lieux que je peux modifier, sans leurs données (liste légère)
+      onMine(cb) {
+        return F.onSnapshot(F.query(c("lieux"), F.where("mjs", "array-contains", ME)), s => {
+          cb(s.docs.map(x => { const v = x.data(); return { id: x.id, nom: v.nom || "", maj: v.maj || "", w: v.w, h: v.h, n: v.n || 0, campagnes: v.campagnes || [], owner: v.owner }; })
+            .sort((a, b) => (b.maj || "").localeCompare(a.maj || "")));
+        }, e => { console.warn("Porteurs: lieux", e?.code); cb([]); });
+      },
+      async get(lid) { const s = await F.getDoc(d("lieux", lid)); if (!s.exists()) return null; const v = s.data(); return { id: lid, ...v, lieu: JSON.parse(v.data || "null") }; },
+      // garder un lieu dans la bibliothèque (lid absent : un nouveau) ; renvoie son id
+      async save(lid, lieu) {
+        const id = lid || lid0(), ref = d("lieux", id);
+        const prev = lid ? await F.getDoc(ref).catch(() => null) : null, pv = prev?.exists() ? prev.data() : null;
+        const cids = pv?.campagnes || [];
+        await F.setDoc(ref, { owner: pv?.owner || ME, mjs: mjsFor(cids, pv?.mjs || [ME]), campagnes: cids, nom: lieu.name || "", w: lieu.w || 0, h: lieu.h || 0, n: (lieu.items || []).length, maj: now(), data: JSON.stringify(lieu) });
+        return id;
+      },
+      async remove(lid) {
+        const s = await F.getDoc(d("lieux", lid)); const cids = s.exists() ? (s.data().campagnes || []) : [];
+        for (const cid of cids) if (MJ.has(cid)) await F.deleteDoc(d("campagnes", cid, "lieux", lid)).catch(() => { });
+        await F.deleteDoc(d("lieux", lid));
+      },
+      // associer un lieu à une campagne (et à une épingle, une séance), ou l'en retirer
+      async link(cid, lid, { epingle = "", epingleNom = "", seance = "" } = {}) {
+        const ref = d("lieux", lid), s = await F.getDoc(ref); if (!s.exists()) throw new Error("introuvable");
+        const v = s.data(), cids = [...new Set([...(v.campagnes || []), cid])];
+        await F.updateDoc(ref, { campagnes: cids, mjs: mjsFor(cids, v.mjs) });
+        await F.setDoc(d("campagnes", cid, "lieux", lid), { lid, nom: v.nom || "", epingle, epingleNom, seance: String(seance || ""), maj: now() });
+      },
+      async unlink(cid, lid) {
+        await F.deleteDoc(d("campagnes", cid, "lieux", lid));
+        const ref = d("lieux", lid), s = await F.getDoc(ref).catch(() => null);
+        if (s?.exists()) await F.updateDoc(ref, { campagnes: (s.data().campagnes || []).filter(x => x !== cid) }).catch(() => { });
+      },
+      onLinked(cid, cb) {
+        return F.onSnapshot(c("campagnes", cid, "lieux"), s => cb(s.docs.map(x => ({ id: x.id, ...x.data() }))), e => { console.warn("Porteurs: lieux de la campagne", e?.code); cb([]); });
+      },
+      /* ---- le combat en direct ---- */
+      // MJ : ouvrir (ou mettre à jour) le combat ; vue = la carte sans ce qui est caché ; pions = { iid: pid }
+      // depuis : quand le combat a été ouvert (l'annonce aux joueurs ne revient pas à chaque mise à jour)
+      async publish(cid, lid, vue, pions, depuis) {
+        await F.setDoc(combatRef(cid), { ouvert: true, lid: lid || "", nom: vue.name || "", par: ME, maj: now(), depuis: depuis || now(), pions: pions || {}, data: JSON.stringify(vue) });
+      },
+      async close(cid) { await F.setDoc(combatRef(cid), { ouvert: false, par: ME, maj: now(), lid: "", nom: "", pions: {}, data: "" }); },
+      // tout le monde : suivre le combat d'une campagne (null : fermé)
+      onCombat(cid, cb) {
+        return F.onSnapshot(combatRef(cid), s => {
+          const v = s.exists() ? s.data() : null;
+          cb(v && v.ouvert ? { ...v, cid, lieu: JSON.parse(v.data || "null") } : null);
+        }, e => { console.warn("Porteurs: combat", e?.code); cb(null); });
+      },
+      // les combats ouverts dans toutes mes campagnes (pour l'annonce aux joueurs) ; cb({ cid: { nom, maj, par } })
+      onOpen(cb) {
+        const on = new Map(), open = {}, fire = () => cb({ ...open });
+        const sync = () => {
+          const want = new Set([...MJ, ...MEMBER]);
+          on.forEach((u, cid) => { if (!want.has(cid)) { u(); on.delete(cid); delete open[cid]; } });
+          want.forEach(cid => { if (!on.has(cid)) on.set(cid, F.onSnapshot(combatRef(cid), s => {
+            const v = s.exists() ? s.data() : null;
+            if (v?.ouvert) open[cid] = { nom: v.nom || "", lid: v.lid || "", maj: v.maj || "", depuis: v.depuis || "", par: v.par || "", camp: CAMPS.get(cid)?.nom || "" }; else delete open[cid];
+            fire();
+          }, () => { delete open[cid]; fire(); })); });
+          fire();
+        };
+        Auth.camp.onReady(sync); const t = setInterval(sync, 5000);
+        return () => { clearInterval(t); on.forEach(u => u()); };
+      },
+      onPions(cid, cb) {
+        return F.onSnapshot(c("campagnes", cid, "direct", "combat", "pions"), s => {
+          const m = {}; s.docs.forEach(x => { m[x.id] = x.data(); }); cb(m, s.docChanges().map(ch => ch.doc.id));
+        }, e => { console.warn("Porteurs: pions", e?.code); });
+      },
+      // un joueur (ou le MJ) déplace un pion de Porteur
+      async move(cid, iid, pid, x, y, extra) {
+        await F.setDoc(d("campagnes", cid, "direct", "combat", "pions", iid), { pid, uid: ME, x, y, t: Date.now(), ...(extra || {}) });
+      },
+      async clearPions(cid) {
+        const s = await F.getDocs(c("campagnes", cid, "direct", "combat", "pions")).catch(() => null);
+        if (s) for (const x of s.docs) await F.deleteDoc(x.ref).catch(() => { });
+      },
+      // mes campagnes : [{ cid, nom, mj, etapes }] (etapes : les épingles de la carte)
+      camps: () => [...new Set([...MJ, ...MEMBER])].map(cid => { const v = CAMPS.get(cid) || {}; return { cid, nom: v.nom || cid, mj: MJ.has(cid), etapes: (v.carte && Array.isArray(v.carte.etapes)) ? v.carte.etapes : [] }; }),
+      // mes Porteurs (pour savoir quels pions je peux bouger) : [pid]
+      mine: () => [...mine.keys()],
+      // les Porteurs d'une campagne vus par le MJ : [{ pid, nom, joueur }]
+      roster: cid => [...seen.entries()].filter(([, v]) => (v.campagnes || []).includes(cid)).map(([pid, v]) => ({ pid, nom: v.p?.nom || pid, joueur: v.joueur || "" }))
+    };
+
     return { db: dbApi, user: userApi };
   })();
 

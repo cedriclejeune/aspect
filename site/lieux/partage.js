@@ -1,0 +1,332 @@
+/* Lieux · bibliothèque en ligne et combat en direct
+   - ☁ Bibliothèque : les lieux gardés dans le compte (Firestore, lieux/{lid}), à ouvrir, associer à une campagne
+     (épingle de la carte, séance) ou supprimer ; les lieux gardés sur cet appareil se mettent en ligne d'un clic.
+   - 📡 Ouvrir aux joueurs : le MJ publie la carte (sans les éléments cachés) dans campagnes/{cid}/direct/combat ;
+     les joueurs de la campagne la voient s'ouvrir et chacun bouge le pion lié à son Porteur.
+   Adresses : #lieu/<lid> ouvre un lieu de la bibliothèque ; #lieu/<lid>/direct/<cid> l'ouvre aux joueurs (MJ) ;
+   #direct/<cid> rejoint le combat de la campagne ; #nouveau/<cid> commence un lieu pour cette campagne.
+   Ce fichier s'accroche à l'outil sans le réécrire : il enveloppe changed() et saveDraft(). */
+"use strict";
+(() => {
+  const A = window.PorteursAuth;
+  if (!A?.enabled) return;   // hors ligne : l'outil reste tel quel
+  const LX = () => A.lieux;
+  const D = { cid: null, role: null, lid: null, unsubs: [], auth: null, sent: {}, applied: {}, pubT: null, moveT: null, pending: {}, closed: false };
+  window.LieuxDirect = D;
+
+  /* ---------- styles ---------- */
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  .lx-dlg{position:fixed;inset:0;z-index:80;background:rgba(10,8,6,.55);display:grid;place-items:center;padding:16px}
+  .lx-box{background:var(--nuit,#1c1712);color:var(--parchemin,#efe4cc);border:1px solid var(--roche,#5a4c3c);border-radius:14px;width:min(620px,100%);max-height:86vh;overflow:auto;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .lx-box h2{font-family:var(--f-display,Georgia,serif);font-size:1rem;letter-spacing:.08em;margin:0 0 10px}
+  .lx-box h3{font-size:.8rem;letter-spacing:.08em;opacity:.75;margin:16px 0 6px;text-transform:uppercase}
+  .lx-row{display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--roche,#5a4c3c);border-radius:9px;margin:5px 0}
+  .lx-row .nm{flex:1;min-width:0}.lx-row .nm small{display:block;opacity:.65;font-size:.78em}
+  .lx-row button,.lx-box .lx-act button{font:inherit;font-size:.8rem;padding:3px 9px;border-radius:999px;border:1px solid var(--roche,#5a4c3c);background:none;color:inherit;cursor:pointer}
+  .lx-row button:hover,.lx-box .lx-act button:hover{border-color:var(--braise,#d9822b)}
+  .lx-box .lx-act{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+  .lx-box .lx-act .pri{background:var(--braise,#d9822b);color:#1b120a;border-color:transparent}
+  .lx-box label{display:grid;gap:3px;margin:8px 0;font-size:.85rem}
+  .lx-box select,.lx-box input{font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--roche,#5a4c3c);background:rgba(255,255,255,.06);color:inherit}
+  .lx-box select option{color:#1b120a}
+  .lx-hint{opacity:.7;font-size:.82rem;margin:4px 0}
+  .lx-live{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:70;display:flex;gap:8px;align-items:center;background:#7a1e14;color:#fff;border-radius:999px;padding:5px 8px 5px 14px;font-size:.85rem;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+  .lx-live button{font:inherit;font-size:.8rem;border:1px solid #fff8;background:none;color:#fff;border-radius:999px;padding:2px 10px;cursor:pointer}
+  .lx-live .dot{width:8px;height:8px;border-radius:50%;background:#ff6a5a;animation:lxpulse 1.4s infinite}
+  @keyframes lxpulse{50%{opacity:.3}}
+  .lx-who{margin-top:8px;display:grid;gap:4px;font-size:.85rem}
+  body.lx-joueur #m-prep,body.lx-joueur .filebtns,body.lx-joueur #t-edit,body.lx-joueur #t-new,body.lx-joueur #t-save,body.lx-joueur #t-reroll,body.lx-joueur #t-undo,body.lx-joueur #t-redo,body.lx-joueur #r-undo,body.lx-joueur #r-redo,body.lx-joueur #readybar{display:none!important}
+  </style>`);
+
+  /* ---------- petits outils ---------- */
+  const el = h => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
+  const fmt = iso => { try { return new Date(iso).toLocaleDateString(LANG === "en" ? "en-CA" : "fr-CA", { day: "numeric", month: "short" }); } catch (e) { return ""; } };
+  function dialog(html, wire) {
+    const d = el(`<div class="lx-dlg" role="dialog" aria-modal="true"><div class="lx-box">${html}</div></div>`);
+    const close = () => { d.remove(); document.removeEventListener("keydown", esc1); };
+    const esc1 = e => { if (e.key === "Escape") close(); };
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-x]")) close(); });
+    document.addEventListener("keydown", esc1);
+    document.body.append(d); wire?.(d.querySelector(".lx-box"), close);
+    return close;
+  }
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const ready = () => A.ready.then(api => api && new Promise(r => A.camp.onReady(r)));
+  const mjCamps = () => LX().camps().filter(c => c.mj);
+  const campName = cid => LX().camps().find(c => c.cid === cid)?.nom || "";
+
+  /* ---------- la bibliothèque ---------- */
+  async function saveOnline(quiet) {
+    if (D.role === "joueur") return;
+    flushDraft?.();
+    try {
+      const lid = await LX().save(L.lid || null, { ...L, lid: undefined });
+      L.lid = lid; D.lid = lid; saveDraft();
+      if (!quiet) toast(T("Lieu gardé dans ta bibliothèque en ligne.", "Location saved to your online library."));
+      return lid;
+    } catch (e) { console.warn(e); toast(T("La bibliothèque n'a pas pu garder ce lieu.", "The library couldn't save this location.")); return null; }
+  }
+  function openLieu(lieu, lid) {
+    L = clone(lieu); L.lid = lid; L.dabs = L.dabs || []; SEL = null; $("#name").value = L.name || "";
+    const sb = $("#st-back"); if (sb && sb.offsetParent) sb.click();
+    if (typeof histReset === "function") histReset();
+    changed();
+  }
+  async function loadAndOpen(lid) {
+    const v = await LX().get(lid).catch(() => null);
+    if (!v?.lieu) { toast(T("Ce lieu est introuvable.", "Location not found.")); return false; }
+    openLieu(v.lieu, lid); return true;
+  }
+
+  function library() {
+    let unsub = null;
+    const close = dialog(`<h2>☁ ${T("BIBLIOTHÈQUE DE LIEUX", "LOCATION LIBRARY")}</h2>
+      <p class="lx-hint">${T("Tes lieux, gardés dans ton compte : ouvre-les sur n'importe quel appareil, associe-les à une campagne.", "Your locations, kept in your account: open them anywhere, link them to a campaign.")}</p>
+      <div class="lx-act" style="justify-content:flex-start;margin:0"><button class="pri" data-saveonline>☁ ${T("Garder le lieu ouvert", "Save the open location")} : ${esc(L.name || "…")}</button></div>
+      <h3>${T("En ligne", "Online")}</h3><div data-online><p class="lx-hint">${T("Chargement…", "Loading…")}</p></div>
+      <h3>${T("Sur cet appareil", "On this device")}</h3><div data-local></div>
+      <div class="lx-act"><button data-x>${T("Fermer", "Close")}</button></div>`, (box, cl) => {
+      const draw = list => {
+        box.querySelector("[data-online]").innerHTML = list.length ? list.map(s => `<div class="lx-row"><span class="nm">${esc(s.nom || "…")}${s.id === L.lid ? ` <b>· ${T("ouvert", "open")}</b>` : ""}<small>${len(s.w)} × ${len(s.h)}, ${s.n} ${T("éléments", "items")} · ${fmt(s.maj)}${s.campagnes.length ? " · " + s.campagnes.map(campName).filter(Boolean).map(esc).join(", ") : ""}</small></span>
+          <button data-open="${s.id}">${T("Ouvrir", "Open")}</button><button data-link="${s.id}">${T("Campagne…", "Campaign…")}</button><button data-del="${s.id}" aria-label="${T("Supprimer", "Delete")}">×</button></div>`).join("")
+          : `<p class="lx-hint">${T("Aucun lieu en ligne pour l'instant.", "No online locations yet.")}</p>`;
+      };
+      unsub = LX().onMine(draw);
+      const local = store.get("lieux.saved", []);
+      box.querySelector("[data-local]").innerHTML = local.length ? local.map((s, i) => `<div class="lx-row"><span class="nm">${esc(s.name)}<small>${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}${s.lid ? " · " + T("déjà en ligne", "already online") : ""}</small></span><button data-up="${i}">☁ ${s.lid ? T("Mettre à jour en ligne", "Update online") : T("Mettre en ligne", "Put online")}</button></div>`).join("") + (local.length > 1 ? `<div class="lx-act" style="justify-content:flex-start"><button data-upall>☁ ${T("Tout mettre en ligne", "Put them all online")}</button></div>` : "")
+        : `<p class="lx-hint">${T("Aucun lieu gardé sur cet appareil.", "No location saved on this device.")}</p>`;
+      const up = async i => { const list = store.get("lieux.saved", []), s = list[i]; if (!s) return; const lid = await LX().save(s.lid || null, { ...s, lid: undefined }); s.lid = lid; list[i] = s; store.set("lieux.saved", list); if (s.name === L.name && !L.lid) L.lid = lid; };
+      box.addEventListener("click", async e => {
+        const b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.saveonline != null) { b.disabled = true; await saveOnline(); b.disabled = false; return; }
+        if (b.dataset.open) { if (await loadAndOpen(b.dataset.open)) { cl(); toast(T("Lieu ouvert.", "Location opened.")); } return; }
+        if (b.dataset.link) { linkDialog(b.dataset.link); return; }
+        if (b.dataset.del) { if (!confirmDel(b)) return; await LX().remove(b.dataset.del).catch(() => toast(T("Suppression refusée.", "Deletion refused."))); if (L.lid === b.dataset.del) delete L.lid; return; }
+        if (b.dataset.up != null) { b.disabled = true; try { await up(+b.dataset.up); b.textContent = "✓"; } catch (er) { b.disabled = false; toast(T("La mise en ligne a échoué.", "Upload failed.")); } return; }
+        if (b.dataset.upall != null) { b.disabled = true; const n = store.get("lieux.saved", []).length; for (let i = 0; i < n; i++) await up(i).catch(() => { }); b.textContent = "✓"; box.querySelectorAll("[data-up]").forEach(x => { x.textContent = "✓"; x.disabled = true; }); }
+      });
+    });
+    // ferme l'abonnement quand la fenêtre se ferme
+    const obs = new MutationObserver(() => { if (!document.querySelector(".lx-dlg")) { unsub?.(); obs.disconnect(); } });
+    obs.observe(document.body, { childList: true });
+    return close;
+  }
+  // supprimer : un second clic confirme (pas de boîte de dialogue du navigateur)
+  function confirmDel(b) { if (b.dataset.sure) return true; b.dataset.sure = "1"; b.textContent = T("Supprimer?", "Delete?"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "×"; } }, 3000); return false; }
+
+  /* ---------- associer à une campagne, une épingle, une séance ---------- */
+  function linkDialog(lid, cid0) {
+    const camps = mjCamps();
+    if (!camps.length) { toast(T("Il faut mener une campagne (en être le MJ) pour y associer un lieu.", "You need to run a campaign (as GM) to link a location.")); return; }
+    dialog(`<h2>${T("ASSOCIER À UNE CAMPAGNE", "LINK TO A CAMPAIGN")}</h2>
+      <label>${T("Campagne", "Campaign")}<select data-c>${camps.map(c => `<option value="${esc(c.cid)}" ${c.cid === cid0 ? "selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>
+      <label>${T("Épingle de la carte", "Map pin")}<select data-e></select></label>
+      <label>${T("Séance", "Session")}<input data-s placeholder="${T("ex. 6", "e.g. 6")}" inputmode="numeric"></label>
+      <p class="lx-hint">${T("Le lieu apparaît dans l'onglet « Lieux » de la campagne, prêt à être ouvert aux joueurs.", "The location shows in the campaign's Locations tab, ready to open to the players.")}</p>
+      <div class="lx-act"><button data-x>${T("Annuler", "Cancel")}</button><button class="pri" data-ok>${T("Associer", "Link")}</button></div>`, (box, cl) => {
+      const fill = () => { const c = camps.find(x => x.cid === box.querySelector("[data-c]").value); const et = c?.etapes || [];
+        box.querySelector("[data-e]").innerHTML = `<option value="">${T("(aucune)", "(none)")}</option>` + et.map((s, i) => `<option value="${esc(s.id)}">${i + 1}. ${esc(s.nom || T("Étape", "Stop"))}${s.quand ? " · " + esc(s.quand) : ""}</option>`).join(""); };
+      fill(); box.querySelector("[data-c]").onchange = fill;
+      box.querySelector("[data-ok]").onclick = async () => {
+        const cid = box.querySelector("[data-c]").value, es = box.querySelector("[data-e]"), ep = es.value;
+        const epNom = ep ? (camps.find(x => x.cid === cid)?.etapes.find(s => s.id === ep)?.nom || "") : "";
+        try { await LX().link(cid, lid, { epingle: ep, epingleNom: epNom, seance: box.querySelector("[data-s]").value.trim() }); cl(); toast(T(`Associé à ${campName(cid)}.`, `Linked to ${campName(cid)}.`)); }
+        catch (e) { console.warn(e); toast(T("L'association a échoué.", "Linking failed.")); }
+      };
+    });
+  }
+
+  /* ---------- le combat en direct : le MJ ---------- */
+  const vueJoueurs = () => { const v = clone({ ...L, lid: undefined }); v.items = v.items.filter(i => !i.hidden); return v; };
+  const pionsMap = () => Object.fromEntries(L.items.filter(i => isUnit(i) && i.pid && !i.hidden).map(i => [i.id, i.pid]));
+  function publishSoon() { if (D.role !== "mj" || D.pubT) return; D.pubT = setTimeout(() => { D.pubT = null; publishNow(); }, 400); }   // au plus une carte envoyée toutes les 0,4 s, même pendant un geste
+  async function publishNow() { if (D.role !== "mj" || !D.cid) return; clearTimeout(D.pubT); D.pubT = null; try { await LX().publish(D.cid, L.lid || "", vueJoueurs(), pionsMap(), D.depuis); } catch (e) { console.warn("publication", e); toast(T("La carte n'a pas pu être envoyée aux joueurs.", "The map couldn't be sent to the players.")); } }
+
+  async function startMJ(cid) {
+    stopDirect(true);
+    if (!L.lid) await saveOnline(true);
+    D.cid = cid; D.role = "mj"; D.applied = {}; D.depuis = D.resume || new Date().toISOString(); D.resume = null;
+    await LX().clearPions(cid);
+    await publishNow();
+    D.unsubs.push(LX().onPions(cid, (m, ids) => {
+      let moved = false;
+      for (const iid of ids) {
+        const p = m[iid]; if (!p || p.uid === A.camp.me) continue;
+        if ((D.applied[iid] || 0) >= p.t) continue; D.applied[iid] = p.t;
+        const it = L.items.find(i => i.id === iid); if (!it || it.pid !== p.pid) continue;
+        if (drag && (drag.move === it || drag.unit === it)) continue;
+        it.x = p.x; it.y = p.y; moved = true;
+      }
+      if (moved) changed(false, true);
+    }));
+    liveBar();
+    toast(T(`Combat ouvert aux joueurs de ${campName(cid)}.`, `Battle opened to ${campName(cid)}'s players.`));
+  }
+  async function closeMJ() {
+    if (D.role !== "mj") return;
+    const cid = D.cid;
+    await saveOnline(true);    // le lieu garde l'état de fin : positions, blessures
+    await LX().close(cid).catch(() => { });
+    stopDirect(); toast(T("Combat fermé. Le lieu garde son état pour la prochaine fois.", "Battle closed. The location keeps its state for next time."));
+  }
+  function openDialog() {
+    const camps = mjCamps();
+    if (!camps.length) { toast(T("Il faut mener une campagne pour ouvrir un combat aux joueurs.", "You need to run a campaign to open a battle to players.")); return; }
+    dialog(`<h2>📡 ${T("OUVRIR AUX JOUEURS", "OPEN TO THE PLAYERS")}</h2>
+      <p class="lx-hint">${T("Les joueurs de la campagne voient la carte s'ouvrir. Chacun bouge le pion lié à son Porteur ; tu bouges tout le reste. Les éléments marqués « caché » restent invisibles pour eux.", "The campaign's players see the map open. Each moves the token linked to their Bearer; you move everything else. Items marked hidden stay invisible to them.")}</p>
+      <label>${T("Campagne", "Campaign")}<select data-c>${camps.map(c => `<option value="${esc(c.cid)}">${esc(c.nom)}</option>`).join("")}</select></label>
+      <h3>${T("Qui joue quel pion", "Who plays which token")}</h3><div class="lx-who" data-who></div>
+      <div class="lx-act"><button data-x>${T("Annuler", "Cancel")}</button><button class="pri" data-ok>📡 ${T("Ouvrir le combat", "Open the battle")}</button></div>`, (box, cl) => {
+      const who = () => { const cid = box.querySelector("[data-c]").value, ros = LX().roster(cid), units = L.items.filter(i => isUnit(i) && !i.hidden && FIGS[i.kind] && i.kind[0] === "h");
+        box.querySelector("[data-who]").innerHTML = units.length ? units.map(u => `<label style="grid-template-columns:1fr 1fr;align-items:center;margin:0">${esc(u.label)}<select data-u="${u.id}"><option value="">${T("le MJ", "the GM")}</option>${ros.map(r => `<option value="${esc(r.pid)}" ${u.pid === r.pid ? "selected" : ""}>${esc(r.nom)}${r.joueur ? " (" + esc(r.joueur) + ")" : ""}</option>`).join("")}</select></label>`).join("")
+          : `<p class="lx-hint">${T("Aucun héros sur la carte. Ajoute des pions de héros pour que les joueurs aient quelque chose à bouger.", "No heroes on the map. Add hero tokens so players have something to move.")}</p>`; };
+      who(); box.querySelector("[data-c]").onchange = who;
+      box.querySelector("[data-ok]").onclick = async () => {
+        box.querySelectorAll("[data-u]").forEach(s => { const it = L.items.find(i => i.id === s.dataset.u); if (it) { if (s.value) it.pid = s.value; else delete it.pid; } });
+        const b = box.querySelector("[data-ok]"); b.disabled = true;
+        await startMJ(box.querySelector("[data-c]").value); cl(); changed(false);
+      };
+    });
+  }
+
+  /* ---------- le combat en direct : un joueur ---------- */
+  async function startJoueur(cid) {
+    stopDirect(true);
+    D.cid = cid; D.role = "joueur"; D.closed = false;
+    document.body.classList.add("lx-joueur");
+    $$("[data-mode=play]").forEach(b => b.click());
+    D.mine = new Set(LX().mine());
+    D.unsubs.push(A.camp.onMine(list => { D.mine = new Set(list.map(v => v.p?.id).filter(Boolean)); if (D.auth) changed(false); }));
+    D.unsubs.push(LX().onCombat(cid, v => {
+      if (!v) { if (D.role === "joueur") ended(); return; }
+      D.closed = false;
+      try { sessionStorage.setItem("lx.vu." + cid + "|" + (v.depuis || ""), "1"); } catch (e) { }
+      const first = !D.auth;
+      D.auth = v.lieu; D.pions = v.pions || {};
+      const keep = drag ? L : null;
+      const next = clone(v.lieu);
+      // mes pions : une position que je viens de donner reste la mienne le temps que le MJ la reprenne
+      for (const it of next.items) { const p = D.pending[it.id]; if (p && Date.now() - p.t < 2500) { it.x = p.x; it.y = p.y; } }
+      if (keep) { D.later = next; return; }
+      apply(next, first);
+    }));
+    liveBar();
+  }
+  function apply(next, first) {
+    const hour = L?.hour; L = next; if (hour != null && !first) L.hour = hour;
+    if (SEL && !L.items.some(i => i.id === SEL)) SEL = null;
+    if (typeof SHEET !== "undefined" && SHEET && !L.items.some(i => i.id === SHEET.id)) closeSheet();
+    $("#name").value = L.name || "";
+    D.applying = true; try { changed(); } finally { D.applying = false; }
+    if (first) setTimeout(() => { window.dispatchEvent(new Event("resize")); window.V3?.on && V3.recenter?.(); }, 80);
+  }
+  const myUnit = it => it && isUnit(it) && it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid;
+  // après chaque geste d'un joueur : tout ce qui n'est pas son pion revient comme le MJ l'a mis ; son pion part au MJ
+  function guardJoueur() {
+    if (D.role !== "joueur" || !D.auth || D.applying) return;
+    const auth = new Map(D.auth.items.map(i => [i.id, i]));
+    let fixed = false;
+    L.items = L.items.filter(it => { if (!auth.has(it.id)) { fixed = true; return false; } return true; });
+    for (let k = 0; k < L.items.length; k++) {
+      const it = L.items[k], a = auth.get(it.id);
+      if (myUnit(a)) {
+        if (it.x !== a.x || it.y !== a.y) sendMove(it);
+        const keepXY = { x: it.x, y: it.y };
+        if (JSON.stringify({ ...it, ...keepXY }) !== JSON.stringify({ ...a, ...keepXY })) { L.items[k] = { ...clone(a), ...keepXY }; fixed = true; }
+      } else if (JSON.stringify(it) !== JSON.stringify(a)) { L.items[k] = clone(a); fixed = true; }
+    }
+    for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
+    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { L[k] = clone(D.auth[k]); fixed = true; }
+    if (fixed && drag && drag.move && !myUnit(D.auth.items.find(i => i.id === drag.move.id))) drag = null;
+    return fixed;
+  }
+  function sendMove(it) {
+    D.pending[it.id] = { x: it.x, y: it.y, t: Date.now() };
+    if (D.moveT) return;
+    D.moveT = setTimeout(() => { D.moveT = null; for (const [iid, p] of Object.entries(D.pending)) if (!p.sent || p.sent < p.t) { p.sent = Date.now(); LX().move(D.cid, iid, D.pions[iid], p.x, p.y).catch(e => console.warn("pion", e?.code)); } }, 120);
+  }
+  function ended() {
+    D.closed = true; const cid = D.cid; stopDirect();
+    dialog(`<h2>${T("COMBAT TERMINÉ", "BATTLE OVER")}</h2><p>${T("Le MJ a fermé le combat.", "The GM closed the battle.")}</p>
+      <div class="lx-act"><button data-x>${T("Rester ici", "Stay here")}</button><button class="pri" data-back>${T("Retour à la campagne", "Back to the campaign")}</button></div>`, box => {
+      box.querySelector("[data-back]").onclick = () => { location.href = `../#c-${encodeURIComponent(cid)}--lieux`; };
+    });
+  }
+
+  /* ---------- les deux rôles ---------- */
+  function stopDirect(silent) {
+    D.unsubs.forEach(u => { try { u(); } catch (e) { } }); D.unsubs = [];
+    clearTimeout(D.pubT); D.cid = null; D.role = null; D.auth = null; D.pending = {}; D.later = null;
+    document.body.classList.remove("lx-joueur");
+    document.querySelector(".lx-live")?.remove();
+    if (!silent && location.hash.includes("direct/")) history.replaceState(null, "", location.pathname);
+  }
+  function liveBar() {
+    document.querySelector(".lx-live")?.remove();
+    const b = el(`<div class="lx-live" role="status"><span class="dot"></span><span>${T("En direct", "Live")} · ${esc(campName(D.cid))}</span>${D.role === "mj" ? `<button data-stop>${T("Fermer le combat", "Close the battle")}</button>` : `<button data-leave>${T("Quitter", "Leave")}</button>`}</div>`);
+    b.onclick = e => { if (e.target.closest("[data-stop]")) closeMJ(); if (e.target.closest("[data-leave]")) { const cid = D.cid; stopDirect(); location.href = `../#c-${encodeURIComponent(cid)}--lieux`; } };
+    document.body.append(b);
+  }
+
+  /* ---------- branchements dans l'outil ---------- */
+  const _changed = changed, _saveDraft = saveDraft;
+  changed = function (...a) {
+    if (D.role === "joueur") guardJoueur();
+    const r = _changed.apply(this, a);
+    if (D.role === "mj") publishSoon();
+    return r;
+  };
+  // un joueur qui attrape un pion qui n'est pas le sien : le geste s'arrête tout de suite
+  const _render = render;
+  render = function (...a) {
+    if (D.role === "joueur" && D.auth && drag && (drag.move || drag.unit)) {
+      const it = drag.move || drag.unit, a0 = D.auth.items.find(i => i.id === it.id);
+      if (!myUnit(a0)) { if (a0) { it.x = a0.x; it.y = a0.y; it.z = a0.z; } if (typeof MOVE !== "undefined") MOVE = null; drag = null; }
+    }
+    return _render.apply(this, a);
+  };
+  saveDraft = function (...a) { if (D.role === "joueur") return; return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien
+  // une carte du MJ arrivée pendant un geste du joueur attend la fin du geste
+  document.addEventListener("pointerup", () => { if (D.later && D.role === "joueur") setTimeout(() => { if (!drag && D.later) { const n = D.later; D.later = null; apply(n); } }, 0); }, true);
+  window.addEventListener("beforeunload", () => { if (D.role === "mj") flushDraft(); });
+
+  // boutons dans l'en-tête
+  const fb = document.querySelector(".filebtns");
+  if (fb) {
+    fb.append(el(`<button class="tb" id="lx-lib" title="${T("Ta bibliothèque de lieux en ligne", "Your online location library")}">☁ ${T("Bibliothèque", "Library")}</button>`));
+    fb.append(el(`<button class="tb" id="lx-open" title="${T("Ouvrir ce lieu aux joueurs d'une campagne, pour jouer le combat ensemble", "Open this location to a campaign's players, to play the battle together")}">📡 ${T("Ouvrir aux joueurs", "Open to players")}</button>`));
+    $("#lx-lib").onclick = library;
+    $("#lx-open").onclick = () => { if (D.role === "mj") closeMJ(); else openDialog(); };
+    // « 💾 Sauvegarder » garde aussi en ligne un lieu déjà dans la bibliothèque
+    $("#save")?.addEventListener("click", () => { if (L.lid && D.role !== "joueur") saveOnline(true); });
+  }
+  new MutationObserver(() => { const b = $("#lx-open"); if (b) b.textContent = D.role === "mj" ? "⏹ " + T("Fermer le combat", "Close the battle") : "📡 " + T("Ouvrir aux joueurs", "Open to players"); })
+    .observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
+
+  /* ---------- adresses ---------- */
+  async function route() {
+    const h = decodeURIComponent(location.hash.slice(1)).split("/");
+    if (!h[0]) return;
+    await ready();
+    if (h[0] === "lieu" && h[1]) {
+      if (!(await loadAndOpen(h[1]))) return;
+      $$("[data-mode=play]").forEach(b => b.click());
+      if (h[2] === "direct" && h[3]) await startMJ(h[3]);
+    } else if (h[0] === "direct" && h[1]) {
+      if (A.camp.isMJ(h[1])) {   // le MJ revient sur son combat ouvert : il le reprend
+        const unsub = LX().onCombat(h[1], async v => { unsub(); D.resume = v?.depuis || null; if (v?.lid && await loadAndOpen(v.lid)) { $$("[data-mode=play]").forEach(b => b.click()); await startMJ(h[1]); } else if (!v) toast(T("Aucun combat ouvert dans cette campagne.", "No battle open in this campaign.")); });
+      } else await startJoueur(h[1]);
+    } else if (h[0] === "nouveau" && h[1]) {
+      D.linkTo = h[1];
+      $("#t-new")?.click();
+    }
+  }
+  // un lieu commencé depuis une campagne y est associé dès qu'il est gardé
+  document.addEventListener("click", e => {
+    if (!D.linkTo || !e.target.closest("#save,#h-save,#t-save")) return;
+    const cid = D.linkTo; D.linkTo = null;
+    setTimeout(async () => { const lid = await saveOnline(true); if (lid) linkDialog(lid, cid); }, 50);
+  }, true);
+  window.addEventListener("hashchange", route);
+  route();
+})();

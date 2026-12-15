@@ -44,6 +44,28 @@ service cloud.firestore {
       match /entites/{id} { allow read: if canSee(cid); allow write: if isMJ(cid); }
       match /prive/{id}   { allow read, write: if isMJ(cid); }                  // chapitres secrets, notes du MJ
 
+      // les lieux associés à la campagne (épingle, séance) : la préparation du MJ
+      match /lieux/{lid} { allow read, write: if isMJ(cid); }
+
+      // le combat en direct : la carte ouverte aux joueurs (sans ce qui est caché), écrite par le MJ
+      match /direct/{id} {
+        allow read: if canSee(cid);
+        allow write: if isMJ(cid);
+        // la position d'un pion : le MJ, ou le joueur du Porteur que le MJ a lié à ce pion, pendant que le combat est ouvert
+        match /pions/{iid} {
+          allow read: if canSee(cid);
+          allow delete: if isMJ(cid);
+          allow create, update: if isMJ(cid) || (isMember(cid) && id == 'combat'
+            && request.resource.data.keys().hasOnly(['pid', 'uid', 'x', 'y', 't'])
+            && request.resource.data.uid == me()
+            && request.resource.data.x is number && request.resource.data.y is number
+            && get(/databases/$(database)/documents/campagnes/$(cid)/direct/combat).data.ouvert == true
+            && get(/databases/$(database)/documents/campagnes/$(cid)/direct/combat).data.pions.get(iid, '') == request.resource.data.pid
+            && exists(/databases/$(database)/documents/persos/$(request.resource.data.pid))
+            && get(/databases/$(database)/documents/persos/$(request.resource.data.pid)).data.uid == me());
+        }
+      }
+
       // notes qu'un joueur partage avec la table ou le MJ
       match /apports/{uid} {
         allow read: if isMJ(cid) || (signedIn() && uid == me());
@@ -55,6 +77,14 @@ service cloud.firestore {
     match /comptes/{uid} {
       allow read, write: if signedIn() && uid == me();
       match /persos/{pid} { allow read, write: if signedIn() && uid == me(); }
+    }
+
+    // La bibliothèque de lieux (outil Lieux) : owner, le compte qui l'a créé ; mjs, ceux qui le voient et le modifient
+    // (lui et les MJ des campagnes où il est associé)
+    match /lieux/{lid} {
+      allow read, update: if signedIn() && me() in resource.data.mjs;
+      allow create: if signedIn() && request.resource.data.owner == me() && me() in request.resource.data.mjs;
+      allow delete: if signedIn() && resource.data.owner == me();
     }
 
     // Fiches complètes, une par Porteur, liées à une ou plusieurs campagnes.

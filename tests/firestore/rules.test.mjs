@@ -60,6 +60,29 @@ await t("A ne lit pas le compte de B", assertFails(getDoc(doc(a, "comptes/b"))))
 await t("A garde un Porteur sans campagne", assertSucceeds(setDoc(doc(a, "persos/p1"), { nom: "Solo", uid: "a", campagnes: [], mjs: [] })));
 await t("B ne lit pas le Porteur sans campagne de A", assertFails(getDoc(doc(b, "persos/p1"))));
 
+// Lieux : la bibliothèque du MJ, les lieux d'une campagne, le combat en direct
+await t("MJ garde un lieu", assertSucceeds(setDoc(doc(mj, "lieux/l1"), { owner: "mj", mjs: ["mj"], nom: "Gué", data: "{}" })));
+await t("on ne crée pas un lieu au nom d'un autre", assertFails(setDoc(doc(a, "lieux/l2"), { owner: "mj", mjs: ["mj", "a"], nom: "x" })));
+await t("A ne lit pas la bibliothèque du MJ", assertFails(getDoc(doc(a, "lieux/l1"))));
+await t("MJ liste ses lieux", assertSucceeds(getDocs(query(collection(mj, "lieux"), where("mjs", "array-contains", "mj")))));
+await t("MJ associe le lieu à sa campagne", assertSucceeds(setDoc(doc(mj, "campagnes/arch/lieux/l1"), { lid: "l1", epingle: "e1", seance: "3" })));
+await t("A ne lit pas les lieux préparés de la campagne", assertFails(getDocs(collection(a, "campagnes/arch/lieux"))));
+await t("A crée son Porteur dans arch", assertSucceeds(setDoc(doc(a, "persos/ka"), { nom: "Kari", uid: "a", campagnes: ["arch"], mjs: ["mj"] })));
+await t("A n'ouvre pas le combat", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat"), { ouvert: true, pions: {} })));
+await t("MJ ouvre le combat", assertSucceeds(setDoc(doc(mj, "campagnes/arch/direct/combat"), { ouvert: true, pions: { u1: "ka", u2: "k" }, data: "{}" })));
+await t("A voit le combat", assertSucceeds(getDoc(doc(a, "campagnes/arch/direct/combat"))));
+await t("C (non-membre) ne voit pas le combat", assertFails(getDoc(doc(c, "campagnes/arch/direct/combat"))));
+await t("A bouge le pion de son Porteur", assertSucceeds(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u1"), { pid: "ka", uid: "a", x: 10, y: 4, t: 1 })));
+await t("A ne bouge pas le pion d'un autre Porteur", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u2"), { pid: "k", uid: "a", x: 1, y: 1, t: 1 })));
+await t("A ne lie pas son Porteur à un autre pion", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u9"), { pid: "ka", uid: "a", x: 1, y: 1, t: 1 })));
+await t("A n'ajoute pas d'autres champs au pion", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u1"), { pid: "ka", uid: "a", x: 1, y: 1, t: 2, pv: 99 })));
+await t("A ne supprime pas un pion", assertFails(deleteDoc(doc(a, "campagnes/arch/direct/combat/pions/u1"))));
+await t("MJ bouge n'importe quel pion", assertSucceeds(setDoc(doc(mj, "campagnes/arch/direct/combat/pions/u2"), { pid: "k", uid: "mj", x: 3, y: 3, t: 2 })));
+await t("MJ ferme le combat", assertSucceeds(setDoc(doc(mj, "campagnes/arch/direct/combat"), { ouvert: false, pions: {}, data: "" })));
+await t("combat fermé : A ne bouge plus son pion", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u1"), { pid: "ka", uid: "a", x: 5, y: 5, t: 3 })));
+await t("A ne supprime pas le lieu du MJ", assertFails(deleteDoc(doc(a, "lieux/l1"))));
+await t("MJ supprime son lieu", assertSucceeds(deleteDoc(doc(mj, "lieux/l1"))));
+
 console.log(`\n${ok} réussis, ${ko} échoués`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);
