@@ -239,6 +239,7 @@
       <div class="pj-spd" title="${T("Vitesse", "Speed")}"><img src="symbols/spd.svg" alt="${T("Vitesse", "Speed")}">${len(p.spd)}</div></div>
       <div class="pj-bar"><i style="width:${max ? Math.max(0, Math.min(100, 100 * cur / max)) : 0}%${cur <= max / 4 ? ";background:#b5564a" : ""}"></i></div>`;
     if (p.sorts || p.ardeur) o += `<div class="pj-pools">${p.sorts ? `<span>${T("Points de sort", "Spell points")} <b>${p.sorts[0]}</b><small> / ${p.sorts[1]}</small></span>` : ""}${p.ardeur ? `<span>${T("Ardeur", "Resolve")} <b>${p.ardeur[0]}</b><small> / ${p.ardeur[1]}</small></span>` : ""}</div>`;
+    if (p.kind === "pub") o += `<p class="pj-pub">${T("Vue publique de ce Porteur : ses Runes et Techniques sont cachées à ce compte, leurs effets (Armes lourdes, Chance…) ne s'appliquent donc pas ici. Connecte-toi avec le compte qui joue ce Porteur pour sa fiche complète.", "Public view of this Bearer: its Runes and Techniques are hidden from this account, so their effects (Great Weapons, Luck…) don't apply here. Sign in with the account that plays this Bearer for the full sheet.")}</p>`;
     if (J) o += rollHTML(p);
     const btn = (kind, k, v) => { const op = O({ kind, ab: k }); return `<button class="pj-rr${J?.key === op?.key ? " on" : ""}" ${op ? `data-jopen="${op.key}"` : `data-roll="${kind === "save" ? "save" : "check"}" data-ab="${k}"`}><img src="symbols/${SYM[k]}.svg" alt=""><span>${abilName(k)}</span><b>${v}</b></button>`; };
     o += `<h4 class="pj-sec">${T("Tests", "Checks")}</h4><div class="pj-grid">` + Object.keys(ABIL).map(k => btn("test", k, sgn(st[k]))).join("") + `</div>`;
@@ -323,6 +324,7 @@
   .sheet.pj .pj-note{margin:12px 0 0;font-size:.78rem;font-style:italic;color:#9fb9c4}.sheet.pj .pj-note a{color:#e3953f;white-space:nowrap}
   .sheet.pj .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .sheet.pj .pj-rr.on,.sheet.pj .pj-arow.on{border-color:#e3953f;box-shadow:0 0 0 1px rgba(227,149,63,.4)}
+  .sheet.pj .pj-pub{margin:10px 0 0;padding:7px 9px;border:1px dashed #b5564a;border-radius:9px;font-size:.8rem;color:#e0a39a;line-height:1.35}
   .sheet.pj .pj-roll{margin:12px 0 4px;background:#0e1519;border:1px solid #e3953f;border-radius:12px;padding:9px 10px 10px;box-shadow:0 0 18px rgba(227,149,63,.12)}
   .sheet.pj .pj-rh{display:flex;align-items:baseline;gap:8px;padding-right:26px;position:relative}
   .sheet.pj .pj-rh b{font:700 1rem Cinzel,serif;color:#f4ecdc}.sheet.pj .pj-rh span{font-size:.82rem;color:#9fb9c4;font-style:italic}
