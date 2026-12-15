@@ -893,11 +893,29 @@ function lieuxExport() {
         sorts: pool.sorts ? [Math.max(0, pool.sorts - num(p.sorts.depense)), pool.sorts] : null,
         ardeur: pool.ardeur ? [Math.max(0, pool.ardeur - num(p.ardeur.depense)), pool.ardeur] : null,
         morts: { ok: p.morts.ok || 0, ko: p.morts.ko || 0 },
-        blessures: (p.blessures || []).map(w => (G.byId[w] || G.cards.find(c => c.n === w || c.id === w) || {}).n || w), maj: p.maj || "" };
+        blessures: (p.blessures || []).map(w => (G.byId[w] || G.cards.find(c => c.n === w || c.id === w) || {}).n || w), maj: p.maj || "",
+        des: lieuxDice(p, t) };
     });
     const txt = JSON.stringify({ lang: LANG, at: Date.now(), pj: out });
     if (localStorage.getItem(LIEUX_PJ)?.replace(/"at":\d+,/, "") !== txt.replace(/"at":\d+,/, "")) localStorage.setItem(LIEUX_PJ, txt);
   } catch (e) { }
+}
+/* Les jets du lanceur de dés du manuel (dice.js) : ses options (attaques, effets, tests, sauvegardes) et les habiletés qui changent un jet
+   (Armes lourdes, Chance, Frappe ensorcelée…), avec leurs utilisations restantes. Lieux applique les mêmes règles. */
+function lieuxDice(p, t) {
+  if (typeof DiceUI === "undefined" || !DiceUI.FX) return null;
+  const has = id => p.vocation === id || equipped(p).some(c => c.id === id);
+  const opts = DiceUI.options(p).filter(o => o.kind !== "free").map(o => ({ key: o.key, kind: o.kind, n: o.n, sub: o.sub || "", hit: o.hit, dmg: o.dmg || [], dmod: o.dmod || 0,
+    twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "",
+    uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null }));
+  const fx = {};
+  Object.entries(DiceUI.FX).forEach(([k, id]) => {
+    if (!has(id)) return; const c = G.byId[id], u = usesOf(c, t), an = abilityName(c);
+    fx[k] = { id, n: c?.n || id, ab: an || c?.n || id, max: u ? u.max : null, left: u ? Math.max(0, u.max - usedOf(p, id)) : null };
+  });
+  const tw = fx.litanie && (G.powers || []).find(x => x.deck_id === DiceUI.FX.litanie && x.en === "Twist Fate");
+  if (tw) fx.litanie.twist = { n: tw.n, cost: num(tw.cost) };
+  return { opts, fx, ardeur: pools(p, t).ardeur - num(p.ardeur.depense), half: { STR: Math.floor(t.STR / 2), INT: Math.floor(t.INT / 2) }, INT: t.INT };
 }
 // les fiches changent (chargement, base en ligne, modification) : le résumé suit
 { const r = refreshSheets, s = saveSoon;
