@@ -56,12 +56,12 @@ const CarteUI = (() => {
             <radialGradient id="pinRed" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#ff8a80"/><stop offset=".45" stop-color="#d32f2f"/><stop offset="1" stop-color="#7f1010"/></radialGradient>
             <radialGradient id="pinGold" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#e3a43f"/><stop offset="1" stop-color="#8a4d0c"/></radialGradient>
             <filter id="strShadow" x="-10%" y="-10%" width="120%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>
-          </defs><g id="cStr"></g><g id="cPins"></g></svg>
+          </defs><g id="cStr"></g><g id="cBends"></g><g id="cPins"></g></svg>
           <p class="carte-hint" id="cHint" hidden></p>
           <div class="carte-pop" id="cPop" hidden></div>
           <p class="carte-load" id="cLoad">Chargement de la carte…</p>
         </div>
-        <p class="muted carte-legend">Pincez ou faites défiler pour zoomer. ${ed ? "Touchez « Ajouter une étape », puis l'endroit où se trouve la Compagnie. Faites glisser une épingle pour la déplacer." : "Le MJ place les épingles : le fil rouge suit le voyage de la Compagnie."}</p>
+        <p class="muted carte-legend">Pincez ou faites défiler pour zoomer. ${ed ? "Touchez « Ajouter une étape », puis l'endroit où se trouve la Compagnie. Faites glisser une épingle pour la déplacer, ou touchez un fil pour y poser un point de courbe, que vous pouvez faire glisser (deux touches rapides l'enlèvent)." : "Le MJ place les épingles : le fil rouge suit le voyage de la Compagnie."}</p>
       </div>
       <h2 class="sec" id="cListH"></h2><div class="list" id="cList"></div>`;
     V = { cid: c.id, c, el: $("#carteWrap", body), body, adding: false, drag: null, sel: null, viewer: null, ret };
@@ -116,13 +116,41 @@ const CarteUI = (() => {
     const list = stops(V.c), pts = list.map(screenOf), svg = $("#carteSvg");
     const r = $("#carteV").getBoundingClientRect(); svg.setAttribute("width", r.width); svg.setAttribute("height", r.height);
     // fil : une courbe qui pend un peu entre deux épingles, comme une ficelle tendue sur une carte
-    let d = "";
+    // le fil est une seule courbe lisse (Catmull-Rom centripète) qui passe par chaque épingle ;
+    // le MJ peut courber un tronçon : etapes[i].courbes = [{ x, y }, …] (0 à 1 sur l'image), points de passage dans l'ordre
+    const way = [], segOf = [];   // points de passage ; pour chacun { i : étape d'arrivée du tronçon, k : rang du point de courbe, -1 pour l'épingle }
     pts.forEach((p, i) => {
-      if (!i) { d = `M${p.x.toFixed(1)},${p.y.toFixed(1)}`; return; }
-      const a = pts[i - 1], dist = Math.hypot(p.x - a.x, p.y - a.y), sag = Math.min(46, dist * 0.09);
-      d += ` Q${((a.x + p.x) / 2).toFixed(1)},${((a.y + p.y) / 2 + sag).toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      if (i) bendsOf(list[i]).forEach((k, n) => { way.push(screenOf(k)); segOf.push({ i, k: n }); });
+      way.push(p); segOf.push({ i, k: -1 });
     });
+    const cubics = way.slice(1).map((p2, j) => {
+      const p1 = way[j], p0 = way[j - 1] || { x: 2 * p1.x - p2.x, y: 2 * p1.y - p2.y }, p3 = way[j + 2] || { x: 2 * p2.x - p1.x, y: 2 * p2.y - p1.y };
+      const d1 = Math.sqrt(Math.hypot(p1.x - p0.x, p1.y - p0.y)), d2 = Math.sqrt(Math.hypot(p2.x - p1.x, p2.y - p1.y)), d3 = Math.sqrt(Math.hypot(p3.x - p2.x, p3.y - p2.y));
+      if (d2 < 1e-3) return [p1, p1, p2, p2];
+      const c = (a, b, m, da, db) => da < 1e-3 ? { x: m.x + (b.x - a.x) / 6, y: m.y + (b.y - a.y) / 6 } : {
+        x: (da * da * b.x - db * db * a.x + (2 * da * da + 3 * da * db + db * db) * m.x) / (3 * da * (da + db)),
+        y: (da * da * b.y - db * db * a.y + (2 * da * da + 3 * da * db + db * db) * m.y) / (3 * da * (da + db))
+      };
+      return [p1, c(p0, p2, p1, d1, d2), c(p3, p1, p2, d3, d2), p2];
+    });
+    const f = n => n.toFixed(1), seg = c => ` C${f(c[1].x)},${f(c[1].y)} ${f(c[2].x)},${f(c[2].y)} ${f(c[3].x)},${f(c[3].y)}`;
+    let d = way.length ? `M${f(way[0].x)},${f(way[0].y)}` : "";
+    cubics.forEach(c => { d += seg(c); });
     $("#cStr").innerHTML = pts.length > 1 ? `<path d="${d}" class="str-shadow" transform="translate(1.5,3)" filter="url(#strShadow)"/><path d="${d}" class="str"/><path d="${d}" class="str-twist"/>` : "";
+    // MJ : un trait invisible épais par tronçon (toucher la corde = poser un point de courbe), et une poignée par point
+    // de courbe ; un tronçon sans point a sa poignée au milieu (la glisser pose le premier point)
+    const hits = {}, bends = [];
+    cubics.forEach((c, j) => { const t = segOf[j + 1]; (hits[t.i] = hits[t.i] || { from: c[0], d: "" }).d += seg(c); });
+    way.forEach((w, j) => {
+      const t = segOf[j];
+      if (t.k >= 0) bends.push({ id: list[t.i].id, k: t.k, x: w.x, y: w.y });
+      else if (t.i > 0 && segOf[j - 1].k < 0) { const [a, b1, b2, b] = cubics[j - 1]; bends.push({ id: list[t.i].id, k: -1, x: (a.x + 3 * b1.x + 3 * b2.x + b.x) / 8, y: (a.y + 3 * b1.y + 3 * b2.y + b.y) / 8 }); }
+    });
+    V.cubics = cubics; V.segOf = segOf;
+    $("#cBends").innerHTML = Store.canEdit && !V.adding
+      ? Object.entries(hits).map(([i, h]) => `<path d="M${f(h.from.x)},${f(h.from.y)}${h.d}" class="str-hit" data-seg="${i}"/>`).join("")
+        + bends.map(b => `<g class="bend${b.k >= 0 ? " on" : ""}" data-bend="${esc(b.id)}" data-k="${b.k}"><circle cx="${f(b.x)}" cy="${f(b.y)}" r="16" class="bend-hit"/><circle cx="${f(b.x)}" cy="${f(b.y)}" r="5" class="bend-dot"/></g>`).join("")
+      : "";
     const zoom = V.viewer.viewport.getZoom(true) / V.viewer.viewport.getHomeZoom(), showNames = zoom > 1.8 || list.length <= 6;
     $("#cPins").innerHTML = list.map((s, i) => {
       const p = pts[i], here = i === list.length - 1, hx = p.x + (here ? 8 : 6), hy = p.y - (here ? 28 : 22), rr = here ? 11 : 8.5;
@@ -152,6 +180,27 @@ const CarteUI = (() => {
     });
   }
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => { tagW.clear(); if (V && V.viewer) draw(); });
+
+  // points de courbe d'une étape (l'ancien champ « courbe », un seul point, est encore lu)
+  function bendsOf(s) {
+    const l = Array.isArray(s.courbes) ? s.courbes : (s.courbe ? [s.courbe] : []);
+    return l.filter(k => k && typeof k.x === "number" && typeof k.y === "number");
+  }
+  function setBends(s, l) { delete s.courbe; if (l.length) s.courbes = l; else delete s.courbes; }
+  // rang où insérer un point touché sur le tronçon i : le morceau de courbe le plus proche du doigt
+  function rankAt(i, x, y) {
+    let best = Infinity, rank = 0;
+    (V.cubics || []).forEach((c, j) => {
+      const t = V.segOf[j + 1]; if (t.i !== i) return;
+      const n = t.k >= 0 ? t.k : bendsOf(stops(V.c)[i]).length;   // ce morceau finit au point n (ou à l'épingle)
+      for (let u = 0; u <= 1; u += 0.05) {
+        const v = 1 - u, px = v * v * v * c[0].x + 3 * v * v * u * c[1].x + 3 * v * u * u * c[2].x + u * u * u * c[3].x,
+          py = v * v * v * c[0].y + 3 * v * v * u * c[1].y + 3 * v * u * u * c[2].y + u * u * u * c[3].y, e = Math.hypot(px - x, py - y);
+        if (e < best) { best = e; rank = n; }
+      }
+    });
+    return rank;
+  }
 
   /* ---------------- Liste du trajet ---------------- */
   function paintList() {
@@ -190,6 +239,17 @@ const CarteUI = (() => {
     // épingles : toucher pour voir, glisser pour déplacer (MJ)
     const svg = $("#carteSvg");
     svg.addEventListener("pointerdown", e => {
+      const bg = e.target.closest("[data-bend]"), hit = e.target.closest("[data-seg]");
+      if ((bg || hit) && Store.canEdit && V.viewer) {
+        e.stopPropagation(); e.preventDefault();
+        const r = svg.getBoundingClientRect(), list = stops(V.c);
+        V.drag = bg ? { bend: bg.dataset.bend, k: +bg.dataset.k, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId }
+          : { bend: list[+hit.dataset.seg].id, k: -2, rank: rankAt(+hit.dataset.seg, e.clientX - r.left, e.clientY - r.top), x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId };
+        try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+        V.viewer.setMouseNavEnabled(false);
+        V.c = { ...V.c, carte: { ...(V.c.carte || {}), etapes: stops(V.c).map(x => ({ ...x })) } };
+        return;
+      }
       const g = e.target.closest("[data-pin]"); if (!g) return;
       e.stopPropagation(); e.preventDefault();
       V.drag = { id: g.dataset.pin, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId };
@@ -204,16 +264,38 @@ const CarteUI = (() => {
       if (!D.moved && Math.hypot(e.clientX - D.x0, e.clientY - D.y0) < 6) return;
       if (!Store.canEdit) return;
       D.moved = true; hidePop();
-      const s = stops(V.c).find(x => x.id === D.id); if (!s) return;
+      const s = stops(V.c).find(x => x.id === (D.bend || D.id)); if (!s) return;
       const r = V.viewer.container.getBoundingClientRect(), img = V.viewer.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(e.clientX - r.left, e.clientY - r.top));
-      s.x = Math.max(0, Math.min(1, img.x / MAP.w)); s.y = Math.max(0, Math.min(1, img.y / MAP.h));
+      const pt = { x: Math.max(0, Math.min(1, img.x / MAP.w)), y: Math.max(0, Math.min(1, img.y / MAP.h)) };
+      if (D.bend) {
+        const l = [...bendsOf(s)];
+        if (D.k === -1) { l.splice(0, 0, pt); D.k = 0; }                 // poignée du milieu : premier point du tronçon
+        else if (D.k === -2) { l.splice(D.rank, 0, pt); D.k = D.rank; }  // corde : nouveau point à sa place
+        else l[D.k] = pt;
+        setBends(s, l);
+      } else { s.x = pt.x; s.y = pt.y; }
       draw();
     });
     const up = e => {
       const D = V && V.drag; if (!D || e.pointerId !== D.pid) return;
       V.drag = null; if (V.viewer) V.viewer.setMouseNavEnabled(true);
+      if (D.bend && !D.moved) {
+        const list = stops(V.c).map(x => ({ ...x })), s = list.find(x => x.id === D.bend); if (!s) return;
+        if (D.k === -2) {   // toucher la corde : un point de courbe à cet endroit
+          const r = V.viewer.container.getBoundingClientRect(), img = V.viewer.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(e.clientX - r.left, e.clientY - r.top));
+          const l = [...bendsOf(s)]; l.splice(D.rank, 0, { x: Math.max(0, Math.min(1, img.x / MAP.w)), y: Math.max(0, Math.min(1, img.y / MAP.h)) });
+          setBends(s, l); save(list, null); V.lastTap = null; return;
+        }
+        // deux touches rapides sur un point de courbe : il disparaît
+        const key = D.bend + ":" + D.k, t = Date.now(), last = V.lastTap; V.lastTap = { key, t };
+        if (D.k >= 0 && last && last.key === key && t - last.t < 400) {
+          V.lastTap = null;
+          const l = [...bendsOf(s)]; l.splice(D.k, 1); setBends(s, l); save(list, null);
+        }
+        return;
+      }
       if (D.moved) save(stops(V.c).map(x => ({ ...x })), null);
-      else showPop(D.id);
+      else if (D.id) showPop(D.id);
     };
     svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
     $("#cPop").addEventListener("click", e => {

@@ -554,6 +554,12 @@ body.dice-open{overflow:hidden}
 .str{fill:none;stroke:#c62828;stroke-width:3.2;stroke-linecap:round}
 .str-twist{fill:none;stroke:#ff8a80;stroke-width:1;stroke-dasharray:2 5;stroke-linecap:round;opacity:.75}
 .str-shadow{fill:none;stroke:rgba(0,0,0,.45);stroke-width:3.5}
+.str-hit{fill:none;stroke:transparent;stroke-width:16;stroke-linecap:round;pointer-events:stroke;cursor:copy;touch-action:none}
+.bend{pointer-events:auto;cursor:grab;touch-action:none}
+.bend-hit{fill:transparent}
+.bend-dot{fill:#fff8e8;stroke:#c62828;stroke-width:1.6;opacity:.55;transition:opacity .15s}
+.bend.on .bend-dot{opacity:.8}
+.bend:hover .bend-dot{opacity:1}
 .pin{pointer-events:auto;cursor:pointer}
 .pin-hit{fill:transparent}
 .pin-sh{fill:rgba(0,0,0,.45)}
