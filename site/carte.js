@@ -134,12 +134,24 @@ const CarteUI = (() => {
         <circle cx="${hx}" cy="${hy}" r="${rr}" fill="url(#${here ? "pinGold" : "pinRed"})" class="pin-head"/>
         <text x="${hx}" y="${hy + 3.4}" class="pin-n">${i + 1}</text>
         <circle cx="${hx}" cy="${hy}" r="${rr + 10}" class="pin-hit"/>
-        ${showNames || here ? `<g class="pin-tag"><rect x="${hx + rr + 4}" y="${hy - 10}" rx="4" height="20" width="${Math.min(220, 14 + 7.2 * (here ? name.length + 18 : name.length))}"/><text x="${hx + rr + 11}" y="${hy + 4}">${esc(name)}${here ? T(" · Nous sommes ici", " · We are here") : ""}</text></g>` : ""}
+        ${showNames || here ? `<g class="pin-tag"><rect x="${hx + rr + 4}" y="${hy - 10}" rx="4" height="20" width="${14 + 7.2 * (here ? name.length + 18 : name.length)}"/><text x="${hx + rr + 11}" y="${hy + 4}">${esc(name)}${here ? T(" · Nous sommes ici", " · We are here") : ""}</text></g>` : ""}
       </g>`;
     }).join("");
+    fitTags();
     $("#cHere").hidden = !list.length;
     if (V.sel) placePop();
   }
+
+  // fond des étiquettes à la largeur réelle du texte (mesurée une fois par texte, remesurée quand les polices arrivent)
+  const tagW = new Map();
+  function fitTags() {
+    document.querySelectorAll("#cPins .pin-tag").forEach(g => {
+      const t = g.querySelector("text"), k = t.textContent;
+      if (!tagW.has(k)) { const w = t.getComputedTextLength(); if (!w) return; tagW.set(k, w); }
+      g.querySelector("rect").setAttribute("width", (tagW.get(k) + 15).toFixed(1));
+    });
+  }
+  if (document.fonts) document.fonts.addEventListener("loadingdone", () => { tagW.clear(); if (V && V.viewer) draw(); });
 
   /* ---------------- Liste du trajet ---------------- */
   function paintList() {
