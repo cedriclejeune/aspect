@@ -957,7 +957,7 @@ async function rollSpec(spec) {
     parts.push(`${g.n}d${g.sides}${g.keep ? (g.keep === "high" ? T(" avantage", " adv.") : T(" désavantage", " dis.")) : ""} [${v.join(", ")}]`);
   }
   if (spec.mod) parts.push(sgn(spec.mod));
-  const r = { ...spec, total, nat, parts, at: Date.now() };
+  const r = { ...spec, total, nat, parts, vals, at: Date.now() };
   if (spec.kind === "death") deathSave(spec.who, nat);
   logRoll(r);
   return r;
@@ -2624,5 +2624,6 @@ start();
 }
 </script>
 <script src="partage.js"></script>
+<script src="porteur.js"></script>
 <script type="module" src="v3.js"></script>
 </html>

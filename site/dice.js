@@ -1084,6 +1084,6 @@ const DiceUI = (() => {
     paintOpts(); paintFoot(); offerRerolls();
   }
 
-  return { open, close, options, parseDice, _etat: () => ({ S, R }), _test: { natFx: (k, i) => natFx(k, i), solid: f => solid(f), correction: (sd, l, v) => correction(sd, l, v) } };
+  return { open, close, options, parseDice, FX, _etat: () => ({ S, R }), _test: { natFx: (k, i) => natFx(k, i), solid: f => solid(f), correction: (sd, l, v) => correction(sd, l, v) } };
 })();
 window.addEventListener("hashchange", () => DiceUI.close());
