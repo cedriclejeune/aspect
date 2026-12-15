@@ -86,6 +86,19 @@ await t("combat fermé : A ne bouge plus son pion", assertFails(setDoc(doc(a, "c
 await t("A ne supprime pas le lieu du MJ", assertFails(deleteDoc(doc(a, "lieux/l1"))));
 await t("MJ supprime son lieu", assertSucceeds(deleteDoc(doc(mj, "lieux/l1"))));
 
+// Double rôle : un joueur de la campagne nommé aussi MJ par le MJ
+await t("MJ nomme A co-MJ", assertSucceeds(updateDoc(doc(mj, "campagnes/arch"), { mjs: ["mj", "a"] })));
+await t("MJ ajoute A aux MJ de la fiche de A", assertSucceeds(updateDoc(doc(mj, "persos/ka"), { mjs: ["mj", "a"] })));
+await t("A (co-MJ) lit la zone du MJ", assertSucceeds(getDoc(doc(a, "campagnes/arch/prive/histoire"))));
+await t("A (co-MJ) liste les membres", assertSucceeds(getDocs(collection(a, "campagnes/arch/membres"))));
+await t("A (co-MJ) ouvre le combat", assertSucceeds(setDoc(doc(a, "campagnes/arch/direct/combat"), { ouvert: true, pions: { u1: "ka" }, data: "{}" })));
+await t("A (co-MJ) joue toujours son Porteur", assertSucceeds(updateDoc(doc(a, "persos/ka"), { or: 5 })));
+await t("A (co-MJ) garde la campagne telle quelle", assertSucceeds(updateDoc(doc(a, "campagnes/arch"), { mjs: ["mj", "a"] })));
+await t("A (co-MJ) ne peut pas se retirer en écrivant la campagne", assertFails(updateDoc(doc(a, "campagnes/arch"), { mjs: ["mj"] })));
+await t("MJ retire le rôle de MJ à A", assertSucceeds(updateDoc(doc(mj, "campagnes/arch"), { mjs: ["mj"] })));
+await t("A n'est plus MJ : plus de zone du MJ", assertFails(getDoc(doc(a, "campagnes/arch/prive/histoire"))));
+await t("A reste membre et lit la campagne", assertSucceeds(getDoc(doc(a, "campagnes/arch"))));
+
 console.log(`\n${ok} réussis, ${ko} échoués`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

@@ -284,6 +284,29 @@
         return s.docs.map(x => x.data());
       },
       async removeMember(cid, uid) { await F.deleteDoc(d("campagnes", cid, "membres", uid)); },
+      // MJ : faire d'un joueur de la campagne un autre MJ (il reste joueur), ou lui retirer ce rôle.
+      // Les fiches et les lieux de la campagne recopient la liste des MJ (mjs) : on la met à jour aussi.
+      async setMJ(cid, uid, on) {
+        const camp = CAMPS.get(cid); if (!camp || !MJ.has(cid)) throw new Error("pas MJ");
+        if (!on && uid === ME) throw new Error("soi-même");
+        const mjs = on ? [...new Set([...(camp.mjs || []), uid])] : (camp.mjs || []).filter(u => u !== uid);
+        await F.updateDoc(d("campagnes", cid), { mjs });
+        CAMPS.set(cid, { ...camp, mjs });
+        // retirer : seulement des documents qu'aucune autre de ses campagnes ne lui donne
+        const keep = cids => !on && cids.some(x => x !== cid && (CAMPS.get(x)?.mjs || []).includes(uid));
+        const fix = (cids, cur, owner) => on ? [...new Set([...(cur || []), uid])]
+          : (keep(cids) || owner === uid) ? (cur || []) : (cur || []).filter(u => u !== uid);
+        for (const [pid, v] of seen) {
+          const cids = v.campagnes || []; if (!cids.includes(cid)) continue;
+          await F.updateDoc(d("persos", pid), { mjs: fix(cids, v.mjs) }).catch(e => console.warn("Porteurs: MJ d'une fiche", pid, e?.code));
+        }
+        const ls = await F.getDocs(F.query(c("lieux"), F.where("mjs", "array-contains", ME)));
+        for (const x of ls.docs) {
+          const v = x.data(), cids = v.campagnes || []; if (!cids.includes(cid)) continue;
+          await F.updateDoc(x.ref, { mjs: fix(cids, v.mjs, v.owner) }).catch(e => console.warn("Porteurs: MJ d'un lieu", x.id, e?.code));
+        }
+        return mjs;
+      },
       async release(pid) { await F.updateDoc(d("persos", pid), { uid: null }); },   // MJ : libérer un personnage de son compte
       // MJ : ajouter à sa campagne un Porteur qu'il voit déjà, ou l'en retirer
       async attach(cid, pid) {
