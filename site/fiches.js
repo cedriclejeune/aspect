@@ -875,3 +875,33 @@ startI18n(); setHdr(); route(); initStore(); initSheets(); Carnet.init();
 })();
 
 document.addEventListener("click", e => { if (e.target.closest("[data-import-dm]")) { Sheets._asPlayer = false; importForm(); } });
+
+/* ---------- Lieux : la carte de Porteur sur la carte de combat ----------
+   Le manuel garde sur l'appareil (porteurs.lieux.pj) un résumé de chaque fiche visible : PV, Vitesse, Tests, Sauvegardes,
+   attaques, réserves, Blessures. Lieux (lieux/porteur.js) le lit pour la carte du pion lié au Porteur ; la fiche du manuel reste
+   la bonne. Les PV changés dans Lieux sur une fiche de cet appareil reviennent ici (porteurs.fiches). */
+const LIEUX_PJ = "porteurs.lieux.pj";
+function lieuxExport() {
+  try {
+    const out = allSheets().map(s => {
+      const p = normalize(clone(s.p)), t = totals(p), pool = pools(p, t), voc = G.byId[p.vocation], pt = portraitOf(p);
+      const max = Math.max(0, t.HP), m = LANG === "en" ? 1 : 2.5;   // Vitesse : mètres du manuel en pieds de Lieux (4 m = 10 ft)
+      return { id: p.id, nom: p.nom, joueur: s.joueur || "", kind: s.kind, voc: voc?.n || "", portrait: pt?.src || "", pj: !!pt?.pj,
+        pv: { actuel: p.pv.actuel ?? max, max, temp: num(p.pv.temp) }, cond: condition(p), spd: Math.round(t.SPD * m),
+        tests: { STR: t.STR, DEX: t.DEX, INT: t.INT, WIL: t.WIL }, saves: { STR: t.STRd, DEX: t.DEXd, INT: t.INTd, WIL: t.WILd }, vig: 10 + t.INT,
+        atk: attacks(p, t).map(a => ({ n: a.n, hit: num(a.hit), dmg: /\d+d\d+/.test(a.dmg) ? a.dmg : "", ab: a.ab, kw: a.kw || "" })),
+        sorts: pool.sorts ? [Math.max(0, pool.sorts - num(p.sorts.depense)), pool.sorts] : null,
+        ardeur: pool.ardeur ? [Math.max(0, pool.ardeur - num(p.ardeur.depense)), pool.ardeur] : null,
+        morts: { ok: p.morts.ok || 0, ko: p.morts.ko || 0 },
+        blessures: (p.blessures || []).map(w => (G.byId[w] || G.cards.find(c => c.n === w || c.id === w) || {}).n || w), maj: p.maj || "" };
+    });
+    const txt = JSON.stringify({ lang: LANG, at: Date.now(), pj: out });
+    if (localStorage.getItem(LIEUX_PJ)?.replace(/"at":\d+,/, "") !== txt.replace(/"at":\d+,/, "")) localStorage.setItem(LIEUX_PJ, txt);
+  } catch (e) { }
+}
+// les fiches changent (chargement, base en ligne, modification) : le résumé suit
+{ const r = refreshSheets, s = saveSoon;
+  refreshSheets = function () { r.apply(this, arguments); lieuxExport(); };
+  saveSoon = function () { s.apply(this, arguments); lieuxExport(); }; }
+// Lieux a changé les PV d'une fiche de cet appareil : on relit les fiches
+addEventListener("storage", e => { if (e.key === "porteurs.fiches") { loadLocal(); Sheets.work = {}; refreshSheets(); } });
