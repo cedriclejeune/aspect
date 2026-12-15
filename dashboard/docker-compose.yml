@@ -1,0 +1,14 @@
+# Portainer: Stacks > Add stack > Repository, compose path dashboard/docker-compose.yml.
+services:
+  porteurs-dashboard:
+    build: .
+    image: porteurs-dashboard
+    container_name: porteurs-dashboard
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      PC_HELPER_URL: ${PC_HELPER_URL}   # http://<PC address>:8765
+      HELPER_TOKEN: ${HELPER_TOKEN}     # from porteurs-helper.json on the PC
+      GITHUB_REPO: cedriclejeune/aspect
+      POLL_SECONDS: "300"

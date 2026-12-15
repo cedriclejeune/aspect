@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porteurs · Dashboard</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">P</span><div><h1>Porteurs</h1><p>Project dashboard</p></div></div>
+  <div class="checked"><span id="checked">Checking…</span><button id="refresh" class="ghost" type="button">Check now</button></div>
+</header>
+
+<main>
+  <section class="hero" id="hero" aria-live="polite">
+    <p class="kicker" id="hero-kicker">Status</p>
+    <h2 id="hero-title">Checking GitHub and your PC…</h2>
+    <p id="hero-sub"></p>
+  </section>
+
+  <section class="card diagram-card" aria-labelledby="diagram-h">
+    <div class="card-head"><h3 id="diagram-h">How it fits together</h3>
+      <ul class="legend">
+        <li><i class="sw sw-built"></i>Built</li><li><i class="sw sw-planned"></i>Planned</li>
+        <li><i class="sw sw-new"></i>New on GitHub</li><li><i class="sw sw-old"></i>Out of date</li>
+      </ul>
+    </div>
+    <div id="diagram"></div>
+  </section>
+
+  <section class="card update" id="update" hidden aria-labelledby="update-h">
+    <div class="card-head"><h3 id="update-h">What you're missing</h3><span class="count" id="update-count"></span></div>
+    <ol class="commits" id="missing"></ol>
+    <div class="actions">
+      <button id="do-update" class="primary" type="button">Back up and update</button>
+      <p class="hint">Copies your folder to a dated backup with a <code>CHANGES.txt</code>, then pulls <code>main</code>. Your uncommitted edits are kept; if one would be overwritten, nothing changes.</p>
+    </div>
+    <p class="result" id="update-result" role="status"></p>
+    <details class="claude">
+      <summary>Rather ask Claude?</summary>
+      <div class="copy-row"><code id="claude-prompt"></code><button id="copy" class="ghost" type="button">Copy</button></div>
+    </details>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="log-h">
+      <div class="card-head"><h3 id="log-h">Changelog</h3><a id="repo-link" class="quiet" target="_blank" rel="noopener">GitHub</a></div>
+      <div id="changelog"><p class="empty">Loading…</p></div>
+    </section>
+    <div class="side">
+      <section class="card" aria-labelledby="you-h">
+        <div class="card-head"><h3 id="you-h">Your copy</h3></div>
+        <dl class="facts" id="you"></dl>
+      </section>
+      <section class="card" aria-labelledby="ms-h">
+        <div class="card-head"><h3 id="ms-h">Milestones</h3><span class="count" id="ms-count"></span></div>
+        <div class="bar" aria-hidden="true"><span id="ms-bar"></span></div>
+        <ol class="milestones" id="milestones"></ol>
+      </section>
+    </div>
+  </div>
+</main>
+<footer class="foot">This dashboard updates itself: Portainer redeploys it a few minutes after <code>dashboard/</code> changes on GitHub. To change it, ask Claude in the Porteurs project.</footer>
+<script src="app.js"></script>
+</body>
+</html>

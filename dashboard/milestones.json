@@ -1,0 +1,20 @@
+{
+  "updated": "2026-12-15",
+  "note": "Liste tenue à jour par Claude. Statuts : planned, in-progress, done.",
+  "milestones": [
+    {"id": "merge-manual-lieux", "title": "Merge the Manual with Lieux", "status": "planned",
+     "detail": "One app: the manual and the location generator side by side."},
+    {"id": "map-pins", "title": "World map pins open our Lieux", "status": "planned",
+     "detail": "Each pin on the campaign map links to a Lieu we created."},
+    {"id": "ai-backdrops", "title": "AI uses our Lieux as scene backdrops", "status": "planned",
+     "detail": "Locations rendered from Lieux guide the images on the scene board."},
+    {"id": "dm-push-map", "title": "DM pushes a map to the players", "status": "planned",
+     "detail": "A banner on the right of the manual unrolls like a scroll to show the map; the checks and saves sidebar stays floating over it."},
+    {"id": "line-of-sight", "title": "Each player sees only what their character sees", "status": "planned",
+     "detail": "Obstacles block line of sight and hide characters, NPCs and enemies; fog of war on every new map."},
+    {"id": "dm-hidden-setup", "title": "DM sees everything and places hidden pieces", "status": "planned",
+     "detail": "Characters can be prepared on the map, unseen until the DM switches them on."},
+    {"id": "server-saves", "title": "Saves on the server", "status": "planned",
+     "detail": "One save per playable character, plus the DM's own save."}
+  ]
+}

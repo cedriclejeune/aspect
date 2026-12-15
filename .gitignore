@@ -16,3 +16,6 @@ carte-annotee.png
 
 # Site : liste temporaire écrite par site/outils/sync.py
 site/changed.txt
+
+# Tableau de bord : jeton du helper du PC
+dashboard/helper/porteurs-helper.json
