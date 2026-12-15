@@ -629,7 +629,7 @@ function tabEquip(s, body, ed) {
       <span class="dfoot">${c ? `<b class="dname">${esc(c.n)}</b>` : ""}${c ? acts(k, v, i, c) : ""}</span></div>`;
   };
   // en fond : la silhouette du Porteur tirée de son modèle (Bearers Model Sheets), sinon rien
-  const SIL = { "far-reacher": [500, 594], hilda: [439, 600], kramus: [282, 600], zoub: [344, 600], chadbjorn: [295, 600] };
+  const SIL = { "far-reacher": [500, 594], hilda: [439, 600], kramus: [282, 600], zoub: [292, 600], chadbjorn: [295, 600] };
   const pt = portraitOf(p), silId = pt?.pj ? pt.src.split("/").pop().replace(".webp", "") : null, sil = silId && SIL[silId];
   const doll = () => `<div class="doll-wrap"><h2 class="sec">Équipement porté</h2><div class="pd"${p.equip.main.length > 2 ? ' style="--x0p:30;--wp:1150"' : ""}>
       <svg class="pd-fig" viewBox="0 0 1250 1000" aria-hidden="true">
