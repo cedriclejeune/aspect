@@ -78,6 +78,8 @@ const CarteUI = (() => {
     const OSD = window.OpenSeadragon;
     const viewer = OSD({
       element: $("#carteV"), showNavigationControl: false, showNavigator: false,
+      // tuiles en <img> plutôt que dans un <canvas> : certains Firefox (zoom de page < 100 %, rendu logiciel) laissent le canvas vide
+      useCanvas: false,
       tileSources: { Image: { xmlns: "http://schemas.microsoft.com/deepzoom/2008", Url: MAP.url, Format: "jpg", Overlap: String(MAP.overlap), TileSize: String(MAP.tile), Size: { Width: String(MAP.w), Height: String(MAP.h) } } },
       visibilityRatio: 1, constrainDuringPan: true, minZoomImageRatio: 1, maxZoomPixelRatio: 2, animationTime: 0.9, springStiffness: 7.5,
       immediateRender: false, imageLoaderLimit: 6, preserveImageSizeOnResize: true,
