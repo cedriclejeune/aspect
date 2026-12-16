@@ -850,7 +850,16 @@ startI18n(); setHdr(); route(); initStore(); initSheets(); Carnet.init();
   };
   // détail d'un total : chaque source et sa valeur, puis la somme
   const why = el => {
-    const k = el.dataset.why, p = WHY_P; if (!p) return "";
+    const k = el.dataset.why;
+    // le modificateur d'un jet du lanceur de dés (dice.js) : ses sources, déjà calculées
+    if (/^roll:/.test(k)) {
+      const d = typeof DiceUI !== "undefined" && DiceUI.why(k.slice(5)); if (!d) return "";
+      const en = LANG === "en", tot = d.rows.reduce((a, r) => a + r[2], 0);
+      return `<div class="ctip-eye">${esc(d.eye || "")}</div><b class="why-t">${en ? "Modifier" : "Modificateur"} ${sign(tot).replace("-", "−")}</b>
+        <table class="why">${d.rows.map(([n, src, v]) => `<tr><td>${esc(n || "")}${src ? `<small>${esc(src)}</small>` : ""}</td><td class="${v > 0 ? "plus" : "moins"}">${sign(v).replace("-", "−")}</td></tr>`).join("")}
+        <tr class="why-sum"><td>Total</td><td>${sign(tot).replace("-", "−")}</td></tr></table>`;
+    }
+    const p = WHY_P; if (!p) return "";
     const en = LANG === "en", rows = totalsWhy(p, k), tot = rows.reduce((a, r) => a + r[2], 0);
     const lab = { VIG: en ? "Awareness" : "Vigilance", HP: en ? "Max HP" : "PV max", SPD: en ? "Speed" : "Vitesse" }[k] || (RAIL_FULL[k.replace(/d$/, "")] ? (/d$/.test(k) ? (en ? "Defence · " : "Défense · ") : "") + RAIL_FULL[k.replace(/d$/, "")][en ? 1 : 0] : k);
     const kind = /d$/.test(k) ? (en ? "Defence · save d20 " : "Défense · sauvegarde d20 ") + sign(tot - 10) : /^(STR|DEX|INT|WIL)$/.test(k) ? (en ? "Check · d20 " : "Test · d20 ") + sign(tot) : "";

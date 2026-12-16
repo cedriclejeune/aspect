@@ -24,7 +24,7 @@ const DiceUI = (() => {
       const c = G.byId[cardId(v)]; if (!c || c.tk !== "Weapon") return;
       const ab = (c.abil?.length ? c.abil : ["STR"]).reduce((a, b) => mod[b] > mod[a] ? b : a);
       const vars = String(c.dmg || "").split("/").map(parseDice).filter(Boolean);
-      out.push({ kind: "atk", key: `w${i}-${c.id}`, src: c.id, n: c.n, sub: symLabel(ab), hit: num(c.hit) + mod[ab], dmg: vars, dmod: mod[ab], maxAdv: 2,
+      out.push({ kind: "atk", key: `w${i}-${c.id}`, src: c.id, n: c.n, sub: symLabel(ab), abil: ab, base: num(c.hit), hit: num(c.hit) + mod[ab], dmg: vars, dmod: mod[ab], maxAdv: 2,
         twoH: /Deux mains|Two-Handed/i.test(c.kw || ""), brutal: /Brutale|Brutal/i.test(c.kw || ""), weapon: true, ranged: /Portée|Range/i.test(c.kw || "") });
     });
     equipped(p).forEach(c => {
@@ -33,8 +33,8 @@ const DiceUI = (() => {
       // une attaque de sort ou de pouvoir : « Attaque (de sort) contre la Défense de … : 1d10 Feu » ; Bénédiction ou Providence n'en sont pas
       const ATK = /(?:attaque|attack)[^.:]*?(?:contre|against)[^.:]*?D[ée]fense[^:]*:\s*(?:(\d+)\s*d\s*(\d+)(?:\s*\+\s*(\d+)(?!\s*d))?)?/i;
       const pw = (G.powers || []).filter(x => x.deck_id === c.id && ATK.test(x.text || ""));
-      if (!pw.length) out.push({ kind: "atk", key: `s-${c.id}`, src: c.id, n: c.n, sub: symLabel(c.satk[0]), hit, dmg: [], dmod: 0, maxAdv: 2 });
-      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 2 }); });
+      if (!pw.length) out.push({ kind: "atk", key: `s-${c.id}`, src: c.id, n: c.n, sub: symLabel(c.satk[0]), abil: c.satk[0], base: c.satk[1], hit, dmg: [], dmod: 0, maxAdv: 2 });
+      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, abil: c.satk[0], base: c.satk[1], hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 2 }); });
     });
     // effets d'équipement et de Runes qui lancent des dés (Anneau d'étincelles : 2d6 Foudre ; récupérez 1d10 + 3 PV…)
     [G.byId[p.vocation], ...equipped(p)].forEach(c => {
@@ -302,7 +302,7 @@ const DiceUI = (() => {
     }
     if (b.dataset.adv) { S.adv = Math.max(-o.maxAdv, Math.min(o.maxAdv, S.adv + +b.dataset.adv)); resetStep(); }
     else if (b.dataset.hands) { S.hands = +b.dataset.hands; if (S.next === "dmg") prepare(); }
-    else if (b.dataset.bonus) { S.bonus = b.dataset.bonus === "aide" ? S.bonus + 3 : S.bonus + +b.dataset.bonus; S.bonus = Math.max(-20, Math.min(20, S.bonus)); }
+    else if (b.dataset.bonus) { if (b.dataset.bonus === "aide") S.aide = (S.aide || 0) + 1; S.bonus = b.dataset.bonus === "aide" ? S.bonus + 3 : S.bonus + +b.dataset.bonus; S.bonus = Math.max(-20, Math.min(20, S.bonus)); }
     else if ("reliable" in b.dataset) { S.reliable = !S.reliable; }
     else if (b.dataset.uselim) { const k = b.dataset.uselim; S.use = { ...S.use, [k]: !S.use[k] }; if (k === "colere" && S.next === "dmg") prepare(); }
     else if (b.dataset.addf) { if (S.free.length < 10) S.free.push(+b.dataset.addf); prepare(); }
@@ -312,6 +312,52 @@ const DiceUI = (() => {
   function resetStep() { S.next = "atk"; S.crit = false; prepare(); paintBar(); paintFoot(); }
   const limHit = o => o.kind !== "atk" ? 0 : (S.use.visee ? 2 : 0) + (S.use.pointFaible ? half("INT") : 0);
   const limDmg = o => o.kind === "atk" && S.use.frappe ? totals(S.p).INT : 0;
+  /* ---------------- D'où vient le modificateur d'un jet ----------------
+     Chaque source et sa valeur : Vocation, matériel et Runes, Blessures, ajustement manuel (totalsWhy de fiches.js), toucher de l'arme,
+     bonus des cartes pour l'action choisie, habiletés cochées, bonus ou malus réglé à la main. Affiché au survol du +2 (fiches.js, why). */
+  const WHY = new Map(); let whyN = 0;
+  function whyReg(d) { const id = String(++whyN); WHY.set(id, d); if (WHY.size > 60) WHY.delete(WHY.keys().next().value); return `roll:${id}`; }
+  const statRows = (k, tag) => totalsWhy(S.p, k).map(([n, src, v]) => [n, [src, tag].filter(Boolean).join(" · "), v]);
+  // habiletés à utilisation limitée qui changent le modificateur (cochées pour ce jet)
+  function limRows(o, step) {
+    const r = [];
+    if (o.kind !== "atk") return r;
+    if (step === "atk") { if (S.use.visee) r.push([abilName(FX.visee), cardName(FX.visee), 2]); if (S.use.pointFaible) r.push([abilName(FX.pointFaible), cardName(FX.pointFaible), half("INT")]); }
+    if (step === "dmg" && S.use.frappe) r.push([abilName(FX.frappe), `${cardName(FX.frappe)} · INT`, totals(S.p).INT]);
+    return r;
+  }
+  function bonusRow() { return [L("Bonus ou malus", "Bonus or penalty"), S.aide ? L("réglé avant le jet, avec Aide +3", "set before the roll, with Help +3") : L("réglé avant le jet", "set before the roll"), S.bonus]; }
+  // lim : lignes des habiletés cochées (au lancer) ; flat : +2 ajoutés après le jet (Ténacité, Anneau)
+  function modRows(o, step, lim, flat) {
+    const rows = [], push = r => rows.push(r), fix = (want, from) => { const s = rows.slice(from).reduce((a, r) => a + r[2], 0); if (s !== want) push([L("Autre", "Other"), "", want - s]); };
+    if (step === "atk") {
+      if (o.kind === "atk") {
+        const c = G.byId[o.src];
+        push([c ? c.n : o.n, o.weapon ? L("toucher de l'arme", "weapon to-hit") : L("bonus d'attaque de la carte", "card attack bonus"), num(o.base)]);
+        if (o.abil) statRows(o.abil, symLabel(o.abil)).forEach(push);
+      } else if (o.kind === "test") statRows(o.ab, symLabel(o.ab)).forEach(push);
+      else if (o.kind === "save") {
+        // sauvegarde : Défense − 10 ; la Défense imprimée sur la Vocation vaut 10 + son modificateur
+        const r = statRows(o.ab + "d", L(`Défense ${/^[AEIOU]/.test(symLabel(o.ab)) ? "d'" : "de "}${symLabel(o.ab)}`, `${symLabel(o.ab)} Defense`)), v = r.find(x => x[1].startsWith("Vocation"));
+        if (v) v[2] -= 10; else r.push([L("Défense de base", "Base Defense"), "", -10]);
+        r.forEach(push);
+      }
+      fix(o.hit, 0);
+      const ab = actBonus(o), a = actOf(o); ab.parts.forEach(x => push([x.n, a ? actName(a) : "", x.v]));
+      (lim || limRows(o, step)).forEach(push); (flat || []).forEach(push);
+      push(bonusRow());
+    } else if (step === "dmg") {
+      if (o.weapon && o.abil) { statRows(o.abil, symLabel(o.abil)).forEach(push); fix(o.dmod, 0); } else push([o.n, L("imprimé sur la carte", "printed on the card"), o.dmod]);
+      (lim || limRows(o, step)).forEach(push);
+    } else if (step === "eff") { push([o.n, L("imprimé sur la carte", "printed on the card"), o.dmod]); push(bonusRow()); }
+    else push(bonusRow());
+    return rows.filter(r => r[2]);
+  }
+  // inscrit le détail ; rend l'attribut data-why à poser sur le chiffre (vide s'il n'y a rien à expliquer)
+  function whyAttr(o, step, lim, flat, eye) {
+    const rows = modRows(o, step, lim, flat); if (!rows.length) return "";
+    return ` data-why="${whyReg({ eye, rows })}"`;
+  }
   function kindLabel(o) {
     if (o.kind === "atk") return L("jet d'attaque", "attack roll");
     if (o.kind === "save") return `${symLabel(o.ab)} ${o.smod >= 0 ? "+" : "−"}${Math.abs(o.smod)} · ${L("bonus de Défense", "Defense bonus")} ${o.sbonus >= 0 ? "+" : "−"}${Math.abs(o.sbonus)}`;
@@ -327,7 +373,11 @@ const DiceUI = (() => {
     if ((o.kind === "test" || o.kind === "save") && !S.action) return { label: `${withKind(o)}`, f: o.kind === "save" ? L("Choisissez contre quoi ci-dessus", "Pick what it's against above") : L("Choisissez une action ci-dessus, ou lancez sans action", "Pick an action above, or roll without one") };
     return { label: `${a ? actName(a) + " · " : ""}${withKind(o)}${ab.parts.length ? " · " + partsTxt(ab) : ""}`, f: `${S.adv ? `${1 + Math.abs(S.adv)} d20 (${S.adv > 0 ? L("le plus haut", "highest") : L("le plus bas", "lowest")})` : "d20"} ${sgn(mod)}` };
   }
-  function paintBar() { const pv = preview(); $("#dBar", S.el).innerHTML = `<div class="db-label">${esc(pv.label)}</div><div class="db-line db-prev">${esc(pv.f)}</div>`; }
+  function paintBar() {
+    const pv = preview(), o = cur(), step = o.kind === "free" ? "free" : o.kind === "eff" ? "eff" : S.next;
+    const w = whyAttr(o, step, null, null, pv.label), wait = (o.kind === "test" || o.kind === "save") && !S.action && step === "atk";
+    $("#dBar", S.el).innerHTML = `<div class="db-label"${w}>${esc(pv.label)}</div><div class="db-line db-prev"><span${wait ? "" : w}>${esc(pv.f)}</span></div>`;
+  }
   function paintFoot() {
     const o = cur(), roll = $("#dRoll", S.el), alt = $("#dAlt", S.el);
     // un test ou une sauvegarde sans action choisie : le bouton le dit, en plus discret
@@ -868,8 +918,8 @@ const DiceUI = (() => {
     if (S.step === "atk") { tick("visee", FX.visee, "+2"); tick("pointFaible", FX.pointFaible, `+${half("INT")}`); }
     if (S.step === "dmg") { tick("frappe", FX.frappe, `+${totals(S.p).INT}`); tick("colere", FX.colere, `+${half("STR")}d6`); }
     if (S.step === "eff" && o.src && usesOf(G.byId[o.src], totals(S.p)) && left(o.src) > 0) { spend(o.src); lim.push(`${cardName(o.src)} : ${L("utilisation cochée", "use ticked")} (${leftTxt(o.src)})`); }
-    S.limUsed = { hit: limHit(o), dmg: limDmg(o) };
-    S.pending = { values, list, rr: {}, notes: lim, flat: 0 };
+    S.limUsed = { hit: limHit(o), dmg: limDmg(o), rows: limRows(o, S.step) };
+    S.pending = { values, list, rr: {}, notes: lim, flat: 0, flatRows: [] };
     $("#dHint", S.el).textContent = ""; paintFoot();
     if (!R) { setTimeout(() => afterLand(), 350); return; }
     const T = R.T;
@@ -974,7 +1024,7 @@ const DiceUI = (() => {
     else if (k === "expertise") { if (used(FX.expertise)) return; idx = v.map((_, i) => i); spend(FX.expertise); P.usedExpertise = true; note = cardName(FX.expertise); }
     else if (k === "tenacite" || k === "anneau") {   // +2 au résultat, sans relancer
       const id = FX[k]; if (left(id) <= 0) return; spend(id); P[k === "tenacite" ? "usedTenacite" : "usedAnneau"] = true;
-      P.flat = (P.flat || 0) + 2; P.notes.push(`${abilName(id)} : +2 · ${L("utilisation cochée", "use ticked")}`);
+      P.flat = (P.flat || 0) + 2; (P.flatRows = P.flatRows || []).push([abilName(id), cardName(id), 2]); P.notes.push(`${abilName(id)} : +2 · ${L("utilisation cochée", "use ticked")}`);
       S.next = "atk"; S.crit = false; paintRR([]); finish(); return;
     }
     else if (k === "twist") { const tw = twistPower(); if (!tw || ardeurLeft() < num(tw.cost)) return; idx = v.map((_, i) => i); p.ardeur.depense = num(p.ardeur.depense) + num(tw.cost); P.usedTwist = true; note = tw.n; }
@@ -1033,8 +1083,9 @@ const DiceUI = (() => {
       S.dirty = true; if (typeof saveSoon === "function") saveSoon(S.sheet, 200);
     }
     // fond de la barre : emplacements vides, remplis par les chiffres qui s'envolent
-    const bar = $("#dBar", S.el);
-    bar.innerHTML = `<div class="db-label">${esc(label)}</div><div class="db-line">${values.map((v, i) => `<span class="ds${kept >= 0 && i !== kept ? " drop" : ""}${kept === i && values.length > 1 ? " keep" : ""}" data-i="${i}"></span>`).join(values.length > 1 && kept < 0 ? `<i class="dop">+</i>` : "")}${mod ? `<i class="dop dmodop">${mod > 0 ? "+" : "−"}</i><span class="dmod">${Math.abs(mod)}</span>` : ""}<i class="dop deq">=</i><b class="dtot">${sum}</b></div><div class="db-verdict ${tone}"></div>${S.pending.notes.length ? `<div class="db-notes">${S.pending.notes.map(esc).join(" · ")}</div>` : ""}`;
+    const bar = $("#dBar", S.el), w = mod ? whyAttr(o, step, S.limUsed ? S.limUsed.rows : [], S.pending.flatRows, label) : "";
+    S.pending.why = w;
+    bar.innerHTML = `<div class="db-label"${w}>${esc(label)}</div><div class="db-line">${values.map((v, i) => `<span class="ds${kept >= 0 && i !== kept ? " drop" : ""}${kept === i && values.length > 1 ? " keep" : ""}" data-i="${i}"></span>`).join(values.length > 1 && kept < 0 ? `<i class="dop">+</i>` : "")}${mod ? `<i class="dop dmodop"${w}>${mod > 0 ? "+" : "−"}</i><span class="dmod${mod < 0 ? " neg" : ""}"${w}>${Math.abs(mod)}</span>` : ""}<i class="dop deq">=</i><b class="dtot">${sum}</b></div><div class="db-verdict ${tone}"></div>${S.pending.notes.length ? `<div class="db-notes">${S.pending.notes.map(esc).join(" · ")}</div>` : ""}`;
     const trayR = $("#dTray", S.el).getBoundingClientRect(), fly = $("#dFly", S.el);
     const at = i => {
       if (R && R.dice[i]) { const v = R.dice[i].pos.clone(); v.y += R.dice[i].r; v.project(R.camera); return [(v.x + 1) / 2 * trayR.width, (1 - v.y) / 2 * trayR.height]; }
@@ -1078,12 +1129,12 @@ const DiceUI = (() => {
     if (step === "atk" && hasDmg && tone !== "fumble") { S.next = "dmg"; S.crit = tone === "crit"; } else { S.next = "atk"; if (step === "dmg") S.crit = false; }
     const show = (v, i) => (S.pending.rr[i] != null ? `<s>${S.pending.rr[i]}</s>→` : "") + v + (i === kept && S.pending.floor != null ? "→10" : "");
     const fmt = values.map((v, i) => kept >= 0 && values.length > 1 && i !== kept ? `<s>${show(v, i)}</s>` : show(v, i)).join(kept >= 0 ? ", " : " + ");
-    addLog(`<b>${esc(label)}</b> <span>${fmt}${mod ? ` ${mod > 0 ? "+" : "−"} ${Math.abs(mod)}` : ""} = <b>${total}</b>${tone === "crit" ? " ★" : tone === "fumble" ? " ✗" : ""}</span>`);
+    addLog(`<b>${esc(label)}</b> <span>${fmt}${mod ? ` <span${S.pending.why || ""}>${mod > 0 ? "+" : "−"} ${Math.abs(mod)}</span>` : ""} = <b>${total}</b>${tone === "crit" ? " ★" : tone === "fumble" ? " ✗" : ""}</span>`);
     if (step === "atk") { S.use = { ...S.use, visee: false, pointFaible: false }; }
     if (step === "dmg") { S.use = { ...S.use, frappe: false, colere: false }; }
     paintOpts(); paintFoot(); offerRerolls();
   }
 
-  return { open, close, options, parseDice, FX, _etat: () => ({ S, R }), _test: { natFx: (k, i) => natFx(k, i), solid: f => solid(f), correction: (sd, l, v) => correction(sd, l, v) } };
+  return { open, close, options, parseDice, FX, why: id => WHY.get(id) || null, _etat: () => ({ S, R }), _test: { natFx: (k, i) => natFx(k, i), solid: f => solid(f), correction: (sd, l, v) => correction(sd, l, v) } };
 })();
 window.addEventListener("hashchange", () => DiceUI.close());

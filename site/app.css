@@ -488,7 +488,10 @@ body.dice-open{overflow:hidden}
 .ds.drop.in{opacity:.4;text-decoration:line-through}
 .dop{font-style:normal;color:var(--givre);font-size:1.1rem}
 .dmodop,.dmod,.deq,.dtot{opacity:0;transform:scale(.4);transition:opacity .25s,transform .3s cubic-bezier(.3,1.6,.5,1)}
-.dmod{color:var(--ok)}
+.dmod{color:var(--ok)}.dmod.neg{color:#e0705e}
+/* survol d'un bonus ou d'un malus du jet : ses sources (fiches.js, why) */
+.dice [data-why^="roll:"]{pointer-events:auto;cursor:help}
+.dice .dmod[data-why],.dice .db-prev [data-why],.dice-log [data-why]{text-decoration:underline dotted rgba(235,226,207,.35);text-underline-offset:4px}
 .db-line.mods .dmodop,.db-line.mods .dmod{opacity:1;transform:none}
 .db-line.done .deq,.db-line.done .dtot{opacity:1;transform:none}
 .dtot{font-size:2.1rem;color:var(--braise);min-width:1.4em}
