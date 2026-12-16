@@ -1171,6 +1171,7 @@ function frame(t) {
   const dt = lastT ? (t - lastT) / 1000 : 1 / 60; lastT = t;
   let rolling = false;
   try { rolling = stepDice(dt); } catch (err) { console.error("dice", err); abandonRoll(); }
+  try { if (stepCelebration(dt, t)) rolling = true; } catch (err) { console.error("nat 20", err); endCelebration(); }
   if (!running) return;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches || drag || orbiting;
   if (!still) { sway.x += (sway.tx - sway.x) * .08; sway.y += (sway.ty - sway.y) * .08; }
@@ -1370,7 +1371,7 @@ function ellipsoid(ex, ey, ez) {
   return new PHYS.ConvexPolyhedron({ vertices: ICO.v.map(([x, y, z]) => new PHYS.Vec3(x * ex, y * ey, z * ez)), faces: ICO.f });
 }
 function clearDice() {
-  clearTimeout(diceClear);
+  clearTimeout(diceClear); endCelebration();
   for (const d of dice) { diceRoot.remove(d.mesh); pworld.removeBody(d.body); for (const m of d.mesh.material) m.dispose(); }
   dice = [];
   if (diceLabel) { diceRoot.remove(diceLabel); diceLabel.material.map.dispose(); diceLabel.material.dispose(); diceLabel = null; }
@@ -1481,6 +1482,118 @@ function showDiceTotal(vals) {
   kick();
 }
 
+/* ---------- a natural 20: the die rises, glows in every colour, and the table bursts into fireworks and stars ---------- */
+let CEL = null, celTex = null;
+function celTextures() {
+  if (celTex) return celTex;
+  const mk = draw => { const c = document.createElement("canvas"); c.width = c.height = 64; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const glow = mk(x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "#fff"); g.addColorStop(.25, "rgba(255,255,255,.85)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+  const star = mk(x => {
+    x.translate(32, 32); x.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 29, a = i * Math.PI / 5 - Math.PI / 2; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    x.closePath(); x.shadowColor = "#fff"; x.shadowBlur = 6; x.fillStyle = "#fff"; x.fill();
+  });
+  const twinkle = mk(x => {                         // a four-pointed sparkle
+    x.translate(32, 32); x.fillStyle = "#fff"; x.shadowColor = "#fff"; x.shadowBlur = 8;
+    x.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 30, a = i * Math.PI / 4; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill();
+  });
+  return celTex = { glow, star, twinkle };
+}
+function celebrate() {
+  const hits = dice.filter(d => d.sides === 20 && readDie(d).value === 20);
+  if (!hits.length) return false;
+  endCelebration();
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, tex = celTextures();
+  const N = 1800, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 4));     // with alpha: the sparks fade, and stay bright on a light board
+  const sparks = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.3, map: tex.glow, vertexColors: true, transparent: true, depthWrite: false }));
+  sparks.frustumCulled = false; sparks.renderOrder = 10; diceRoot.add(sparks);
+  const glow = new THREE.PointLight("#ffd36b", 0, 40, 1.6); diceRoot.add(glow);
+  CEL = {
+    t: 0, calm, sparks, glow, N, P: Array.from({ length: N }, () => ({ life: 0 })), next: 0, burstT: 0, sprites: [], rings: [],
+    dice: hits.map((d, i) => ({ d, base: d.mesh.position.clone(), q: d.mesh.quaternion.clone(), seed: i * 1.7, em: d.mesh.material.map(m => m.emissive.clone()) })),
+    label: diceLabel && { s: diceLabel, y: diceLabel.position.y, sc: diceLabel.scale.clone() },
+  };
+  if (!calm) for (const c of CEL.dice) { ring(c.base, 0); ring(c.base, .18); burst(c.base.clone().setY(c.base.y + 4), 140, Math.random()); }
+  clearTimeout(diceClear); diceClear = setTimeout(clearDice, 20000);
+  kick(); return true;
+}
+function ring(at, delay) {                          // a golden shock wave on the table
+  const m = new THREE.Mesh(new THREE.RingGeometry(.8, 1.2, 48), new THREE.MeshBasicMaterial({ color: "#f2a91a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(at.x, at.y - DIE_R * .7, at.z); m.renderOrder = 10; diceRoot.add(m);
+  CEL.rings.push({ m, t: -delay });
+}
+function burst(at, n, hue) {                        // one firework: a sphere of sparks in one or two colours
+  const c1 = new THREE.Color().setHSL(hue, 1, .55), c2 = new THREE.Color().setHSL((hue + .12 + Math.random() * .3) % 1, 1, .6), sp = 11 + Math.random() * 7;
+  for (let k = 0; k < n; k++) {
+    const p = CEL.P[CEL.next]; CEL.next = (CEL.next + 1) % CEL.N;
+    const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), v = sp * (.75 + Math.random() * .25);
+    p.x = at.x; p.y = at.y; p.z = at.z; p.vx = Math.cos(a) * s * v; p.vy = u * v + 2; p.vz = Math.sin(a) * s * v;
+    p.life = p.max = 1.1 + Math.random() * .8; p.c = Math.random() < .5 ? c1 : c2; p.tw = Math.random() < .3;
+  }
+}
+function sprite(kind, at, hue, life) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: celTex[kind], color: new THREE.Color().setHSL(hue, 1, .6), transparent: true, depthWrite: false, depthTest: false }));
+  s.position.copy(at); s.renderOrder = 11; diceRoot.add(s); return s;
+}
+function stepCelebration(dt, t) {
+  if (!CEL) return false;
+  const C = CEL; dt = Math.min(dt, .1); C.t += dt;
+  const T = C.t, show = 6.5, end = show + 1.2, rise = Math.min(T / .9, 1), ease = 1 - Math.pow(1 - rise, 3), fall = T > show ? Math.min((T - show) / 1.2, 1) : 0, up = (C.calm ? 0 : 1) * ease * (1 - fall * fall);
+  // the die floats up, bobs, turns slowly and flashes through the rainbow
+  for (const c of C.dice) {
+    const m = c.d.mesh;
+    m.position.set(c.base.x, c.base.y + up * (6 + Math.sin(T * 2.6 + c.seed) * .7), c.base.z);
+    if (!C.calm) m.quaternion.copy(c.q).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), up * (T * 2.2 + Math.sin(T * 1.3) * .4)));
+    const flash = T < end ? (.55 + .45 * Math.sin(T * (C.calm ? 4 : 14))) * (1 - fall) : 0, hue = (T * .35 + c.seed) % 1;
+    for (const mt of m.material) { mt.emissive.setHSL(hue, 1, .5); mt.emissiveIntensity = flash * .9; }
+  }
+  if (C.label) { const k = 1 + up * (.25 + Math.sin(T * 7) * .08); C.label.s.position.y = C.label.y + up * 7; C.label.s.scale.set(C.label.sc.x * k, C.label.sc.y * k, 1); }
+  const top = C.dice[0].d.mesh.position;
+  C.glow.position.copy(top); C.glow.color.setHSL((T * .35) % 1, 1, .6); C.glow.intensity = T < end ? (C.calm ? 30 : 60 + 40 * Math.sin(T * 14)) * (1 - fall) : 0;
+  if (!C.calm && T < show) {
+    // fireworks around and above the die, faster at first
+    C.burstT -= dt;
+    if (C.burstT <= 0) { C.burstT = T < 2 ? .28 : .5; const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 9; burst(new THREE.Vector3(top.x + Math.cos(a) * r, top.y + 5 + Math.random() * 9, top.z + Math.sin(a) * r), 90 + (Math.random() * 60 | 0), Math.random()); }
+    // stars fly out of the die, twinkles pop up around it
+    if (Math.random() < dt * 14) { const s = sprite("star", top.clone(), Math.random(), 0), a = Math.random() * Math.PI * 2, v = 5 + Math.random() * 6; C.sprites.push({ s, vx: Math.cos(a) * v, vy: 5 + Math.random() * 7, vz: Math.sin(a) * v, life: 2.2, max: 2.2, spin: (Math.random() - .5) * 8, size: 1.5 + Math.random() * 1.5 }); }
+    if (Math.random() < dt * 10) { const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 10, s = sprite("twinkle", new THREE.Vector3(top.x + Math.cos(a) * r, top.y - 2 + Math.random() * 12, top.z + Math.sin(a) * r), Math.random() * .12 + .1, 0); C.sprites.push({ s, vx: 0, vy: .6, vz: 0, life: .9, max: .9, spin: 1.5, size: 1.4 + Math.random() * 1.6, pop: true }); }
+  }
+  // sparks: fall, slow down, fade
+  const pos = C.sparks.geometry.attributes.position.array, col = C.sparks.geometry.attributes.color.array; let alive = 0;
+  C.P.forEach((p, i) => {
+    if (p.life <= 0) { col[i * 4 + 3] = 0; return; }
+    alive++; p.life -= dt; const drag = Math.exp(-dt * 1.6);
+    p.vx *= drag; p.vy = p.vy * drag - 9 * dt; p.vz *= drag; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    let k = Math.min(Math.max(p.life / p.max, 0) * 1.6, 1); if (p.tw) k *= .5 + .5 * Math.sin(t / 30 + i);
+    pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; col[i * 4] = p.c.r; col[i * 4 + 1] = p.c.g; col[i * 4 + 2] = p.c.b; col[i * 4 + 3] = k;
+  });
+  C.sparks.geometry.attributes.position.needsUpdate = C.sparks.geometry.attributes.color.needsUpdate = true;
+  C.sprites = C.sprites.filter(o => {
+    o.life -= dt; if (o.life <= 0) { diceRoot.remove(o.s); o.s.material.dispose(); return false; }
+    const k = o.life / o.max; o.vy -= 4 * dt; o.s.position.x += o.vx * dt; o.s.position.y += o.vy * dt; o.s.position.z += o.vz * dt;
+    o.s.material.rotation += o.spin * dt; o.s.material.opacity = o.pop ? Math.sin(k * Math.PI) : Math.min(1, k * 2);
+    const sz = o.size * (o.pop ? Math.sin(k * Math.PI) : 1); o.s.scale.set(sz, sz, 1); return true;
+  });
+  C.rings = C.rings.filter(o => {
+    o.t += dt; if (o.t < 0) return true; const k = o.t / 1.1;
+    if (k >= 1) { diceRoot.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); return false; }
+    o.m.scale.setScalar(1 + k * 14); o.m.material.opacity = (1 - k) * .7; return true;
+  });
+  shadowsDirty = true;
+  if (T > end && !alive && !C.sprites.length && !C.rings.length) { endCelebration(); return false; }
+  return true;
+}
+function endCelebration() {
+  const C = CEL; if (!C) return; CEL = null;
+  for (const c of C.dice) { c.d.mesh.position.copy(c.base); c.d.mesh.quaternion.copy(c.q); c.d.mesh.material.forEach((m, i) => { m.emissive.copy(c.em[i]); m.emissiveIntensity = 1; }); }
+  if (C.label && C.label.s.parent) { C.label.s.position.y = C.label.y; C.label.s.scale.copy(C.label.sc); }
+  for (const o of C.sprites) { diceRoot.remove(o.s); o.s.material.dispose(); }
+  for (const o of C.rings) { diceRoot.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); }
+  diceRoot.remove(C.sparks); C.sparks.geometry.dispose(); C.sparks.material.dispose(); diceRoot.remove(C.glow); C.glow.dispose();
+  shadowsDirty = true; kick();
+}
+
 window.V3 = {
   on: false,
   canvas: () => renderer && renderer.domElement,
@@ -1519,6 +1632,7 @@ window.V3 = {
   roll(sides, who, aim) { return this.on ? roll(sides, who, aim) : Promise.resolve(null); },
   clearDice() { abandonRoll(); if (pworld) clearDice(); },
   settle() { abandonRoll(); },
+  celebrate() { return this.on && pworld ? celebrate() : false; },
   setHour(h) { light(h); },
   cam(az, el, dist, ty = 0) { camera.position.set(dist * Math.cos(el) * Math.sin(az), ty + dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)); controls.target.set(0, ty, 0); controls.update(); kick(); },   // for renders and tests
   lit() { const on = []; itemsRoot.traverse(o => { if (o.userData.glow && o.material.opacity > 0) on.push("glow:" + o.userData.of); if (o.isLight && o.intensity > 0) on.push("light"); }); fires.forEach(f => { if (f.intensity > 0) on.push("pool:" + (f.userData.house ? "house" : "fire")); }); return on; },
