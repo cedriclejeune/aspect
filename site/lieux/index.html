@@ -258,7 +258,12 @@ body.play.drawopen .toolbar{left:calc(50% - 180px)}
 .bigroll .who{font-size:.9rem;color:var(--givre)}
 .bigroll b{display:block;font-family:var(--f-display);font-weight:700;font-size:3rem;line-height:1.05;color:var(--ko)}
 .bigroll small{color:var(--givre)}
-.bigroll.c20 b{color:#2f7a3a}.bigroll em{display:block;font-style:normal;font-family:var(--f-display);font-size:.8rem;letter-spacing:.1em;color:var(--braise)}
+.bigroll.c20 b{color:#2f7a3a}
+.bigroll.c20{animation:nat20 .5s ease-in-out 8 alternate}
+@keyframes nat20{from{box-shadow:0 0 12px 2px #ffd36b,0 10px 28px rgba(0,0,0,.25);transform:translateX(-50%) scale(1)}to{box-shadow:0 0 34px 10px #ff7ad9,0 10px 28px rgba(0,0,0,.25);transform:translateX(-50%) scale(1.08)}}
+@media (prefers-reduced-motion:reduce){.bigroll.c20{animation:none}}
+#nat20fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:19}
+.bigroll em{display:block;font-style:normal;font-family:var(--f-display);font-size:.8rem;letter-spacing:.1em;color:var(--braise)}
 .dicetray{position:absolute;right:14px;bottom:14px;z-index:19;background:var(--ardoise);border:1px solid var(--parchemin);border-radius:10px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 body.play .dicetray{position:fixed;bottom:84px;right:18px}
 body.play.drawopen .dicetray{right:378px}
@@ -960,14 +965,34 @@ async function rollSpec(spec) {
     const kept = g.keep ? [g.keep === "high" ? Math.max(...v) : Math.min(...v)] : v;
     const sum = kept.reduce((a, b) => a + b, 0);
     total += g.neg ? -sum : sum;
-    if (g.sides === 20 && g.keep !== undefined) nat = kept[0];
+    if (g.sides === 20 && (g.keep !== undefined || spec.kind === "free")) nat = kept[0];
     parts.push(`${g.n}d${g.sides}${g.keep ? (g.keep === "high" ? T(" avantage", " adv.") : T(" désavantage", " dis.")) : ""} [${v.join(", ")}]`);
   }
   if (spec.mod) parts.push(sgn(spec.mod));
   const r = { ...spec, total, nat, parts, vals, at: Date.now() };
   if (spec.kind === "death") deathSave(spec.who, nat);
   logRoll(r);
+  if (nat === 20) nat20();
   return r;
+}
+// a natural 20: the die celebrates on the 3D table; on the flat map, fireworks over the board
+function nat20() {
+  if (window.V3?.on && V3.celebrate?.()) return;
+  const box = document.querySelector(".mapbox"); if (!box || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.getElementById("nat20fx")?.remove();
+  const c = document.createElement("canvas"); c.id = "nat20fx"; c.setAttribute("aria-hidden", "true"); box.appendChild(c);
+  const W = c.width = box.clientWidth, H = c.height = box.clientHeight, x = c.getContext("2d"), P = [];
+  const burst = (cx, cy) => { const h = Math.random() * 360, n = 90; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 3 + Math.random() * 5; P.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, d: .012 + Math.random() * .012, h: i % 3 ? h : h + 60, s: i % 9 === 0 }); } };
+  const star = (px, py, r) => { x.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .4 : r, a = i * Math.PI / 5 - Math.PI / 2; x.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q); } x.closePath(); x.fill(); };
+  let f = 0;
+  (function tick() {
+    if (!c.isConnected) return;
+    if (f < 220 && f % 22 === 0) burst(W * (.2 + Math.random() * .6), H * (.15 + Math.random() * .45));
+    f++; x.clearRect(0, 0, W, H); 
+    for (const p of P) { if (p.l <= 0) continue; p.vx *= .98; p.vy = p.vy * .98 + .05; p.x += p.vx; p.y += p.vy; p.l -= p.d;
+      x.globalAlpha = Math.max(p.l, 0); x.fillStyle = `hsl(${p.h} 100% 55%)`; if (p.s) star(p.x, p.y, 9); else { x.beginPath(); x.arc(p.x, p.y, 3.2, 0, 7); x.fill(); } }
+    if (f < 220 || P.some(p => p.l > 0)) requestAnimationFrame(tick); else c.remove();
+  })();
 }
 function deathSave(u, nat) {
   u.saves = u.saves || { ok: 0, ko: 0 };
