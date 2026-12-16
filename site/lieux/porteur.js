@@ -62,6 +62,8 @@
      Attaque : jusqu'à 2 dés d'avantage, 20 naturel = critique (dés de dégâts ×2, ×3 pour une arme Brutale), puis l'étape des dégâts.
      Test et sauvegarde : 1 dé d'avantage, sauvegarde = d20 + Défense − 10. Habiletés à utilisation limitée proposées avant le jet,
      relances proposées après (Chance, Expertise, Ténacité, Anneau, Altération du destin), Armes lourdes relance les 1 et 2 d'une arme à Deux mains. */
+  const BOOKS = new Set();   // les livres de sorts dépliés, par Porteur
+  document.addEventListener("toggle", e => { const d = e.target; if (d?.dataset?.book) d.open ? BOOKS.add(d.dataset.book) : BOOKS.delete(d.dataset.book); }, true);
   let J = null;   // { uid, key, step: "atk" | "dmg" | "eff", adv, bonus, hands, use, reliable, crit, res }
   const half = (p, k) => p.des.half[k];
   const optOf = p => J && p.des.opts.find(o => o.key === J.key);
@@ -269,9 +271,16 @@
     const atk = opts.filter(x => x.kind === "atk"), eff = opts.filter(x => x.kind === "eff");
     o += `<h4 class="pj-sec">${T("Attaques", "Attacks")} · ${atk.length}</h4>`;
     const dm = a => a.dmg.length ? a.dmg.map(d => `${d.n}d${d.f}`).join("/") + (a.dmod ? (a.dmod > 0 ? " + " : " − ") + Math.abs(a.dmod) : "") : "";
-    o += atk.length ? `<div class="pj-atk">` + atk.map(a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}<small>${esc([a.sub, a.twoH ? T("Deux mains", "Two-Handed") : "", a.brutal ? T("Brutale", "Brutal") : ""].filter(Boolean).join(" · "))}</small></span>` +
-      `<button class="pj-btn" data-jopen="${esc(a.key)}">${T("Toucher", "Hit")} <b>${sgn(a.hit)}</b></button>` +
-      (a.dmg.length ? `<button class="pj-btn" data-jopen="${esc(a.key)}" data-jstep="dmg">${T("Dégâts", "Damage")} <b>${esc(dm(a))}</b></button>` : `<span class="pj-btn off">${T("selon le pouvoir", "per power")}</span>`) + `</div>`).join("") + `</div>`
+    // une ligne par attaque, un seul bouton : le toucher puis les dégâts (go() les enchaîne)
+    const arow = a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}${a.book ? "" : `<small>${esc([a.sub, a.twoH ? T("Deux mains", "Two-Handed") : "", a.brutal ? T("Brutale", "Brutal") : ""].filter(Boolean).join(" · "))}</small>`}</span>` +
+      `<button class="pj-btn" data-jopen="${esc(a.key)}">${T("Toucher", "Hit")} <b>${sgn(a.hit)}</b>${a.dmg.length ? ` · ${T("Dégâts", "Damage")} <b>${esc(dm(a))}</b>` : ""}</button>` +
+      (a.dmg.length ? "" : `<span class="pj-btn off">${T("selon le pouvoir", "per power")}</span>`) + `</div>`;
+    // les sorts d'un même livre (ou d'une même source) : un menu à déplier
+    const books = new Map(), loose = [];
+    for (const a of atk) { if (!a.weapon && a.sub && atk.filter(b => !b.weapon && b.sub === a.sub).length > 1) { if (!books.has(a.sub)) books.set(a.sub, []); books.get(a.sub).push({ ...a, book: true }); } else loose.push(a); }
+    const bookHTML = [...books].map(([b, list]) => { const open = BOOKS.has(p.id + "|" + b) || list.some(a => a.key === J?.key);
+      return `<details class="pj-book" data-book="${esc(p.id + "|" + b)}"${open ? " open" : ""}><summary><span>📖 ${esc(b)}</span><small>${list.length} ${T("sorts", "spells")}</small></summary><div class="pj-atk">${list.map(arow).join("")}</div></details>`; }).join("");
+    o += atk.length ? `<div class="pj-atk">` + loose.map(arow).join("") + bookHTML + `</div>`
       : `<p class="pj-none">${T("Aucune arme en main.", "No weapon in hand.")}</p>`;
     if (eff.length) o += `<h4 class="pj-sec">${T("Effets", "Effects")} · ${eff.length}</h4><div class="pj-atk">` + eff.map(a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}<small>${esc(a.sub)}${a.uses ? ` · ${T(`reste ${a.uses.left}/${a.uses.max}`, `${a.uses.left}/${a.uses.max} left`)}` : ""}</small></span><i></i><button class="pj-btn" data-jopen="${esc(a.key)}">${a.heal ? T("Soins", "Healing") : T("Dégâts", "Damage")} <b>${esc(dm(a))}</b></button></div>`).join("") + `</div>`;
     if (p.blessures.length) o += `<h4 class="pj-sec">${T("Blessures", "Wounds")} · ${p.blessures.length}</h4><p class="pj-wounds">${p.blessures.map(w => `<span>${esc(w)}</span>`).join("")}</p>`;
@@ -332,6 +341,11 @@
   .sheet.pj .pj-rr:hover,.sheet.pj .pj-rr:focus-visible,.sheet.pj .pj-btn:hover,.sheet.pj .pj-btn:focus-visible,.sheet.pj .pj-dice button:hover{background:rgba(227,149,63,.1);border-color:rgba(227,149,63,.55);outline:0}
   .sheet.pj .pj-vig{margin:6px 0 0;font-size:.85rem;color:#9fb9c4;text-align:right}.sheet.pj .pj-vig b{font:700 1rem Cinzel,serif;color:#f4ecdc}
   .sheet.pj .pj-atk{display:flex;flex-direction:column;gap:6px}
+  .sheet.pj .pj-book{border:1px solid #24333d;border-radius:12px;padding:2px 8px 6px;background:rgba(255,255,255,.02)}
+  .sheet.pj .pj-book>summary{display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer;padding:6px 2px;font:600 .9rem Alegreya,Georgia,serif;color:#e8e2d4;list-style:none}
+  .sheet.pj .pj-book>summary::-webkit-details-marker{display:none}
+  .sheet.pj .pj-book>summary::after{content:"▸";color:#e3953f;transition:transform .15s}.sheet.pj .pj-book[open]>summary::after{transform:rotate(90deg)}
+  .sheet.pj .pj-book>summary small{margin-left:auto;font-size:.72rem;color:#9fb9c4}
   .sheet.pj .pj-arow{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;background:#0e1519;border:1px solid #24333d;border-radius:10px;padding:6px 8px}
   .sheet.pj .pj-arow .nm{font-weight:700;color:#f4ecdc;line-height:1.15}.sheet.pj .pj-arow .nm small{display:block;font-weight:400;font-size:.78rem;color:#9fb9c4}
   .sheet.pj .pj-btn{background:rgba(227,149,63,.08);border:1px solid rgba(227,149,63,.45);border-radius:999px;color:#cfd6d2;font:.72rem Cinzel,serif;letter-spacing:.06em;padding:4px 10px;cursor:pointer;white-space:nowrap}
