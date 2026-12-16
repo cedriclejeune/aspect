@@ -19,7 +19,10 @@
     const names = [u.label, FIGS[u.kind]?.[0], FIGS[u.kind]?.[1]].map(fold).filter(Boolean);
     return PJ.find(p => names.includes(fold(p.nom))) || PJ.find(p => { const n = fold(p.nom); return n && names.some(m => m.split(" ")[0] === n.split(" ")[0]); }) || null;
   }
-  window.LieuxPJ = { pjOf, read: () => PJ, openRoll: (u, key, step) => openRoll(u, key, step) };
+  window.LieuxPJ = { pjOf, read: () => PJ, openRoll: (u, key, step) => openRoll(u, key, step),
+    // des PV changés par le combat (combat.js) : dans le résumé, et dans la fiche si elle est sur cet appareil
+    setHP(u, hp, temp) { const p = pjOf(u); if (!p) return false; p.pv.actuel = hp; if (temp != null) p.pv.temp = temp; u.hp = hp;
+      writeLocal(p, f => { f.pv = { ...(f.pv || {}), actuel: hp, ...(temp != null ? { temp } : {}) }; }); keepPJ(); return true; } };
 
   /* les valeurs du pion viennent de la fiche */
   function sync(u) {

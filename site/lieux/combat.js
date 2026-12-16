@@ -140,8 +140,11 @@
     TGT = null;
   }
   function hurt(t, n, txt) {
-    const hp = Math.max(0, hpOf(t) - n);
+    // un Porteur : ses PV temporaires d'abord, puis sa fiche suit (6.x, 7.x)
+    const pj = sideOf(t) === "hero" && PJ()?.pjOf(t), tmp = pj ? +pj.pv.temp || 0 : 0, soak = Math.min(tmp, n);
+    const hp = Math.max(0, hpOf(t) - (n - soak));
     t.hp = hp;
+    if (pj) PJ().setHP(t, hp, tmp - soak);
     if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
     note(txt); changed(false);
   }
@@ -187,11 +190,49 @@
     return h + `</div>` + (full ? "" : `</div>`);
   }
 
+  /* ---------- le MJ attaque un Porteur depuis la carte d'un ennemi ---------- */
+  const ETGT = {}, HIDE = {};          // la cible choisie et « jet caché », par ennemi
+  const heroesNear = u => L.items.filter(h => foes(h, u) && sideOf(h) === "hero" && h.state !== "dead").sort((a, b) => gap(u, a) - gap(u, b));
+  const etgt = u => { const id = ETGT[u.id]; const h = id && byId(id); return h && h.state !== "dead" ? h : heroesNear(u)[0] || null; };
+  function mjRow(u) {
+    const hs = heroesNear(u), t = etgt(u); if (!t) return "";
+    const ad = advice(u, { n: "", kw: "", weapon: true, maxAdv: 2 }, t);
+    return `<div class="cb-mjat"><label>${T("Cible", "Target")} <select data-etgt="${esc(u.id)}">${hs.map(h => `<option value="${esc(h.id)}"${h === t ? " selected" : ""}>${esc(h.label)} · ${len(gap(u, h))}</option>`).join("")}</select></label>
+      <label><input type="checkbox" data-ehide="${esc(u.id)}"${HIDE[u.id] ? " checked" : ""}> ${T("jet caché", "hidden roll")}</label>
+      <small>${esc([`${T("Défense", "Defense")} ${defense(t, { weapon: true }).v}`, ad.why.length ? T("avantage proposé : ", "suggested: ") + ad.why.join(", ") : "", ADV ? T("(tes boutons d'avantage l'emportent)", "(your advantage buttons win)") : ""].filter(Boolean).join(" · "))}</small>
+      <small>${T("« Toucher » attaque la cible ; si ça touche, les dégâts sont lancés et retirés de ses PV.", "“To hit” attacks the target; on a hit, damage is rolled and taken from its HP.")}</small></div>`;
+  }
+  async function mjAttack(u, i) {
+    const a = attacksOf(u)[i], t = etgt(u); if (!a || a.hit == null || !t) return false;
+    const o = { n: a.name, kw: "", weapon: true, maxAdv: 2 }, adv = ADV || advice(u, o, t).adv; ADV = 0;
+    const n = 1 + Math.abs(adv), keep = adv > 0 ? "high" : adv < 0 ? "low" : null, hid = !!HIDE[u.id];
+    const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return true;
+    const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v);
+    if (inCombat()) TR.spend(u, 1);
+    const txt = T(`${u.label} attaque ${t.label} (${a.name}) : ${hit ? (r.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${a.name}): ${hit ? (r.nat === 20 ? "critical!" : "hit") : "miss"}`);
+    shout(txt, hid ? null : r.total, hid ? null : r.nat); note(txt); changed(false);
+    if (hit && a.dmg) {
+      const p = parseDice(a.dmg), crit = r.nat === 20;
+      const r2 = await rollSpec({ label: `${a.name} : ${T("dégâts", "damage")}`, who: u, groups: p.groups.map(g => ({ ...g, n: g.n * (crit ? 2 : 1) })), mod: p.mod, kind: a.heal ? "free" : "damage" });
+      if (r2 && !a.heal) { const dmg = Math.max(0, r2.total), tx = T(`${u.label} inflige ${dmg} dégâts à ${t.label}${crit ? " (critique)" : ""}`, `${u.label} deals ${dmg} damage to ${t.label}${crit ? " (critical)" : ""}`); hurt(t, dmg, tx); shout(tx, dmg); }
+    }
+    toast(hit ? T(`Touché ! (Défense ${d.v})`, `Hit! (Defense ${d.v})`) : T(`Raté (Défense ${d.v}).`, `Miss (Defense ${d.v}).`));
+    renderSheet(); return true;
+  }
+  document.addEventListener("change", e => {
+    const s = e.target.closest?.("[data-etgt]"), h = e.target.closest?.("[data-ehide]");
+    if (s) { ETGT[s.dataset.etgt] = s.value; renderSheet(); }
+    if (h) { HIDE[h.dataset.ehide] = h.checked; }
+  });
+
   const oSheet = sheetHTML;
   sheetHTML = function (u) {
     if (player() && isUnit(u) && sideOf(u) === "enemy") return targetHTML(u);
     let h = oSheet(u);
-    if (!player() && isUnit(u) && sideOf(u) === "enemy" && inCombat() && attackers(u).length && u.state !== "dead") h = h.replace(/(<div class="sh-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
+    if (!player() && isUnit(u) && sideOf(u) === "enemy" && inCombat() && u.state !== "dead") {
+      if (attackers(u).length) h = h.replace(/(<div class="sh-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
+      h = h.replace(/(<h4>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
+    }
     // la carte d'un Porteur qui vise : la cible, la portée et l'avantage proposé
     const t = target(u);
     if (t && TGT.key) {
@@ -204,6 +245,8 @@
   };
   const oClick = diceClick;
   diceClick = function (e, u) {
+    const hr = e.target.closest("[data-roll=hit]");
+    if (hr && !player() && inCombat() && sideOf(u) === "enemy" && etgt(u)) { mjAttack(u, +hr.dataset.i); return true; }
     const b = e.target.closest("[data-aim]");
     if (b) { aim(b.dataset.aim, b.dataset.on, b.dataset.key); return true; }
     if (e.target.closest("[data-untarget]")) { const t = target(u); TGT = null; if (t) { SEL = t.id; openSheet(t, SHEET?.x, SHEET?.y); } else renderSheet(); return true; }
@@ -321,7 +364,7 @@
   }
 
   /* ---------- les résultats, vus par tous ---------- */
-  const SEEN = new Set();
+  const SEEN = new Set(), AUTHHP = {};
   function shout(txt, total, nat, relay) {
     const j = { id: Math.random().toString(36).slice(2, 9), txt, total: total ?? null, nat: nat ?? null, at: Date.now() };
     SEEN.add(j.id);
@@ -359,6 +402,11 @@
     const r = oRender.apply(this, a);
     const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
     if (inCombat()) showNew();
+    if (player()) for (const a of D().auth?.items || []) {
+      if (!isUnit(a) || sideOf(a) !== "hero" || !D().mineUnit?.(a) || a.hp == null) continue;
+      if (AUTHHP[a.id] !== undefined && AUTHHP[a.id] !== a.hp) PJ()?.setHP(byId(a.id) || a, a.hp);   // le MJ a changé ses PV : la fiche suit
+      AUTHHP[a.id] = a.hp;
+    }
     drawAO(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
     return r;
   };
@@ -485,6 +533,7 @@
   .cb-atk:hover{background:rgba(138,28,28,.2)}.cb-atk.far{opacity:.6;border-style:dashed}
   .cb-hint{font-size:.8rem;opacity:.75;font-style:italic}
   .cb-pips{display:inline-flex;gap:2px;vertical-align:middle}.cb-pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid #2f6b4a}.cb-pips i.on{background:#2f6b4a}
+  .cb-mjat{display:grid;gap:4px;margin:4px 0 8px;padding:6px 8px;border:1px dashed #8a1c1c;border-radius:9px;font-size:.85rem}.cb-mjat small{opacity:.8;font-size:.76rem}.cb-mjat select{font:inherit;font-size:.85rem}
   .cb-mj{margin:6px 0 8px;border:1px dashed #8a1c1c;border-radius:9px;padding:4px 8px}.cb-mj summary{cursor:pointer;font-size:.85rem}
   .cb-ban{display:grid;gap:3px;margin:10px 0 0;padding:7px 9px;border:1px solid #b5564a;border-radius:10px;background:rgba(181,86,74,.12)}
   .cb-ban small{font-size:.78rem;opacity:.85}.cb-ban .cb-x{justify-self:start;font:inherit;font-size:.72rem;background:none;border:1px solid currentColor;border-radius:999px;padding:1px 9px;color:inherit;opacity:.8;cursor:pointer}
