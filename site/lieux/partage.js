@@ -246,7 +246,10 @@
   }
   // le pion d'un joueur : en direct, celui que le MJ a lié à son Porteur ; dans la vue joueur du MJ, tous les héros
   const heroUnit = it => !!it.pid || (it.kind?.[0] === "h" && !!FIGS[it.kind]);
-  const myUnit = it => it && isUnit(it) && (D.role === "joueur" ? it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid : D.preview && heroUnit(it));
+  // dans la vue joueur du MJ, son propre Porteur s'il est sur la carte (fiche de son compte), sinon tous les héros
+  const ownHero = it => { const m = LX().mine?.() || [], p = window.LieuxPJ?.pjOf?.(it); return (!!it.pid && m.includes(it.pid)) || (!!p && m.includes(p.id)); };
+  const ownAny = () => L.items.some(i => isUnit(i) && heroUnit(i) && ownHero(i));
+  const myUnit = it => it && isUnit(it) && (D.role === "joueur" ? it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid : D.preview && heroUnit(it) && (!D.ownAny || ownHero(it)));
   const asPlayer = () => D.role === "joueur" || D.preview;
   /* pendant le tour des ennemis et le demi-tour du Boss, le pion d'un joueur est bloqué. Sa réaction (une par round) ouvre, jusqu'à
      la fin de ce moment, ses jets d'attaque et un déplacement (Se tenir prêt, Bottes de grande foulée…) */
@@ -269,6 +272,7 @@
   };
   // après chaque geste d'un joueur : tout ce qui n'est pas son pion revient comme le MJ l'a mis ; son pion part au MJ
   function guardJoueur() {
+    if (D.preview && D.role !== "joueur") return guardApercu();
     if (!asPlayer() || !D.auth || D.applying) return;
     const auth = new Map(D.auth.items.map(i => [i.id, i]));
     let fixed = false;
@@ -284,6 +288,26 @@
     for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
     for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo", "tour"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
     if (fixed && drag && drag.move && !myUnit(D.auth.items.find(i => i.id === drag.move.id))) drag = null;
+    return fixed;
+  }
+  /* la vue joueur du MJ : la carte ne change pas (décor, sol, taille, pions ajoutés ou enlevés, ennemis déplacés), mais le jeu
+     continue : les héros bougent, jettent leurs dés, attaquent (PV des cibles, rounds, actions dépensées) */
+  function guardApercu() {
+    if (!D.auth || D.applying) return;
+    D.ownAny = ownAny();
+    const auth = new Map(D.auth.items.map(i => [i.id, i])), XYZ = ["x", "y", "z"];
+    let fixed = false;
+    L.items = L.items.filter(it => { if (!auth.has(it.id)) { fixed = true; return false; } return true; });
+    for (let k = 0; k < L.items.length; k++) {
+      const it = L.items[k], a = auth.get(it.id);
+      if (!isUnit(a)) { if (JSON.stringify(it) !== JSON.stringify(a)) { L.items[k] = clone(a); fixed = true; } continue; }
+      if (canMove(a)) continue;
+      if (XYZ.some(q => it[q] !== a[q])) { XYZ.forEach(q => { if (a[q] === undefined) delete it[q]; else it[q] = a[q]; }); fixed = true; }
+    }
+    for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
+    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
+    if (fixed && drag && drag.move && !canMove(auth.get(drag.move.id))) drag = null;
+    D.auth = clone(L);   // ce qui reste est le jeu : c'est le nouvel état de référence
     return fixed;
   }
   function sendMove(it) {
@@ -356,7 +380,7 @@
       $$("[data-mode=play]").forEach(b => b.click());   // ferme l'écran de départ, le tiroir « Modifier la carte »
       D.stash = L.items.filter(i => i.hidden); L.items = L.items.filter(i => !i.hidden);
       if (SEL && !L.items.some(i => i.id === SEL)) SEL = null;
-      D.auth = clone(L); D.preview = true; D.dirty = false;
+      D.auth = clone(L); D.preview = true; D.dirty = false; D.ownAny = ownAny();
     } else {
       D.preview = false; D.auth = null;
       L.items.push(...(D.stash || [])); D.stash = null;
