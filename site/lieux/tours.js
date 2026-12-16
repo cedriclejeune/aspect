@@ -9,7 +9,7 @@
   const BOSSES = new Set(["e_kraken"]);          // les pions dont la carte d'Adversaire porte la mention Boss
   const phase = t => t?.log?.length ? t.log[t.log.length - 1].slice(-1) : null;
   const key = t => t?.log ? t.log.join("|") : "";
-  const player = () => window.LieuxDirect?.role === "joueur";
+  const player = () => window.LieuxDirect?.role === "joueur" || !!window.LieuxDirect?.preview;   // un joueur en direct, ou le MJ en vue joueur
   const NAMES = { c: ["Tour de la Compagnie", "The Company's turn"], e: ["Tour des ennemis", "The enemies' turn"], b: ["Demi-tour du Boss", "The Boss's half-turn"] };
   const name = p => T(...NAMES[p]);
   const heroes = () => L.items.filter(i => isUnit(i) && i.kind[0] === "h" && i.state !== "dead");
@@ -63,7 +63,7 @@
   #tours .rw .tb[aria-pressed=true]{opacity:.5;text-decoration:line-through}
   #tours .go{font-weight:700}
   #tours label{display:flex;gap:7px;align-items:center}
-  body.lx-joueur #t-tours{display:none!important}
+  body:is(.lx-joueur,.lx-apercu) #t-tours{display:none!important}
   body.play .toast{bottom:84px;z-index:75}
   @media (max-width:700px){body.play #tours:not([hidden]){top:auto;bottom:74px;left:8px;max-width:calc(100vw - 16px);padding:7px 10px;gap:5px}#tours .nt{display:none}body.play .toast{bottom:auto;top:130px}}
   </style>`);

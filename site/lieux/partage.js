@@ -11,7 +11,7 @@
   const A = window.PorteursAuth;
   if (!A?.enabled) return;   // hors ligne : l'outil reste tel quel
   const LX = () => A.lieux;
-  const D = { cid: null, role: null, lid: null, unsubs: [], auth: null, sent: {}, applied: {}, pubT: null, moveT: null, pending: {}, closed: false };
+  const D = { cid: null, role: null, lid: null, unsubs: [], auth: null, sent: {}, applied: {}, pubT: null, moveT: null, pending: {}, closed: false, preview: false, stash: null };
   window.LieuxDirect = D;
   const TR = window.TOURS;   // le compteur de rounds (tours.js)
 
@@ -36,7 +36,10 @@
   .lx-live .dot{width:8px;height:8px;border-radius:50%;background:#ff6a5a;animation:lxpulse 1.4s infinite}
   @keyframes lxpulse{50%{opacity:.3}}
   .lx-who{margin-top:8px;display:grid;gap:4px;font-size:.85rem}
-  body.lx-joueur #m-prep,body.lx-joueur .filebtns,body.lx-joueur #t-edit,body.lx-joueur #t-new,body.lx-joueur #t-save,body.lx-joueur #t-reroll,body.lx-joueur #t-undo,body.lx-joueur #t-redo,body.lx-joueur #r-undo,body.lx-joueur #r-redo,body.lx-joueur #readybar{display:none!important}
+  body:is(.lx-joueur,.lx-apercu) :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu){display:none!important}
+  body:is(.lx-joueur,.lx-apercu) #name{pointer-events:none}
+  body.lx-joueur #lx-vue,body.lx-joueur #lx-vue-lbl{display:none}
+  #lx-vue{display:flex;width:100%;margin-bottom:4px}#lx-vue button{flex:1;padding:6px 8px;font:inherit}
   </style>`);
 
   /* ---------- petits outils ---------- */
@@ -58,7 +61,7 @@
 
   /* ---------- la bibliothèque ---------- */
   async function saveOnline(quiet) {
-    if (D.role === "joueur") return;
+    if (asPlayer()) return;
     flushDraft?.();
     try {
       const lid = await LX().save(L.lid || null, { ...L, lid: undefined });
@@ -167,6 +170,7 @@
   }
   async function closeMJ() {
     if (D.role !== "mj") return;
+    setView("mj");
     const cid = D.cid;
     await saveOnline(true);    // le lieu garde l'état de fin : positions, blessures
     await LX().close(cid).catch(() => { });
@@ -225,7 +229,10 @@
     D.applying = true; try { changed(); } finally { D.applying = false; }
     if (first) setTimeout(() => { window.dispatchEvent(new Event("resize")); window.V3?.on && V3.recenter?.(); }, 80);
   }
-  const myUnit = it => it && isUnit(it) && it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid;
+  // le pion d'un joueur : en direct, celui que le MJ a lié à son Porteur ; dans la vue joueur du MJ, tous les héros
+  const heroUnit = it => !!it.pid || (it.kind?.[0] === "h" && !!FIGS[it.kind]);
+  const myUnit = it => it && isUnit(it) && (D.role === "joueur" ? it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid : D.preview && heroUnit(it));
+  const asPlayer = () => D.role === "joueur" || D.preview;
   /* pendant le tour des ennemis et le demi-tour du Boss, le pion d'un joueur est bloqué. Sa réaction (une par round) ouvre, jusqu'à
      la fin de ce moment, ses jets d'attaque et un déplacement (Se tenir prêt, Bottes de grande foulée…) */
   const locked = () => TR.locked(D.auth?.tour);
@@ -247,14 +254,14 @@
   };
   // après chaque geste d'un joueur : tout ce qui n'est pas son pion revient comme le MJ l'a mis ; son pion part au MJ
   function guardJoueur() {
-    if (D.role !== "joueur" || !D.auth || D.applying) return;
+    if (!asPlayer() || !D.auth || D.applying) return;
     const auth = new Map(D.auth.items.map(i => [i.id, i]));
     let fixed = false;
     L.items = L.items.filter(it => { if (!auth.has(it.id)) { fixed = true; return false; } return true; });
     for (let k = 0; k < L.items.length; k++) {
       const it = L.items[k], a = auth.get(it.id);
       if (canMove(a)) {
-        if (it.x !== a.x || it.y !== a.y) { sendMove(it); if (locked()) D.reac.moved = true; }
+        if (it.x !== a.x || it.y !== a.y) { if (D.role === "joueur") { sendMove(it); if (locked()) D.reac.moved = true; } else { a.x = it.x; a.y = it.y; } }
         const keepXY = { x: it.x, y: it.y };
         if (JSON.stringify({ ...it, ...keepXY }) !== JSON.stringify({ ...a, ...keepXY })) { L.items[k] = { ...clone(a), ...keepXY }; fixed = true; }
       } else if (JSON.stringify(it) !== JSON.stringify(a)) { L.items[k] = clone(a); fixed = true; }
@@ -280,7 +287,7 @@
   /* ---------- les deux rôles ---------- */
   function stopDirect(silent) {
     D.unsubs.forEach(u => { try { u(); } catch (e) { } }); D.unsubs = [];
-    clearTimeout(D.pubT); D.cid = null; D.role = null; D.auth = null; D.reac = null; D.pending = {}; D.later = null;
+    clearTimeout(D.pubT); D.cid = null; D.role = null; D.auth = D.preview ? D.auth : null; D.reac = null; D.pending = {}; D.later = null;
     document.body.classList.remove("lx-joueur");
     document.querySelector(".lx-live")?.remove();
     if (!silent && location.hash.includes("direct/")) history.replaceState(null, "", location.pathname);
@@ -295,7 +302,7 @@
   /* ---------- branchements dans l'outil ---------- */
   const _changed = changed, _saveDraft = saveDraft;
   changed = function (...a) {
-    if (D.role === "joueur") guardJoueur();
+    if (asPlayer()) guardJoueur();
     const r = _changed.apply(this, a);
     if (D.role === "mj") { const k = TR.key(L.tour); if (k !== D.phaseKey) { D.phaseKey = k; D.phaseAt = Date.now(); } publishSoon(); }
     return r;
@@ -303,7 +310,7 @@
   // un joueur qui attrape un pion qui n'est pas le sien : le geste s'arrête tout de suite
   const _render = render;
   render = function (...a) {
-    if (D.role === "joueur" && D.auth && drag && (drag.move || drag.unit)) {
+    if (asPlayer() && D.auth && drag && (drag.move || drag.unit)) {
       const it = drag.move || drag.unit, a0 = D.auth.items.find(i => i.id === it.id);
       if (!myUnit(a0)) { if (a0) { it.x = a0.x; it.y = a0.y; it.z = a0.z; } if (typeof MOVE !== "undefined") MOVE = null; drag = null; }
       // son pion, hors de son tour : un clic ouvre encore la fiche, mais le pion ne part pas
@@ -314,10 +321,36 @@
     }
     return _render.apply(this, a);
   };
-  saveDraft = function (...a) { if (D.role === "joueur") return; return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien
+  saveDraft = function (...a) { if (D.role === "joueur") return; if (D.preview) { D.dirty = true; return; } return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien ; celui du MJ attend la fin de la vue joueur
   // une carte du MJ arrivée pendant un geste du joueur attend la fin du geste
   document.addEventListener("pointerup", () => { if (D.later && D.role === "joueur") setTimeout(() => { if (!drag && D.later) { const n = D.later; D.later = null; apply(n); } }, 0); }, true);
-  window.addEventListener("beforeunload", () => { if (D.role === "mj") flushDraft(); });
+  window.addEventListener("beforeunload", () => { const was = D.preview; setView("mj"); if (was || D.role === "mj") flushDraft(); });
+
+  /* ---------- vue MJ / vue joueur (⚙ Réglages) ----------
+     Vue joueur : la carte comme les joueurs la voient (sans les éléments cachés) et ce qu'ils peuvent y faire :
+     bouger les héros, lancer les dés, ouvrir les fiches. Aucun bouton qui modifie la carte. Le MJ y revient d'un clic. */
+  function setView(v) {
+    const on = v === "joueur";
+    if (on === D.preview || (on && D.role === "joueur")) return;
+    if (on) {
+      if (typeof flushDraft === "function" && draftT) flushDraft();
+      $$("[data-mode=play]").forEach(b => b.click());   // ferme l'écran de départ, le tiroir « Modifier la carte »
+      D.stash = L.items.filter(i => i.hidden); L.items = L.items.filter(i => !i.hidden);
+      if (SEL && !L.items.some(i => i.id === SEL)) SEL = null;
+      D.auth = clone(L); D.preview = true; D.dirty = false;
+    } else {
+      D.preview = false; D.auth = null;
+      L.items.push(...(D.stash || [])); D.stash = null;
+    }
+    document.body.classList.toggle("lx-apercu", on);
+    $$("#lx-vue [data-vue]").forEach(b => b.setAttribute("aria-pressed", b.dataset.vue === (on ? "joueur" : "mj")));
+    changed(false); TR?.draw?.();
+    if (!on && D.dirty) { D.dirty = false; saveDraft(); }
+  }
+  window.LieuxVue = setView;
+  $("#settings")?.querySelector(".sethd")?.insertAdjacentHTML("afterend", `<p class="setlbl" id="lx-vue-lbl" data-t="Vue de la carte|Map view">${T("Vue de la carte", "Map view")}</p>
+    <div class="seg" id="lx-vue" role="group" aria-labelledby="lx-vue-lbl"><button data-vue="mj" aria-pressed="true" data-t="🛡 MJ|🛡 GM">🛡 ${T("MJ", "GM")}</button><button data-vue="joueur" aria-pressed="false" data-t="🎲 Joueur|🎲 Player">🎲 ${T("Joueur", "Player")}</button></div>`);
+  $("#lx-vue")?.addEventListener("click", e => { const b = e.target.closest("[data-vue]"); if (b) setView(b.dataset.vue); });
 
   // boutons dans l'en-tête
   const fb = document.querySelector(".filebtns");
