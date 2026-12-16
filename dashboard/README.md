@@ -33,7 +33,7 @@ Stacks → Add stack → **Repository**:
 - Repository URL: `https://github.com/cedriclejeune/aspect`, reference `refs/heads/main`
 - Compose path: `dashboard/docker-compose.yml`
 - Environment variables: `PC_HELPER_URL` = `http://192.168.1.20:8765` (your PC's address), `HELPER_TOKEN` = the token from step 1.3
-- **GitOps updates: on**, mechanism **Polling**, interval **5m**. This is how the dashboard updates itself.
+- **Automatic updates** (called GitOps updates in some versions): **on**, mechanism **Polling**, interval **5m**. This is how the dashboard updates itself.
 
 Deploy, then open `http://<pi address>:8088`.
 

@@ -2,6 +2,7 @@
 services:
   porteurs-dashboard:
     build: .
+    pull_policy: build   # rebuild on every redeploy, so GitOps updates pick up code changes
     image: porteurs-dashboard
     container_name: porteurs-dashboard
     restart: unless-stopped
