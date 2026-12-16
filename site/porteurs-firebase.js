@@ -377,7 +377,7 @@
       // ma bibliothèque : les lieux que je peux modifier, sans leurs données (liste légère)
       onMine(cb) {
         return F.onSnapshot(F.query(c("lieux"), F.where("mjs", "array-contains", ME)), s => {
-          cb(s.docs.map(x => { const v = x.data(); return { id: x.id, nom: v.nom || "", maj: v.maj || "", w: v.w, h: v.h, n: v.n || 0, campagnes: v.campagnes || [], owner: v.owner }; })
+          cb(s.docs.map(x => { const v = x.data(); return { id: x.id, nom: v.nom || "", maj: v.maj || "", w: v.w, h: v.h, n: v.n || 0, campagnes: v.campagnes || [], owner: v.owner, fav: !!v.fav }; })
             .sort((a, b) => (b.maj || "").localeCompare(a.maj || "")));
         }, e => { console.warn("Porteurs: lieux", e?.code); cb([]); });
       },
@@ -387,9 +387,11 @@
         const id = lid || lid0(), ref = d("lieux", id);
         const prev = lid ? await F.getDoc(ref).catch(() => null) : null, pv = prev?.exists() ? prev.data() : null;
         const cids = pv?.campagnes || [];
-        await F.setDoc(ref, { owner: pv?.owner || ME, mjs: mjsFor(cids, pv?.mjs || [ME]), campagnes: cids, nom: lieu.name || "", w: lieu.w || 0, h: lieu.h || 0, n: (lieu.items || []).length, maj: now(), data: JSON.stringify(lieu) });
+        await F.setDoc(ref, { owner: pv?.owner || ME, mjs: mjsFor(cids, pv?.mjs || [ME]), campagnes: cids, nom: lieu.name || "", w: lieu.w || 0, h: lieu.h || 0, n: (lieu.items || []).length, maj: now(), fav: !!pv?.fav, data: JSON.stringify(lieu) });
         return id;
       },
+      // ★ favori : les lieux que le MJ veut retrouver vite dans 📂 Charger
+      async fav(lid, on) { await F.updateDoc(d("lieux", lid), { fav: !!on }); },
       async remove(lid) {
         const s = await F.getDoc(d("lieux", lid)); const cids = s.exists() ? (s.data().campagnes || []) : [];
         for (const cid of cids) if (MJ.has(cid)) await F.deleteDoc(d("campagnes", cid, "lieux", lid)).catch(() => { });

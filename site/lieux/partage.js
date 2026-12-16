@@ -35,6 +35,8 @@
   .lx-live button{font:inherit;font-size:.8rem;border:1px solid #fff8;background:none;color:#fff;border-radius:999px;padding:2px 10px;cursor:pointer}
   .lx-live .dot{width:8px;height:8px;border-radius:50%;background:#ff6a5a;animation:lxpulse 1.4s infinite}
   @keyframes lxpulse{50%{opacity:.3}}
+  #loadmenu .lmh{margin:8px 2px 2px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;opacity:.7}#loadmenu .lmh:first-child{margin-top:0}
+  #loadmenu .lx-star{font-size:1rem;line-height:1;padding:2px 8px}#loadmenu .lx-star[aria-pressed=true]{color:var(--braise,#d9822b);border-color:var(--braise,#d9822b)}
   .lx-who{margin-top:8px;display:grid;gap:4px;font-size:.85rem}
   body:is(.lx-joueur,.lx-apercu) :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu){display:none!important}
   body:is(.lx-joueur,.lx-apercu) #name{pointer-events:none}
@@ -61,14 +63,21 @@
 
   /* ---------- la bibliothèque ---------- */
   async function saveOnline(quiet) {
-    if (asPlayer()) return;
+    if (asPlayer() || !A.user || !A.lieux) return null;
+    if (D.saving) { await D.saving; return saveOnline(quiet); }   // deux clics rapides : un seul nouveau lieu
     flushDraft?.();
-    try {
-      const lid = await LX().save(L.lid || null, { ...L, lid: undefined });
-      L.lid = lid; D.lid = lid; saveDraft();
-      if (!quiet) toast(T("Lieu gardé dans ta bibliothèque en ligne.", "Location saved to your online library."));
-      return lid;
-    } catch (e) { console.warn(e); toast(T("La bibliothèque n'a pas pu garder ce lieu.", "The library couldn't save this location.")); return null; }
+    D.saving = (async () => {
+      try {
+        const lid = await LX().save(L.lid || null, { ...L, lid: undefined });
+        L.lid = lid; D.lid = lid; saveDraft();
+        // la copie de cet appareil retient aussi son lieu en ligne (pas de doublon à la mise en ligne)
+        const list = store.get("lieux.saved", []), i = list.findIndex(s => s.name === L.name);
+        if (i >= 0 && list[i].lid !== lid) { list[i].lid = lid; store.set("lieux.saved", list); }
+        if (!quiet) toast(T("Lieu gardé en ligne, dans ta bibliothèque.", "Location saved online, in your library."));
+        return lid;
+      } catch (e) { console.warn(e); toast(T("La bibliothèque en ligne n'a pas pu garder ce lieu (il reste sur cet appareil).", "The online library couldn't save this location (it stays on this device).")); return null; }
+    })();
+    try { return await D.saving; } finally { D.saving = null; }
   }
   function openLieu(lieu, lid) {
     L = clone(lieu); L.lid = lid; L.dabs = L.dabs || []; SEL = null; $("#name").value = L.name || "";
@@ -359,9 +368,73 @@
     fb.append(el(`<button class="tb" id="lx-open" title="${T("Ouvrir ce lieu aux joueurs d'une campagne, pour jouer le combat ensemble", "Open this location to a campaign's players, to play the battle together")}">📡 ${T("Ouvrir aux joueurs", "Open to players")}</button>`));
     $("#lx-lib").onclick = library;
     $("#lx-open").onclick = () => { if (D.role === "mj") closeMJ(); else openDialog(); };
-    // « 💾 Sauvegarder » garde aussi en ligne un lieu déjà dans la bibliothèque
-    $("#save")?.addEventListener("click", () => { if (L.lid && D.role !== "joueur") saveOnline(true); });
+    // « 💾 Sauvegarder » garde toujours le lieu en ligne (bibliothèque du compte) ; la copie sur cet appareil reste un secours
+    $("#save")?.addEventListener("click", async () => {
+      if (asPlayer()) return;
+      const cid = D.linkTo; D.linkTo = null;   // un lieu commencé depuis une campagne y est associé dès qu'il est gardé
+      if (!A.user) {
+        try { sessionStorage.setItem("lieux.saveAfterLogin", cid || "1"); } catch (e) { }
+        toast(T("Connecte-toi pour garder ce lieu en ligne.", "Sign in to save this location online."));
+        A.signIn().catch(() => toast(T("La connexion a échoué. Le lieu reste sur cet appareil.", "Sign-in failed. The location stays on this device.")));
+        return;
+      }
+      const lid = await saveOnline();
+      if (lid && cid) linkDialog(lid, cid);
+    });
+    ["#h-save", "#t-save", "#save"].forEach(q => { const b = $(q); if (b) b.title = T("Garder ce lieu en ligne, dans ta bibliothèque (et sur cet appareil)", "Save this location online, in your library (and on this device)"); });
   }
+
+  /* ---------- 📂 Charger : ★ favoris et lieux en ligne d'abord ---------- */
+  let ONLINE = null;
+  const lmRow = s => `<div class="lmrow"><button class="lm" data-olid="${esc(s.id)}"><span>${esc(s.nom || "…")}${s.id === L.lid ? ` <b>· ${T("ouvert", "open")}</b>` : ""}</span><span class="hint">${len(s.w)} × ${len(s.h)}, ${s.n} ${T("éléments", "items")} · ${fmt(s.maj)}${s.campagnes.length ? " · " + s.campagnes.map(campName).filter(Boolean).map(esc).join(", ") : ""}</span></button><button class="cj lx-star" data-fav="${esc(s.id)}" aria-pressed="${s.fav}" title="${s.fav ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites")}">${s.fav ? "★" : "☆"}</button></div>`;
+  function drawLoad() {
+    const m = $("#loadmenu"); if (!m || m.hidden || !A.user || !ONLINE) return;
+    m.querySelector(".lx-on")?.remove();
+    const favs = ONLINE.filter(s => s.fav), rest = ONLINE.filter(s => !s.fav);
+    const box = el(`<div class="lx-on"><p class="lmh">★ ${T("Favoris", "Favorites")}</p>${favs.length ? favs.map(lmRow).join("") : `<p class="hint">${T("Touche ☆ à côté d'un lieu pour le garder ici.", "Tap ☆ next to a location to keep it here.")}</p>`}
+      <p class="lmh">☁ ${T("En ligne", "Online")}</p>${rest.length ? rest.map(lmRow).join("") : `<p class="hint">${favs.length ? T("Tous tes lieux sont en favoris.", "All your locations are favorites.") : T("Aucun lieu en ligne. Clique sur 💾 Sauvegarder pour garder celui-ci.", "No online location. Click 💾 Save to keep this one.")}</p>`}</div>`);
+    // sur cet appareil : seulement ce qui n'est pas déjà en ligne
+    const local = store.get("lieux.saved", []), ids = new Set(ONLINE.map(s => s.id));
+    let shown = 0;
+    [...m.children].forEach(c => { const b = c.querySelector?.("[data-load]"); if (b) { const off = !!(local[+b.dataset.load]?.lid && ids.has(local[+b.dataset.load].lid)); c.hidden = off; if (!off) shown++; } else c.hidden = true; });
+    if (shown) box.append(el(`<p class="lmh">${T("Sur cet appareil seulement", "On this device only")}</p>`));
+    m.prepend(box);
+  }
+  $("#h-load")?.addEventListener("click", drawLoad);
+  $("#loadmenu")?.addEventListener("click", async e => {
+    const f = e.target.closest("[data-fav]");
+    if (f) {
+      e.stopPropagation();   // le menu reste ouvert (la ligne redessinée n'est plus dans le menu)
+      const s = ONLINE?.find(x => x.id === f.dataset.fav); if (!s) return;
+      s.fav = !s.fav; drawLoad();
+      LX().fav(s.id, s.fav).catch(() => { s.fav = !s.fav; drawLoad(); toast(T("Le favori n'a pas pu être gardé.", "Couldn't save the favorite.")); });
+      return;
+    }
+    const o = e.target.closest("[data-olid]"); if (!o) return;
+    $("#loadmenu").hidden = true; $("#h-load")?.setAttribute("aria-expanded", false);
+    if (await loadAndOpen(o.dataset.olid)) toast(T("Lieu ouvert.", "Location opened."));
+  });
+  A.ready.then(() => {
+    if (!A.user || !A.lieux) return;
+    let first = true;
+    LX().onMine(list => {
+      ONLINE = list; drawLoad();
+      if (!first) return; first = false;
+      // les lieux gardés seulement sur cet appareil montent en ligne (une seule fois : ils retiennent leur lieu en ligne)
+      const local = store.get("lieux.saved", []); let changedL = false;
+      (async () => {
+        for (const s of local) {
+          if (s.lid && list.some(x => x.id === s.lid)) continue;
+          const same = list.find(x => x.nom === (s.name || ""));
+          try { s.lid = same ? same.id : await LX().save(null, { ...s, lid: undefined }); changedL = true; } catch (e) { console.warn(e); }
+        }
+        if (changedL) store.set("lieux.saved", local);
+      })();
+    });
+    // revenu de la connexion demandée par 💾 : on garde le lieu en ligne
+    let after = null; try { after = sessionStorage.getItem("lieux.saveAfterLogin"); sessionStorage.removeItem("lieux.saveAfterLogin"); } catch (e) { }
+    if (after) setTimeout(async () => { const lid = await saveOnline(); if (lid && after !== "1") { await ready(); linkDialog(lid, after); } }, 300);
+  });
   new MutationObserver(() => { const b = $("#lx-open"); if (b) b.textContent = D.role === "mj" ? "⏹ " + T("Fermer le combat", "Close the battle") : "📡 " + T("Ouvrir aux joueurs", "Open to players"); })
     .observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
 
@@ -383,12 +456,6 @@
       $("#t-new")?.click();
     }
   }
-  // un lieu commencé depuis une campagne y est associé dès qu'il est gardé
-  document.addEventListener("click", e => {
-    if (!D.linkTo || !e.target.closest("#save,#h-save,#t-save")) return;
-    const cid = D.linkTo; D.linkTo = null;
-    setTimeout(async () => { const lid = await saveOnline(true); if (lid) linkDialog(lid, cid); }, 50);
-  }, true);
   window.addEventListener("hashchange", route);
   route();
 })();
