@@ -875,3 +875,63 @@ startI18n(); setHdr(); route(); initStore(); initSheets(); Carnet.init();
 })();
 
 document.addEventListener("click", e => { if (e.target.closest("[data-import-dm]")) { Sheets._asPlayer = false; importForm(); } });
+
+/* ---------- Lieux : la carte de Porteur sur la carte de combat ----------
+   Le manuel garde sur l'appareil (porteurs.lieux.pj) un résumé de chaque fiche visible : PV, Vitesse, Tests, Sauvegardes,
+   attaques, réserves, Blessures. Lieux (lieux/porteur.js) le lit pour la carte du pion lié au Porteur ; la fiche du manuel reste
+   la bonne. Les PV changés dans Lieux sur une fiche de cet appareil reviennent ici (porteurs.fiches). */
+const LIEUX_PJ = "porteurs.lieux.pj";
+function lieuxExport() {
+  try {
+    const out = allSheets().map(s => {
+      const p = normalize(clone(s.p)), t = totals(p), pool = pools(p, t), voc = G.byId[p.vocation], pt = portraitOf(p);
+      const max = Math.max(0, t.HP), m = LANG === "en" ? 1 : 2.5;   // Vitesse : mètres du manuel en pieds de Lieux (4 m = 10 ft)
+      return { id: p.id, nom: p.nom, joueur: s.joueur || "", kind: s.kind, voc: voc?.n || "", portrait: pt?.src || "", pj: !!pt?.pj,
+        pv: { actuel: p.pv.actuel ?? max, max, temp: num(p.pv.temp) }, cond: condition(p), spd: Math.round(t.SPD * m),
+        tests: { STR: t.STR, DEX: t.DEX, INT: t.INT, WIL: t.WIL }, saves: { STR: t.STRd, DEX: t.DEXd, INT: t.INTd, WIL: t.WILd }, vig: 10 + t.INT,
+        atk: attacks(p, t).map(a => ({ n: a.n, hit: num(a.hit), dmg: /\d+d\d+/.test(a.dmg) ? a.dmg : "", ab: a.ab, kw: a.kw || "" })),
+        sorts: pool.sorts ? [Math.max(0, pool.sorts - num(p.sorts.depense)), pool.sorts] : null,
+        ardeur: pool.ardeur ? [Math.max(0, pool.ardeur - num(p.ardeur.depense)), pool.ardeur] : null,
+        morts: { ok: p.morts.ok || 0, ko: p.morts.ko || 0 },
+        blessures: (p.blessures || []).map(w => (G.byId[w] || G.cards.find(c => c.n === w || c.id === w) || {}).n || w), maj: p.maj || "",
+        des: lieuxDice(p, t) };
+    });
+    const txt = JSON.stringify({ lang: LANG, at: Date.now(), pj: out });
+    if (localStorage.getItem(LIEUX_PJ)?.replace(/"at":\d+,/, "") !== txt.replace(/"at":\d+,/, "")) localStorage.setItem(LIEUX_PJ, txt);
+  } catch (e) { }
+}
+/* Les jets du lanceur de dés du manuel (dice.js) : ses options (attaques, effets, tests, sauvegardes) et les habiletés qui changent un jet
+   (Armes lourdes, Chance, Frappe ensorcelée…), avec leurs utilisations restantes. Lieux applique les mêmes règles. */
+function lieuxDice(p, t) {
+  if (typeof DiceUI === "undefined" || !DiceUI.FX) return null;
+  const has = id => p.vocation === id || equipped(p).some(c => c.id === id);
+  const opts = DiceUI.options(p).filter(o => o.kind !== "free").map(o => ({ key: o.key, kind: o.kind, n: o.n, sub: o.sub || "", hit: o.hit, dmg: o.dmg || [], dmod: o.dmod || 0,
+    twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "",
+    uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null }));
+  const fx = {};
+  Object.entries(DiceUI.FX).forEach(([k, id]) => {
+    if (!has(id)) return; const c = G.byId[id], u = usesOf(c, t), an = abilityName(c);
+    fx[k] = { id, n: c?.n || id, ab: an || c?.n || id, max: u ? u.max : null, left: u ? Math.max(0, u.max - usedOf(p, id)) : null };
+  });
+  const tw = fx.litanie && (G.powers || []).find(x => x.deck_id === DiceUI.FX.litanie && x.en === "Twist Fate");
+  if (tw) fx.litanie.twist = { n: tw.n, cost: num(tw.cost) };
+  return { opts, fx, ardeur: pools(p, t).ardeur - num(p.ardeur.depense), half: { STR: Math.floor(t.STR / 2), INT: Math.floor(t.INT / 2) }, INT: t.INT };
+}
+// les fiches changent (chargement, base en ligne, modification) : le résumé suit
+{ const r = refreshSheets, s = saveSoon;
+  refreshSheets = function () { r.apply(this, arguments); lieuxExport(); };
+  saveSoon = function () { s.apply(this, arguments); lieuxExport(); }; }
+// Lieux a changé les PV, les utilisations ou l'Ardeur d'une fiche de cet appareil : on reprend seulement ces champs, fiche par fiche.
+// Jamais de remplacement de la liste : une liste vidée ailleurs (déconnexion dans un autre onglet) ne doit pas retirer de fiche ici.
+addEventListener("storage", e => {
+  if (e.key !== "porteurs.fiches" || !e.newValue) return;
+  let list; try { list = JSON.parse(e.newValue); } catch (er) { return; }
+  if (!Array.isArray(list)) return;
+  let changed = false;
+  for (const q of list) {
+    const p = Sheets.local.find(x => x.id === q?.id); if (!p || !q.maj || (p.maj && q.maj <= p.maj)) continue;
+    p.pv = { ...(p.pv || {}), actuel: q.pv?.actuel ?? p.pv?.actuel ?? null }; p.uses = q.uses || p.uses; p.ardeur = { ...(p.ardeur || {}), depense: q.ardeur?.depense ?? p.ardeur?.depense ?? 0 };
+    p.maj = q.maj; delete Sheets.work[p.id]; changed = true;
+  }
+  if (changed) { saveLocal(); refreshSheets(); }
+});
