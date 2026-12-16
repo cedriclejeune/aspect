@@ -171,6 +171,7 @@
     let members = [];
     try { members = await C().members(cid); } catch (e) { }
     const who = uid => members.find(x => x.uid === uid);
+    const isMJof = uid => (C().data(cid)?.mjs || []).includes(uid);
     openSheet(`<h3 class="st">Inviter à « ${esc(c.nom)} »</h3>
       <p class="muted">Envoyez ce lien à vos joueurs. Ils se connectent avec Google, puis prennent un personnage libre ou en créent un. Chaque personnage n'appartient qu'à un seul compte.</p>
       <label class="field"><span>Lien d'invitation</span><input type="text" id="invLink" readonly value="${esc(linkOf(cid, jeton))}"></label>
@@ -180,9 +181,9 @@
       <div class="list">${sheets.map(s => { const u = s.uid ? who(s.uid) : null;
         return `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(s.p.nom)}</h3><span class="row" style="gap:6px">${s.uid
           ? `<span class="pill">${esc(u ? (u.nom || u.email) : s.uid === C().me ? "Vous" : (s.joueur || "Un joueur"))}</span>${s.uid === C().me ? "" : `<button class="btn ghost small" data-free="${esc(s.p.id)}">Libérer</button>`}`
-          : `<span class="pill secret">Libre</span>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
+          : `<span class="pill secret">Libre</span><button class="btn ghost small" data-take="${esc(s.p.id)}">Jouer</button>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
       <h2 class="sec">Joueurs · ${members.length}</h2>
-      <div class="list">${members.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.nom || x.email)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.email || "")}</span><button class="btn ghost small" data-kick="${esc(x.uid)}">Retirer</button></span></div></article>`).join("") || `<p class="empty">Personne n'a encore rejoint la campagne.</p>`}</div>`, body => {
+      <div class="list">${members.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.nom || x.email)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.email || "")}</span>${isMJof(x.uid) ? `<span class="pill">MJ</span><button class="btn ghost small" data-mj="${esc(x.uid)}" data-on="">Retirer MJ</button>` : `<button class="btn ghost small" data-mj="${esc(x.uid)}" data-on="1">Nommer MJ</button>`}<button class="btn ghost small" data-kick="${esc(x.uid)}">Retirer</button></span></div></article>`).join("") || `<p class="empty">Personne n'a encore rejoint la campagne.</p>`}</div>`, body => {
       const inp = body.querySelector("#invLink");
       body.querySelector("#invCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(inp.value); toast("Lien copié."); } catch (e) { inp.select(); toast("Sélectionnez le lien, puis copiez-le."); } });
       body.querySelector("#invNew").addEventListener("click", async () => {
@@ -191,8 +192,16 @@
       body.querySelectorAll("[data-free]").forEach(b => b.addEventListener("click", async () => {
         try { await C().release(b.dataset.free); toast("Personnage libéré."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être libéré."); }
       }));
+      body.querySelectorAll("[data-take]").forEach(b => b.addEventListener("click", async () => {
+        try { await C().claim(cid, b.dataset.take, joueurNom()); toast("Ce personnage est maintenant le vôtre."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être pris."); }
+      }));
       body.querySelectorAll("[data-detach]").forEach(b => b.addEventListener("click", async () => {
         try { await C().detach(cid, b.dataset.detach); toast("Porteur retiré de la campagne. Sa fiche est gardée."); closeSheet(); } catch (e) { toast("Le Porteur n'a pas pu être retiré."); }
+      }));
+      body.querySelectorAll("[data-mj]").forEach(b => b.addEventListener("click", async () => {
+        const on = !!b.dataset.on; b.disabled = true;
+        try { await C().setMJ(cid, b.dataset.mj, on); toast(on ? "Ce joueur est maintenant aussi MJ de la campagne." : "Ce joueur n'est plus MJ de la campagne."); closeSheet(); }
+        catch (e) { b.disabled = false; toast(on ? "Le joueur n'a pas pu être nommé MJ." : "Le rôle de MJ n'a pas pu être retiré."); }
       }));
       body.querySelectorAll("[data-kick]").forEach(b => b.addEventListener("click", async () => {
         try { await C().removeMember(cid, b.dataset.kick); toast("Joueur retiré de la campagne."); closeSheet(); } catch (e) { toast("Le joueur n'a pas pu être retiré."); }
