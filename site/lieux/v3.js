@@ -1630,6 +1630,12 @@ window.V3 = {
   on: false,
   canvas: () => renderer && renderer.domElement,
   ground(x, y) { return groundPt({ clientX: x, clientY: y }); },
+  // a map point (ft) at height h (scene units) → screen pixels, for effects drawn over the canvas
+  screen(x, y, h = 0) {
+    if (!renderer) return null;
+    const p = new THREE.Vector3(x, h, y).applyMatrix4(world.matrixWorld).project(camera), r = renderer.domElement.getBoundingClientRect();
+    return p.z > 1 ? null : { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+  },
   update() {
     if (!this.on) return;
     fit(false); syncTerrain(); syncItems(); { syncSea(); if (L.ground !== "roughsea") unbobShips(); const hadWind = ATM.wind; syncAtmo(); if (hadWind && !ATM.wind) calmTrees(); }

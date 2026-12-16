@@ -125,6 +125,7 @@
       else TR.spend(u, 1);
     }
     const txt = T(`${u.label} attaque ${t.label} (${o.n}) : ${hit ? (R.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${o.n}): ${hit ? (R.nat === 20 ? "critical!" : "hit") : "miss"}`);
+    if (!hit) pop(t, "miss");
     shout(txt, R.total, R.nat);
     if (!player()) { note(txt); changed(false); }
     if (!hit && TGT?.ao) aoDone(u);
@@ -145,6 +146,7 @@
     const hp = Math.max(0, hpOf(t) - (n - soak));
     t.hp = hp;
     if (pj) PJ().setHP(t, hp, tmp - soak);
+    pop(t, n - soak, soak, /critique|critical/i.test(txt || ""));
     if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
     note(txt); changed(false);
   }
@@ -209,6 +211,7 @@
     const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return true;
     const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v);
     if (inCombat()) TR.spend(u, 1);
+    if (!hit) pop(t, "miss");
     const txt = T(`${u.label} attaque ${t.label} (${a.name}) : ${hit ? (r.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${a.name}): ${hit ? (r.nat === 20 ? "critical!" : "hit") : "miss"}`);
     shout(txt, hid ? null : r.total, hid ? null : r.nat); note(txt); changed(false);
     if (hit && a.dmg) {
@@ -362,6 +365,7 @@
     if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
     if (g.k === "ao") aoAnswer(u.id);
+    if (g.k === "fx") { const t = byId(g.on); if (t && isUnit(t) && g.n === "miss") { pop(t, "miss"); changed(false); } }
     if (g.k === "zone" && Array.isArray(g.hits)) { for (const h of g.hits.slice(0, 40)) { const t = byId(h.on); if (t && isUnit(t)) hurtQuiet(t, Math.max(0, Math.min(999, +h.n || 0))); } note(String(g.txt || "").slice(0, 300)); changed(false); }
     if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
   }
@@ -387,6 +391,60 @@
     for (const j of js) if (!SEEN.has(j.id)) { SEEN.add(j.id); if (Date.now() - j.at < 15000) bigNote(j); }
   }
 
+  /* ---------- sur la carte, à côté de la cible : les dégâts en rouge, « Bloqué » sur un raté (vus par tous) ---------- */
+  const FXSEEN = new Set(), fxl = document.createElement("div"); fxl.id = "fxlayer"; document.body.append(fxl);
+  // n : dégâts (ou "miss"), soak : absorbés par les PV temporaires. Le MJ les range dans L.tour.fx, publié avec le combat.
+  function pop(t, n, soak = 0, crit = false, id) {
+    if (!t) return;
+    const f = { id: id || Math.random().toString(36).slice(2, 9), on: t.id, n, soak: soak || 0, crit: !!crit, at: Date.now() };
+    FXSEEN.add(f.id); play(f);
+    if (player()) { const by = TGT?.by || ZONE?.by; if (n === "miss" && by) send({ k: "fx", by, on: t.id, n: "miss", id: f.id }); return; }
+    if (L.tour) L.tour.fx = [...(L.tour.fx || []), f].slice(-12);
+  }
+  function playFx() {
+    for (const f of tour()?.fx || []) if (!FXSEEN.has(f.id)) { FXSEEN.add(f.id); if (Math.abs(Date.now() - f.at) < 10000) play(f); }
+  }
+  // où est le pion à l'écran (carte plate ou 2.5D) : son centre et son rayon en pixels
+  function spot(u) {
+    if (window.V3?.on && V3.screen) { const c = V3.screen(u.x, u.y, (u.z || 0) * .6 + 3.5); return c && { x: c.x, y: c.y, r: 26 }; }
+    const g = document.getElementById("mapg"), m = g?.getScreenCTM?.(); if (!m) return null;
+    const c = new DOMPoint(u.x * S, u.y * S).matrixTransform(m), e = new DOMPoint((u.x + R0(u)) * S, u.y * S).matrixTransform(m);
+    return { x: c.x, y: c.y, r: Math.max(10, Math.hypot(e.x - c.x, e.y - c.y)) };
+  }
+  function play(f) {
+    const u = byId(f.on); if (!u || (player() && u.hidden)) return;
+    const miss = f.n === "miss", hit = !miss && +f.n > 0;
+    const bits = [];
+    const ring = document.createElement("i"); ring.className = "fxr" + (hit ? "" : " fxg"); bits.push([ring, 0, 0, 600]);
+    const lab = document.createElement("b");
+    lab.className = "fxn" + (miss || !hit ? " fxb" : "") + (f.crit && hit ? " fxc" : "");
+    lab.innerHTML = miss ? `<span>🛡</span>${T("Bloqué", "Blocked")}` : hit ? `−${+f.n}${f.crit ? "!" : ""}` : (f.soak ? "" : "0");
+    if (lab.innerHTML) bits.push([lab, 1, -1, miss ? 1500 : 1800]);
+    if (f.soak) { const sk = document.createElement("b"); sk.className = "fxn fxs"; sk.textContent = `🛡 ${+f.soak}`; bits.push([sk, 1.1, .2, 1700]); }
+    for (const [el] of bits) fxl.append(el);
+    const anim = {
+      fxr: [{ transform: "translate(-50%,-50%) scale(.4)", opacity: .95 }, { transform: "translate(-50%,-50%) scale(1.7)", opacity: 0 }],
+      hit: [{ transform: "translate(-50%,-50%) scale(.3)", opacity: 0 }, { transform: "translate(-50%,-60%) scale(1.45)", opacity: 1, offset: .12 },
+            { transform: "translate(-50%,-70%) scale(1)", opacity: 1, offset: .28 }, { transform: "translate(-50%,-150%) scale(1)", opacity: 1, offset: .65 },
+            { transform: "translate(-50%,-230%) scale(.9)", opacity: 0 }],
+      crit: [{ transform: "translate(-50%,-50%) scale(.3) rotate(0)", opacity: 0 }, { transform: "translate(-50%,-60%) scale(1.8) rotate(-6deg)", opacity: 1, offset: .12 },
+             { transform: "translate(-46%,-70%) scale(1.15) rotate(4deg)", opacity: 1, offset: .2 }, { transform: "translate(-54%,-75%) scale(1.2) rotate(-3deg)", opacity: 1, offset: .28 },
+             { transform: "translate(-50%,-150%) scale(1.1) rotate(0)", opacity: 1, offset: .65 }, { transform: "translate(-50%,-230%) scale(1)", opacity: 0 }],
+      miss: [{ transform: "translate(-50%,-50%) scale(.5) rotate(0)", opacity: 0 }, { transform: "translate(-50%,-60%) scale(1.2) rotate(-10deg)", opacity: 1, offset: .12 },
+             { transform: "translate(-40%,-65%) scale(1) rotate(7deg)", opacity: 1, offset: .24 }, { transform: "translate(-50%,-70%) scale(1) rotate(0)", opacity: 1, offset: .36 },
+             { transform: "translate(-70%,-130%) scale(.95) rotate(-4deg)", opacity: 1, offset: .7 }, { transform: "translate(-90%,-180%) scale(.9) rotate(-8deg)", opacity: 0 }],
+    };
+    const kf = el => el === ring ? anim.fxr : el.classList.contains("fxs") ? anim.hit : miss ? anim.miss : f.crit && hit ? anim.crit : anim.hit;
+    const live = bits.map(([el, dx, dy, ms]) => ({ el, dx, dy, a: el.animate(kf(el), { duration: ms, easing: "ease-out", fill: "forwards" }) }));
+    const t0 = performance.now(), end = Math.max(...bits.map(b => b[3]));
+    const step = () => {
+      const p = spot(byId(f.on) || u);
+      for (const b of live) if (p) { b.el.style.left = (p.x + b.dx * p.r) + "px"; b.el.style.top = (p.y + b.dy * p.r) + "px"; }
+      if (performance.now() - t0 < end) requestAnimationFrame(step); else for (const b of live) b.el.remove();
+    };
+    step();
+  }
+
   /* ---------- les ronds sur la carte : deux actions et la réaction ---------- */
   function pipsSVG() {
     const t = tour(); if (!t?.log?.length) return "";
@@ -406,6 +464,7 @@
     const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
     if (g && ZONE) g.insertAdjacentHTML("beforeend", zoneSVG());
     if (inCombat()) showNew();
+    playFx();
     if (player()) for (const a of D().auth?.items || []) {
       if (!isUnit(a) || sideOf(a) !== "hero" || !D().mineUnit?.(a) || a.hp == null) continue;
       if (AUTHHP[a.id] !== undefined && AUTHHP[a.id] !== a.hp) PJ()?.setHP(byId(a.id) || a, a.hp);   // le MJ a changé ses PV : la fiche suit
@@ -532,6 +591,15 @@
   .cb-tgt h4{margin:10px 0 5px}.cb-hl{margin:0 0 6px;display:flex;gap:5px;flex-wrap:wrap}
   .cb-pill{font:.7rem Cinzel,serif;letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;border-radius:999px;padding:1px 8px;opacity:.85}
   .cb-pill.ok{color:#3f7a5a}.cb-pill.on{color:#b0702a}.cb-pill.ko{color:#a13a2c}
+  #fxlayer{position:fixed;inset:0;pointer-events:none;z-index:55;overflow:hidden}
+  #fxlayer>*{position:absolute;left:-999px;top:-999px;white-space:nowrap}
+  .fxn{font:900 32px/1 Georgia,"Times New Roman",serif;color:#e0241c;letter-spacing:.5px;-webkit-text-stroke:1.2px #3d0705;text-shadow:0 2px 0 #3d0705,0 0 14px rgba(224,36,28,.55),0 0 3px #fff8}
+  .fxn.fxc{font-size:44px;color:#ff2a14;text-shadow:0 2px 0 #3d0705,0 0 18px #ffb000,0 0 6px #fff}
+  .fxn.fxb{font-size:22px;color:#e9eef2;-webkit-text-stroke:1px #2c3540;text-shadow:0 2px 0 #2c3540,0 0 10px rgba(160,190,220,.7);display:flex;align-items:center;gap:4px}
+  .fxn.fxb span{font-size:26px;-webkit-text-stroke:0}
+  .fxn.fxs{font-size:20px;color:#7fb6ff;-webkit-text-stroke:1px #10294d;text-shadow:0 2px 0 #10294d,0 0 8px rgba(127,182,255,.6)}
+  .fxr{width:64px;height:64px;border-radius:50%;border:5px solid #e0241c;box-shadow:0 0 18px #e0241c,inset 0 0 12px #e0241c}
+  .fxr.fxg{border-color:#dbe6f0;box-shadow:0 0 14px #9fc0e0,inset 0 0 8px #9fc0e0}
   .cb-by{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0}.cb-by .nm{font-weight:700;min-width:80px}
   .cb-atk{font:inherit;font-size:.85rem;border:1px solid #8a1c1c;background:rgba(138,28,28,.08);border-radius:999px;padding:3px 10px;cursor:pointer;color:inherit}
   .cb-atk:hover{background:rgba(138,28,28,.2)}.cb-atk.far{opacity:.6;border-style:dashed}
@@ -616,6 +684,7 @@
     if (o.dmg?.length) { const g = o.dmg[0], crit = r.nat === 20; const r2 = await rollSpec({ label: o.n + T(" : dégâts", ": damage"), who: u, groups: [{ sides: g.f, n: g.n * (crit ? 2 : 1) }], mod: o.dmod || 0, kind: "damage" }); dmg = r2 ? Math.max(0, r2.total) : null; }
     Z.res = Z.hits.map(t => { const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v); return { u: t, hit, n: dmg == null ? null : hit ? dmg : Math.floor(dmg / 2) }; });
     const txt = T(`${u.label} lance ${o.n} : `, `${u.label} casts ${o.n}: `) + Z.res.map(x => `${x.u.label} ${x.hit ? T("touché", "hit") : T("raté", "miss")}${x.n != null ? ` (${x.n})` : ""}`).join(", ");
+    for (const x of Z.res) if (!x.hit && !x.n) pop(x.u, "miss");
     if (player()) send({ k: "zone", by: u.id, hits: Z.res.filter(x => x.n).map(x => ({ on: x.u.id, n: x.n })), txt });
     else { for (const x of Z.res) if (x.n) { const t = x.u; const hp = Math.max(0, hpOf(t) - x.n); hurtQuiet(t, x.n); } note(txt); changed(false); }
     shout(txt, r.total, r.nat); drawZ(); render();
@@ -623,6 +692,7 @@
   function hurtQuiet(t, n) {
     const pj = sideOf(t) === "hero" && PJ()?.pjOf(t), tmp = pj ? +pj.pv.temp || 0 : 0, soak = Math.min(tmp, n), hp = Math.max(0, hpOf(t) - (n - soak));
     t.hp = hp; if (pj) PJ().setHP(t, hp, tmp - soak);
+    pop(t, n - soak, soak);
     if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
   }
   zbox.addEventListener("click", e => {
@@ -638,5 +708,5 @@
     map.addEventListener("pointerdown", e => { if (!ZONE || ZONE.placed || ZONE.res) return; e.stopPropagation(); e.preventDefault(); ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); ZONE.placed = true; drawZ(); render(); }, true);
   }
 
-  window.LieuxCombat = { begin, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+  window.LieuxCombat = { begin, pop, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();

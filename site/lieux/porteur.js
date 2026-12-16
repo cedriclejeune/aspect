@@ -71,7 +71,7 @@
       if (o.weapon && o.ranged && fx.visee) out.push({ k: "visee", t: T("+2 au toucher", "+2 to hit") });
       if (!o.weapon && fx.pointFaible && half(p, "INT") > 0) out.push({ k: "pointFaible", t: T(`+${half(p, "INT")} au toucher, vise sa Défense la plus basse`, `+${half(p, "INT")} to hit, targets its lowest Defense`) });
     }
-    if (o.kind === "atk" && J.step === "dmg" && o.weapon) {
+    if (o.kind === "atk" && (J.step === "dmg" || J.step === "atk") && o.weapon && o.dmg.length) {
       if (!o.ranged && fx.frappe && p.des.INT > 0) out.push({ k: "frappe", t: T(`+${p.des.INT} dégâts (INT)`, `+${p.des.INT} damage (INT)`) });
       if (fx.colere && half(p, "STR") > 0) out.push({ k: "colere", t: T(`+${half(p, "STR")}d6 dégâts Radiants`, `+${half(p, "STR")}d6 Radiant damage`) });
     }
@@ -111,7 +111,7 @@
       const lbl = J.adv === 0 ? T("Normal · 1 d20", "Normal · 1 d20") : J.adv > 0 ? T(`Avantage · ${1 + J.adv} d20, le plus haut`, `Advantage · ${1 + J.adv} d20, keep highest`) : T(`Désavantage · ${1 - J.adv} d20, le plus bas`, `Disadvantage · ${1 - J.adv} d20, keep lowest`);
       h += `<div class="pj-advs ${J.adv > 0 ? "adv" : J.adv < 0 ? "dis" : ""}"><button data-jadv="-1"${J.adv <= -o.maxAdv ? " disabled" : ""} aria-label="${T("Vers le désavantage", "Toward disadvantage")}">−</button><span>${lbl}</span><button data-jadv="1"${J.adv >= o.maxAdv ? " disabled" : ""} aria-label="${T("Vers l'avantage", "Toward advantage")}">+</button></div>`;
     }
-    if ((J.step === "dmg" || J.step === "eff") && o.dmg.length > 1) h += `<div class="pj-hands">${o.dmg.map((d, i) => `<button data-jhands="${i}" aria-pressed="${J.hands === i}">${i ? T("Deux mains", "Two hands") : T("Une main", "One hand")} · ${d.n}d${d.f}</button>`).join("")}</div>`;
+    if ((J.step === "dmg" || J.step === "eff" || (J.step === "atk" && o.kind === "atk")) && o.dmg.length > 1) h += `<div class="pj-hands">${o.dmg.map((d, i) => `<button data-jhands="${i}" aria-pressed="${J.hands === i}">${i ? T("Deux mains", "Two hands") : T("Une main", "One hand")} · ${d.n}d${d.f}</button>`).join("")}</div>`;
     const lims = limits(p, o);
     if (lims.length) h += `<div class="pj-spec"><span class="h">${T("Habiletés spéciales", "Special abilities")}</span>` + lims.map(x => `<button class="pj-sb${J.use[x.k] ? " on" : ""}" data-juse="${x.k}" aria-pressed="${!!J.use[x.k]}"><i>${J.use[x.k] ? "✓" : ""}</i><span><b>${esc(fx[x.k].ab)}</b><small>${esc(x.t)}</small></span><em>${T(`reste ${fx[x.k].left}/${fx[x.k].max}`, `${fx[x.k].left}/${fx[x.k].max} left`)}</em></button>`).join("") + `</div>`;
     const notes = [];
@@ -122,7 +122,8 @@
     if (o.kind === "eff" && o.uses) notes.push(`<span class="${o.uses.left ? "on" : "off"}">${o.uses.left ? T(`une utilisation sera cochée (reste ${o.uses.left}/${o.uses.max})`, `one use will be ticked (${o.uses.left}/${o.uses.max} left)`) : T("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`);
     if (notes.length) h += `<div class="pj-fx">${notes.join("")}</div>`;
     if (J.step !== "dmg" && J.step !== "done") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
-    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code><button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
+    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code><button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? (o.dmg.length ? T("Attaquer (toucher + dégâts)", "Attack (hit + damage)") : T("Lancer l'attaque", "Roll attack")) : T("Lancer", "Roll")}</button></div>`;
+    if (J.hitRes && J.res !== J.hitRes) h += `<div class="pj-res ${J.hitRes.tone || ""}"><b>${J.hitRes.total}</b><span>${esc(J.hitRes.verdict)}</span></div>`;
     if (J.res) h += `<div class="pj-res ${J.res.tone || ""}"><b>${J.res.total}</b><span>${esc(J.res.verdict)}</span>${J.res.notes?.length ? `<small>${J.res.notes.map(esc).join(" · ")}</small>` : ""}</div>`;
     if (J.res?.rr?.length) h += `<div class="pj-rrl">${J.res.rr.map(r => `<button data-jrr="${r.k}"${r.off ? " disabled" : ""}>↻ ${esc(r.t)}</button>`).join("")}</div>`;
     return h + `</div>`;
@@ -171,7 +172,8 @@
       const R = d20Result(p, o, { nat: r.nat, vals: r.vals, mod, keep, notes: lim });
       R.rr = rerolls(p, o, R); J.res = R; J.use = { ...J.use, visee: false, pointFaible: false };
       if (J.tgt) { window.LieuxCombat?.attacked(u, o, R, J); if (R.hit === false) J.step = "done"; }
-      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; }
+      J.hitRes = null;
+      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; J.hitRes = R; renderSheet(); return go(u); }   // l'attaque et ses dégâts vont ensemble
       renderSheet(); return;
     }
     // dégâts ou effet
@@ -196,6 +198,7 @@
     const tg = J.tgt && J.step === "dmg" && window.LieuxCombat?.target(u);
     J.res = { total, verdict: o.heal ? T(`${total} PV récupérés.`, `${total} HP regained.`) : tg ? T(`${total} dégâts infligés à ${tg.label}${J.crit ? " (critique)" : ""}.`, `${total} damage dealt to ${tg.label}${J.crit ? " (critical)" : ""}.`) : T(`${total} dégâts${J.crit ? " (critique)" : ""}.`, `${total} damage${J.crit ? " (critical)" : ""}.`), tone: J.crit ? "crit" : "", notes, rr: [] };
     if (tg) { window.LieuxCombat.damaged(u, o, total, J.crit); J.tgt = null; J.step = "done"; }
+    else if (J.hitRes && J.step === "dmg") J.step = "atk";      // sans cible : le prochain clic est une nouvelle attaque
     J.use = {}; renderSheet();
   }
   async function reroll(u, k) {
@@ -219,7 +222,7 @@
     const N = d20Result(p, o, { ...R, nat, vals: nv, notes: [...R.notes, `${note} : ${onlyKept ? `1 → ${r.vals[0]}` : `${R.vals.join(", ")} → ${nv.join(", ")}`}`], [{ chance: "usedChance", expertise: "usedExpertise", twist: "usedTwist" }[k]]: true });
     N.rr = rerolls(p, o, N); J.res = N;
     if (J.tgt) window.LieuxCombat?.attacked(u, o, N, J);
-    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; } }
+    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; J.hitRes = N; renderSheet(); return go(u); } }
     renderSheet();
   }
 
