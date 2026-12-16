@@ -50,7 +50,7 @@ function init() {
   box.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   scene.background = new THREE.Color("#dccfb2");
-  scene.fog = new THREE.Fog("#dccfb2", 150, 420);
+  scene.fog = new THREE.Fog("#dccfb2", 1e5, 2e5);                 // no haze on the map unless Mist is chosen in the weather menu
   camera = new THREE.PerspectiveCamera(35, 1, 1, 2000);
   hemi = new THREE.HemisphereLight("#f6e7c8", "#3d3a2c", 1.15); scene.add(hemi);
   sun = new THREE.DirectionalLight("#ffe0b0", 2.1);
@@ -980,7 +980,7 @@ function syncAtmo() {
     if (!ATM.flash) { ATM.flash = new THREE.AmbientLight("#dfe8ff", 0); scene.add(ATM.flash); }
     ATM.next = performance.now() + 1500;
   } else if (ATM.flash) { scene.remove(ATM.flash); ATM.flash = null; }
-  scene.fog.near = a.mist ? 40 : (a.rain || a.snow) ? 110 : 150; scene.fog.far = a.mist ? 230 : (a.rain || a.snow) ? 340 : 420;
+  scene.fog.near = a.mist ? 40 : 1e5; scene.fog.far = a.mist ? 230 : 2e5;   // fog only with Mist
   light(HOUR, true);
 }
 function boltAt() {                          // a jagged white line from the sky to a point on the board
