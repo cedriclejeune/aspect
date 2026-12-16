@@ -183,6 +183,7 @@ textarea{min-height:92px;resize:vertical}
 .sheet .sh-abil .sbtn{flex-direction:column;gap:1px;padding:6px 2px}.sheet .sh-abil img{width:34px;height:34px}.sheet .sh-abil span{font-size:1.35rem}
 .sheet .sh-atk{display:flex;flex-direction:column;gap:5px}
 .sheet .sh-arow{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center}.sheet .sh-arow .nm{font-style:italic;font-weight:600}
+.sheet .sh-arow .sbtn.both{grid-column:span 2}
 .sheet .sh-arow .sbtn{min-width:96px}
 .sheet .sh-death{display:flex;align-items:center;gap:12px}.sheet .sh-death .wide{flex:1}
 .sheet .pips{display:flex;gap:4px;align-items:center}.sheet .pips i{width:13px;height:13px;border-radius:50%;border:2px solid #2f6b4a}.sheet .pips i.ko{border-color:#8a1c1c}
@@ -1077,8 +1078,9 @@ function sheetHTML(u) {
   o += `<h4>${T("Tests", "Checks")}</h4><div class="sh-abil">` + Object.keys(ABIL).map(k => `<button class="sbtn" data-roll="check" data-ab="${k}"><img src="symbols/${SYM[k]}.svg" alt=""><b>${abilName(k)}</b><span>${sgn(st[k])}</span></button>`).join("") + `</div>`;
   if (atks.length) {
     o += `<h4>${T("Attaques", "Attacks")}</h4><div class="sh-atk">` + atks.map((a, i) => `<div class="sh-arow"><span class="nm">${esc(a.name)}</span>` +
+      (a.hit != null && a.dmg && !a.heal ? `<button class="sbtn both" data-roll="hit" data-i="${i}">${T("Toucher", "To hit")} <span>${sgn(a.hit)}</span> · ${T("dégâts", "damage")} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` :   // l'attaque et ses dégâts vont ensemble
       (a.hit != null ? `<button class="sbtn" data-roll="hit" data-i="${i}">${T("Toucher", "To hit")} <span>${sgn(a.hit)}</span></button>` : "<i></i>") +
-      (a.dmg ? `<button class="sbtn" data-roll="dmg" data-i="${i}">${a.heal ? T("Soin", "Heal") : ""} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` : "<i></i>") + `</div>`).join("") + `</div>`;
+      (a.dmg ? `<button class="sbtn" data-roll="dmg" data-i="${i}">${a.heal ? T("Soin", "Heal") : ""} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` : "<i></i>")) + `</div>`).join("") + `</div>`;
   }
   if (u.state === "down") {
     const s = u.saves || { ok: 0, ko: 0 };
@@ -1152,7 +1154,10 @@ function diceClick(e, u) {
   if (r) {
     const st = statsOf(u), a = attacksOf(u)[+r.dataset.i], k = r.dataset.roll;
     if (k === "check") rollSpec(d20(T("test de ", "") + abilName(r.dataset.ab) + T("", " check"), st[r.dataset.ab], u, "check")).then(() => renderSheet());
-    if (k === "hit") rollSpec(d20(a.name + T(" : toucher", ": to hit"), a.hit, u, "attack")).then(() => renderSheet());
+    if (k === "hit") rollSpec(d20(a.name + T(" : toucher", ": to hit"), a.hit, u, "attack")).then(async r => {
+      // toucher puis dégâts d'un seul clic (pas de dégâts sur un 1 naturel ; un 20 double les dés)
+      if (r && a.dmg && !a.heal && r.nat !== 1) { const p = parseDice(a.dmg), c = r.nat === 20 ? 2 : 1; await rollSpec({ label: a.name + T(" : dégâts", ": damage") + (c > 1 ? T(" · critique", " · critical") : ""), who: u, groups: p.groups.map(g => ({ ...g, n: g.n * c })), mod: p.mod, kind: "damage" }); }
+      renderSheet(); });
     if (k === "dmg") { const p = parseDice(a.dmg); rollSpec({ label: a.name + (a.heal ? T(" : soin", ": healing") : T(" : dégâts", ": damage")), who: u, groups: p.groups, mod: p.mod, kind: "damage" }); }
     if (k === "death") { ADV = 0; rollSpec({ label: T("jet contre la mort", "death save"), who: u, groups: [{ sides: 20, n: 1, keep: null }], mod: 0, kind: "death" }); }
     if (k === "free") rollSpec({ label: "d" + r.dataset.s, who: null, groups: [{ sides: +r.dataset.s, n: 1 }], mod: 0, kind: "free" });
