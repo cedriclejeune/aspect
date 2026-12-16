@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta charset="utf-8">
 <title>Porteurs · Lieux</title>
+<!-- avant tout autre script : Firefox ignore une import map déclarée après le premier import() (celui de porteurs-firebase.js), et la vue 3D ne se charge plus -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
 <script src="../config.js"></script>
 <script src="../porteurs-firebase.js"></script>
 <script src="../porte.js"></script>
@@ -130,7 +132,7 @@ textarea{min-height:92px;resize:vertical}
 .saved button.l{background:none;border:0;color:var(--parchemin);cursor:pointer;text-align:left;padding:0;flex:1}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--roche);color:var(--parchemin);padding:8px 14px;border-radius:999px;font-size:.9rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
-.obstask{position:fixed;z-index:30;background:var(--roche);color:var(--parchemin);border:1px solid var(--braise);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.obstask{position:fixed;z-index:38;background:var(--roche);color:var(--parchemin);border:1px solid var(--braise);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .obstask p{margin:0 0 2px;font-size:.88rem}
 .obstask button{background:rgba(227,149,63,.1);color:var(--parchemin);border:1px solid rgba(227,149,63,.5);border-radius:8px;padding:6px 10px;text-align:left;cursor:pointer;font:inherit;font-size:.9rem}
 .obstask button:hover,.obstask button:focus-visible{background:rgba(227,149,63,.28)}
@@ -156,7 +158,7 @@ textarea{min-height:92px;resize:vertical}
 .dice details.edit summary{cursor:pointer;font-size:.82rem;color:var(--givre)}.dice details.edit{display:flex;flex-direction:column;gap:5px}
 
 /* the dice card, in the manual's style: parchment, ink border, gold band (red for a foe), Cinzel headings */
-.sheet{position:fixed;z-index:25;width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:#fbf6e9;color:#2b1d12;border:2px solid #2b1d12;border-radius:9px;box-shadow:0 14px 40px rgba(0,0,0,.55);font-family:'EB Garamond',Georgia,serif;font-size:17px;line-height:1.3}
+.sheet{position:fixed;z-index:37;width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:#fbf6e9;color:#2b1d12;border:2px solid #2b1d12;border-radius:9px;box-shadow:0 14px 40px rgba(0,0,0,.55);font-family:'EB Garamond',Georgia,serif;font-size:17px;line-height:1.3}
 .sheet .sh-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:10px;background:#b07d2b;color:#fbf6e9;padding:8px 40px 8px 14px;border-radius:7px 7px 0 0;cursor:move;user-select:none;touch-action:none}
 .sheet.enemy .sh-head{background:#8a1c1c}
 .sheet .sh-name{font-family:Cinzel,serif;font-weight:700;font-size:1.2rem;letter-spacing:.05em}
@@ -188,7 +190,7 @@ textarea{min-height:92px;resize:vertical}
 .sheet .sh-dice button{background:#fff8ea;border:1.5px solid #2b1d12;border-radius:7px;padding:3px;cursor:pointer}.sheet .sh-dice svg{width:100%;height:auto;display:block}
 .sheet .sh-edit{margin-top:10px}.sheet .sh-edit summary{cursor:pointer;font-family:Cinzel,serif;font-size:.8rem;color:#7a6648}
 .sheet .sh-st{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:6px 0}.sheet .sh-st label{display:flex;flex-direction:column;align-items:center;font-family:Cinzel,serif;font-size:.7rem}.sheet .sh-st input{width:100%;text-align:center}
-.sheet .sh-ed{display:grid;grid-template-columns:1fr 56px 84px 28px;gap:4px;margin-bottom:4px}.sheet .sh-ed button{border:1px solid #8a1c1c;background:none;color:#8a1c1c;border-radius:5px;cursor:pointer}
+.sheet .sh-ed{display:grid;grid-template-columns:minmax(0,1fr) 56px 84px 28px;gap:4px;margin-bottom:4px}.sheet .sh-ed button{border:1px solid #8a1c1c;background:none;color:#8a1c1c;border-radius:5px;cursor:pointer}
 .sheet .sh-note{font-size:.8rem;font-style:italic;color:#7a6648;margin:4px 0 0}
 .sheetbtn{margin-top:6px;width:100%}
 .sidehead{display:flex;justify-content:flex-end;margin-bottom:8px}
@@ -217,7 +219,7 @@ textarea{min-height:92px;resize:vertical}
 .setwrap{position:relative}
 .gear{background:none;border:1px solid var(--roche);border-radius:999px;width:32px;height:32px;cursor:pointer;color:var(--parchemin);font-size:1.05rem;line-height:1;padding:0}
 .gear[aria-expanded="true"]{border-color:var(--braise);color:var(--braise)}
-.settings{position:absolute;right:0;top:40px;z-index:30;width:260px;background:var(--ardoise);border:1px solid var(--roche);border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.settings{position:absolute;right:0;top:40px;z-index:38;width:260px;background:var(--ardoise);border:1px solid var(--roche);border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .sethd{margin:0 0 6px;font-family:var(--f-display);font-weight:700;letter-spacing:.12em;font-size:.85rem}
 .setlbl{margin:6px 0;color:var(--givre);font-size:.85rem}
 .themes{display:grid;gap:6px}
@@ -246,6 +248,7 @@ body.play.drawopen .toolbar{left:calc(50% - 180px)}
 .drawtitle{font-family:var(--f-display);font-weight:700;letter-spacing:.12em;color:var(--braise);font-size:.85rem}
 .drawtools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .drawer .lib{background:none;border:0;padding:0}
+#resizerow{flex-wrap:nowrap}.drawer #resizerow{margin-bottom:10px}
 .drawer .panel{margin-top:10px}
 
 /* measuring, free dice, and a big result the whole table can read */
@@ -425,7 +428,11 @@ button,.tb,.chip,[role=tab]{touch-action:manipulation}
       <span class="sep prepsep"></span><button class="tb" id="t-undo" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="tb" id="t-redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
       <button class="tb" id="t-new" title="Nouveau lieu : décrire, déposer une image, modèle" data-t="✦ Nouveau lieu|✦ New location">✦ Nouveau lieu</button><button class="tb" id="t-save" title="Garder ce lieu sur cet appareil, sous le nom écrit en haut" data-t="💾 Garder ce lieu|💾 Save this location">💾 Garder ce lieu</button>
       <button class="tb" id="t-reroll" data-t="Autre disposition|Reroll layout">Autre disposition</button>
-      <span class="morewrap"><button class="tb" id="t-more" aria-haspopup="true" aria-expanded="false" aria-controls="moremenu" title="Plus d'options">⋯</button><div id="moremenu" class="moremenu" hidden></div></span>
+      <span class="morewrap"><button class="tb" id="t-more" aria-haspopup="true" aria-expanded="false" aria-controls="moremenu" title="Plus d'options">⋯</button><div id="moremenu" class="moremenu" hidden><div class="row" id="resizerow" title="Taille de la carte : les éléments gardent leur place depuis le coin en haut à gauche">
+        <label for="rw" data-t="Largeur|Width">Largeur</label><input id="rw" type="number" style="width:64px">
+        <label for="rh" data-t="Hauteur|Height">Hauteur</label><input id="rh" type="number" style="width:64px">
+        <span class="hint" id="unit-r"></span>
+      </div></div></span>
     </div>
     <div class="mapbox"><div id="map3d" class="map3d" hidden aria-label="Carte en 2.5D"></div><div id="atmofx" aria-hidden="true"></div><div id="rolllog" class="rolllog" hidden aria-live="polite"></div><div id="sheet" class="sheet" hidden role="dialog" aria-label="Dés"></div><div id="bigroll" class="bigroll" hidden aria-live="polite"></div><div id="dicetray" class="dicetray" hidden><p class="trayhd" data-t="Dés libres|Free dice">Dés libres</p><div class="traydice"></div></div><svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carte du lieu"></svg></div>
     <p class="hint" id="hint3d" hidden data-t="Clic gauche : poser, choisir, déplacer (un pion montre le coût du trajet) · glisser le sol : déplacer la carte · clic droit sur un élément : le modifier · clic droit et glisser : tourner · molette : zoom. Au doigt : un doigt déplace un élément, deux doigts font glisser, tourner et zoomer la carte, un appui long ouvre la fiche d'un élément.|Left click: place, pick, move (a figure shows what the move costs) · drag the ground: slide the map · right-click an item: edit it · right-drag: turn · wheel: zoom. By touch: one finger moves an item, two fingers slide, turn and zoom the map, a long press opens an item's card.">Clic gauche : poser, choisir, déplacer · glisser le sol : déplacer la carte · clic droit sur un élément : le modifier · clic droit et glisser : tourner · molette : zoom. Au doigt : un doigt déplace un élément, deux doigts font glisser, tourner et zoomer la carte, un appui long ouvre la fiche d'un élément.</p>
@@ -1067,12 +1074,19 @@ function renderSheet(place) {
   }
   box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px";
 }
+// the card grew (editor opened, attack added): slide it up so its bottom stays on screen
+function fitSheet() {
+  const box = document.getElementById("sheet"); if (!SHEET || box.hidden) return;
+  SHEET.top = Math.max(8, Math.min(SHEET.top, innerHeight - box.getBoundingClientRect().height - 8));
+  box.style.top = SHEET.top + "px";
+}
 function wireSheet() {
   const box = document.getElementById("sheet");
   const who = () => SHEET && L.items.find(i => i.id === SHEET.id);
   box.addEventListener("click", e => {
     const u = who(); if (!u) return;
     if (e.target.closest("[data-close]")) { closeSheet(); return; }
+    if (e.target.closest("summary,[data-atkadd]")) setTimeout(fitSheet);
     diceClick(e, u);
   });
   box.addEventListener("input", e => { const u = who(); if (u && diceInput(e, u) === "hp") render(); });
@@ -1687,7 +1701,7 @@ const FIXED_SIZE = new Set(["boat", "ship", "drakkar", "carrack"]);
 const fixedSize = it => FIXED_SIZE.has(it?.kind);
 function keepSizes() { for (const it of L.items) if (fixedSize(it)) { it.w = KINDS[it.kind].w; it.h = KINDS[it.kind].h; delete it.zft; } }
 function render() {
-  keepSizes();
+  keepSizes(); sizeUI();
   const svg = $("#map"), W = L.w * S, H = L.h * S;
   if (FV.key !== W + "x" + H) Object.assign(FV, { key: W + "x" + H, s: 1, x: -12, y: -12, r: 0 });
   svg.setAttribute("viewBox", `${FV.x} ${FV.y} ${(W + 24) / FV.s} ${(H + 24) / FV.s}`);
@@ -1824,6 +1838,25 @@ function changed(lists = true, mapOnly = false) {
   saveDraft();
 }
 
+/* the size of the map on the table: the top-left corner stays put, so room is added (or cut) on the right and at the bottom.
+   What a smaller map would leave outside comes back to its edge */
+function sizeUI() {
+  for (const [q, v] of [["#rw", L.w], ["#rh", L.h]]) { const n = $(q); n.min = fromFt(20); n.max = fromFt(200); n.step = fromFt(5); if (document.activeElement !== n) n.value = fromFt(v); }
+  $("#unit-r").textContent = LANG === "en" ? "ft" : "m";
+}
+function resizeMap() {
+  const side = (q, old) => { const v = Number($(q).value); return v > 0 ? clamp(Math.round(toFt(v) / 5) * 5, 20, 200) : old; };
+  const w = side("#rw", L.w), h = side("#rh", L.h);
+  if (w !== L.w || h !== L.h) {
+    if (draftT) flushDraft();                                        // the resize is its own undo step
+    L.w = w; L.h = h; let n = 0;
+    for (const it of L.items) if (it.x > w || it.y > h) { it.x = Math.min(it.x, w); it.y = Math.min(it.y, h); if (isUnit(it)) snapUnit(it); n++; }
+    changed();
+    toast(T(`Carte : ${len(w)} × ${len(h)}.`, `Map: ${len(w)} × ${len(h)}.`) + (n ? T(` ${n} élément(s) ramené(s) au bord.`, ` ${n} item(s) brought back to the edge.`) : ""));
+  }
+  $("#rw").value = $("#mw").value = fromFt(w); $("#rh").value = $("#mh").value = fromFt(h);
+}
+
 /* ============ Map interaction ============ */
 function svgPoint(e) {
   const svg = $("#map"), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
@@ -1949,10 +1982,10 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 let draftT;
 function saveDraft() { clearTimeout(draftT); draftT = setTimeout(flushDraft, 400); }
 function flushDraft() { clearTimeout(draftT); draftT = null; store.set("lieux.draft", L); histCommit(); }
-/* undo history: one step per pause in editing (a whole drag is one step); the hour slider is not a step */
+/* undo history: one step per pause in editing (a whole drag is one step); the hour slider and the round counter are not steps */
 const HIST = [];
 let HPOS = -1;
-const snap = () => JSON.stringify({ ...L, hour: undefined });
+const snap = () => JSON.stringify({ ...L, hour: undefined, tour: undefined });
 function histReset() { HIST.length = 0; HIST.push(snap()); HPOS = 0; }
 function histCommit() {
   const s = snap();
@@ -1966,7 +1999,7 @@ function histGo(d) {
   const to = HPOS + d;
   if (to < 0 || to >= HIST.length) { toast(d < 0 ? T("Rien à annuler.", "Nothing to undo.") : T("Rien à rétablir.", "Nothing to redo.")); return; }
   HPOS = to;
-  const hour = L.hour; L = JSON.parse(HIST[HPOS]); if (hour != null) L.hour = hour;
+  const hour = L.hour, tour = L.tour; L = JSON.parse(HIST[HPOS]); if (hour != null) L.hour = hour; if (tour) L.tour = tour;
   if (SEL && !L.items.some(i => i.id === SEL)) SEL = null;
   if (SHEET && !L.items.some(i => i.id === SHEET.id)) closeSheet();
   drag = null; $("#name").value = L.name;
@@ -2101,6 +2134,7 @@ function start() {
   $("#brushes").onclick = $("#relief").onclick = e => { const b = e.target.closest("[data-brush]"); if (!b) return; BR = b.dataset.brush; paletteHTML(); };
   $("#tpls").onclick = e => { const b = e.target.closest("[data-tpl]"); if (!b) return; L = fromTemplate(b.dataset.tpl); SEL = null; $("#name").value = L.name; $("#mw").value = fromFt(L.w); $("#mh").value = fromFt(L.h); changed(); };
   wireItemBox($("#items")); wireItemBox($("#selbody"));
+  $("#rw").onchange = $("#rh").onchange = resizeMap;
   $("#photo").onchange = e => { const f = e.target.files[0]; if (!f) return; IMG = f; const img = $("#drop-img"); img.src = URL.createObjectURL(f); img.hidden = false; $("#drop-txt").textContent = f.name; $("#clear-photo").hidden = false; };
   $("#clear-photo").onclick = () => { IMG = null; $("#photo").value = ""; $("#drop-img").hidden = true; $("#clear-photo").hidden = true; $("#drop-txt").textContent = T("Dépose une image ici : croquis, photo, illustration (ou clique pour choisir)", "Drop an image here: sketch, photo, illustration (or click to choose)"); };
   $("#go").onclick = build;
@@ -2276,7 +2310,7 @@ function start() {
   const homes = new Map();
   const park = el => { if (!homes.has(el)) homes.set(el, { parent: el.parentNode, next: el.nextSibling }); };
   const unpark = el => { const h = homes.get(el); if (h && el.parentNode !== h.parent) h.parent.insertBefore(el, h.next && h.next.parentNode === h.parent ? h.next : null); };
-  const DRAW_TOOLS = ["#t-add", "#t-paint", "#t-reroll"], DRAW_BODY = ["#lib", "#addpanel", "#paintpanel", "#selpanel"];
+  const DRAW_TOOLS = ["#t-add", "#t-paint", "#t-reroll"], DRAW_BODY = ["#resizerow", "#lib", "#addpanel", "#paintpanel", "#selpanel"];
   let MODE = (() => { try { return localStorage.getItem("lieux.mode") || "play"; } catch (e) { return "play"; } })();
   const setDrawer = on => {
     on = on && MODE === "play";
@@ -2425,7 +2459,6 @@ function start() {
 }
 start();
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
 <script>
 {
   const setView = v => {
@@ -2623,6 +2656,7 @@ start();
   $("#t-loupe").onclick = e => { LOUPE = !LOUPE; e.currentTarget.setAttribute("aria-pressed", LOUPE); try { localStorage.setItem("lieux.loupe", LOUPE ? "1" : "0"); } catch (er) { } };
 }
 </script>
+<script src="tours.js"></script>
 <script src="partage.js"></script>
 <script type="module" src="v3.js"></script>
 </html>

@@ -13,6 +13,7 @@
   const LX = () => A.lieux;
   const D = { cid: null, role: null, lid: null, unsubs: [], auth: null, sent: {}, applied: {}, pubT: null, moveT: null, pending: {}, closed: false };
   window.LieuxDirect = D;
+  const TR = window.TOURS;   // le compteur de rounds (tours.js)
 
   /* ---------- styles ---------- */
   document.head.insertAdjacentHTML("beforeend", `<style>
@@ -156,6 +157,8 @@
         const it = L.items.find(i => i.id === iid); if (!it || it.pid !== p.pid) continue;
         if (drag && (drag.move === it || drag.unit === it)) continue;
         it.x = p.x; it.y = p.y; moved = true;
+        // hors du tour de la Compagnie, un joueur n'écrit que pour une réaction (les derniers gestes de son tour ont 0,8 s pour arriver)
+        if (TR.locked(L.tour) && Date.now() - (D.phaseAt || 0) > 800 && !L.tour.react?.[iid]) { L.tour.react = { ...(L.tour.react || {}), [iid]: true }; toast(T(`⚡ ${it.label} utilise sa réaction.`, `⚡ ${it.label} uses their reaction.`)); }
       }
       if (moved) changed(false, true);
     }));
@@ -202,7 +205,9 @@
       D.closed = false;
       try { sessionStorage.setItem("lx.vu." + cid + "|" + (v.depuis || ""), "1"); } catch (e) { }
       const first = !D.auth;
+      const was = TR.key(D.auth?.tour), now = TR.key(v.lieu?.tour);
       D.auth = v.lieu; D.pions = v.pions || {};
+      if (now && now !== was) TR.say(v.lieu.tour);
       const keep = drag ? L : null;
       const next = clone(v.lieu);
       // mes pions : une position que je viens de donner reste la mienne le temps que le MJ la reprenne
@@ -221,6 +226,25 @@
     if (first) setTimeout(() => { window.dispatchEvent(new Event("resize")); window.V3?.on && V3.recenter?.(); }, 80);
   }
   const myUnit = it => it && isUnit(it) && it.pid && D.mine?.has(it.pid) && D.pions?.[it.id] === it.pid;
+  /* pendant le tour des ennemis et le demi-tour du Boss, le pion d'un joueur est bloqué. Sa réaction (une par round) ouvre, jusqu'à
+     la fin de ce moment, ses jets d'attaque et un déplacement (Se tenir prêt, Bottes de grande foulée…) */
+  const locked = () => TR.locked(D.auth?.tour);
+  const reacting = iid => !!D.reac && D.reac.iid === iid && D.reac.key === TR.key(D.auth?.tour);
+  const canMove = a => myUnit(a) && (!locked() || reacting(a.id));
+  D.reacting = reacting; D.mineUnit = it => !!myUnit(it);
+  D.react = iid => {
+    const a = D.auth?.items.find(i => i.id === iid);
+    if (D.role !== "joueur" || !myUnit(a) || !locked() || D.auth.tour.react?.[iid] || reacting(iid)) return;
+    D.reac = { iid, key: TR.key(D.auth.tour), moved: false };
+    LX().move(D.cid, iid, D.pions[iid], a.x, a.y).catch(e => { console.warn("réaction", e?.code); });   // même place : le MJ voit que la réaction est prise
+    toast(T("Réaction : fais ton attaque depuis ta fiche, ou déplace ton pion une fois.", "Reaction: roll your attack from your sheet, or move your token once."));
+  };
+  const _diceClick = diceClick;
+  diceClick = function (e, u) {
+    const r = e.target.closest("[data-roll]");
+    if (D.role === "joueur" && locked() && r && (r.dataset.roll === "hit" || r.dataset.roll === "dmg") && !reacting(u.id)) { toast(T("Ce n'est pas ton tour. Pour attaquer, prends d'abord ta réaction ⚡.", "It isn't your turn. To attack, take your reaction ⚡ first.")); return true; }
+    return _diceClick.apply(this, arguments);
+  };
   // après chaque geste d'un joueur : tout ce qui n'est pas son pion revient comme le MJ l'a mis ; son pion part au MJ
   function guardJoueur() {
     if (D.role !== "joueur" || !D.auth || D.applying) return;
@@ -229,14 +253,14 @@
     L.items = L.items.filter(it => { if (!auth.has(it.id)) { fixed = true; return false; } return true; });
     for (let k = 0; k < L.items.length; k++) {
       const it = L.items[k], a = auth.get(it.id);
-      if (myUnit(a)) {
-        if (it.x !== a.x || it.y !== a.y) sendMove(it);
+      if (canMove(a)) {
+        if (it.x !== a.x || it.y !== a.y) { sendMove(it); if (locked()) D.reac.moved = true; }
         const keepXY = { x: it.x, y: it.y };
         if (JSON.stringify({ ...it, ...keepXY }) !== JSON.stringify({ ...a, ...keepXY })) { L.items[k] = { ...clone(a), ...keepXY }; fixed = true; }
       } else if (JSON.stringify(it) !== JSON.stringify(a)) { L.items[k] = clone(a); fixed = true; }
     }
     for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
-    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { L[k] = clone(D.auth[k]); fixed = true; }
+    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo", "tour"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
     if (fixed && drag && drag.move && !myUnit(D.auth.items.find(i => i.id === drag.move.id))) drag = null;
     return fixed;
   }
@@ -256,7 +280,7 @@
   /* ---------- les deux rôles ---------- */
   function stopDirect(silent) {
     D.unsubs.forEach(u => { try { u(); } catch (e) { } }); D.unsubs = [];
-    clearTimeout(D.pubT); D.cid = null; D.role = null; D.auth = null; D.pending = {}; D.later = null;
+    clearTimeout(D.pubT); D.cid = null; D.role = null; D.auth = null; D.reac = null; D.pending = {}; D.later = null;
     document.body.classList.remove("lx-joueur");
     document.querySelector(".lx-live")?.remove();
     if (!silent && location.hash.includes("direct/")) history.replaceState(null, "", location.pathname);
@@ -273,7 +297,7 @@
   changed = function (...a) {
     if (D.role === "joueur") guardJoueur();
     const r = _changed.apply(this, a);
-    if (D.role === "mj") publishSoon();
+    if (D.role === "mj") { const k = TR.key(L.tour); if (k !== D.phaseKey) { D.phaseKey = k; D.phaseAt = Date.now(); } publishSoon(); }
     return r;
   };
   // un joueur qui attrape un pion qui n'est pas le sien : le geste s'arrête tout de suite
@@ -282,6 +306,11 @@
     if (D.role === "joueur" && D.auth && drag && (drag.move || drag.unit)) {
       const it = drag.move || drag.unit, a0 = D.auth.items.find(i => i.id === it.id);
       if (!myUnit(a0)) { if (a0) { it.x = a0.x; it.y = a0.y; it.z = a0.z; } if (typeof MOVE !== "undefined") MOVE = null; drag = null; }
+      // son pion, hors de son tour : un clic ouvre encore la fiche, mais le pion ne part pas
+      else if (locked() && !(reacting(it.id) && !D.reac.moved) && (it.x !== a0.x || it.y !== a0.y || MOVE?.plan?.obstacle)) {
+        it.x = a0.x; it.y = a0.y; it.z = a0.z; it.hidden = a0.hidden; MOVE = null; drag = null;
+        toast(reacting(it.id) ? T("Ta réaction a déjà déplacé ton pion.", "Your reaction already moved your token.") : T("Ce n'est pas ton tour : ton pion est bloqué.", "It isn't your turn: your token is locked."));
+      }
     }
     return _render.apply(this, a);
   };

@@ -5,7 +5,7 @@ Le manuel de jeu (règles, cartes, bestiaire, campagnes, fiches) et l'outil **Li
 | Chemin | Quoi |
 |---|---|
 | `index.html`, `app.js`, `fiches.js`, `carnet.js`, `dice.js`, `carte.js`, `livre.js`, `regles.js`, `i18n.js`, `app.css` | Le manuel |
-| `lieux/` | L'éditeur de cartes de combat (three.js) ; `lieux/partage.js` : bibliothèque en ligne et combat en direct |
+| `lieux/` | L'éditeur de cartes de combat (three.js) ; `lieux/partage.js` : bibliothèque en ligne et combat en direct ; `lieux/tours.js` : compteur de rounds du MJ (surprise, demi-tour de Boss, réactions) |
 | `lieux-camp.js` | Onglet « Lieux » d'une campagne et annonce aux joueurs quand le MJ ouvre un combat |
 | `data/fr`, `data/en`, `art/`, `symbols/`, `fig/`, `version.json` | **Générés** à partir du dépôt par `outils/sync.py` : ne pas modifier à la main |
 | `config.js` | Clés de l'app Web Firebase et liste des MJ |

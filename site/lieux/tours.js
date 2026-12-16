@@ -1,0 +1,130 @@
+/* Lieux · compteur de rounds (règles, 6.1) : le MJ fait avancer le combat, la piste s'allonge d'une case à chaque round.
+   L.tour = { first: "c" | "e", surprise, boss, log: ["cbce", "c"], react: { <id du pion>: true } }
+     log : un texte par round, une lettre par moment joué : c = Compagnie, e = ennemis, b = demi-tour du Boss.
+     Le dernier caractère est le moment en cours. Un demi-tour de Boss coupe le camp des personnages : c, b, puis c reprend.
+     react : les réactions dépensées ; elles reviennent au début du tour de la Compagnie.
+   Marche sans connexion ; partage.js s'en sert pour verrouiller les pions des joueurs hors de leur tour. */
+"use strict";
+(() => {
+  const BOSSES = new Set(["e_kraken"]);          // les pions dont la carte d'Adversaire porte la mention Boss
+  const phase = t => t?.log?.length ? t.log[t.log.length - 1].slice(-1) : null;
+  const key = t => t?.log ? t.log.join("|") : "";
+  const player = () => window.LieuxDirect?.role === "joueur";
+  const NAMES = { c: ["Tour de la Compagnie", "The Company's turn"], e: ["Tour des ennemis", "The enemies' turn"], b: ["Demi-tour du Boss", "The Boss's half-turn"] };
+  const name = p => T(...NAMES[p]);
+  const heroes = () => L.items.filter(i => isUnit(i) && i.kind[0] === "h" && i.state !== "dead");
+
+  /* ---------- avancer et reculer ---------- */
+  function nextPhase(t) {           // { p, round } : ce qui vient après le moment en cours
+    const p = phase(t);
+    if (p === "b") return { p: "c", round: false };
+    const other = p === "c" ? "e" : "c";
+    return { p: other, round: other === t.first };
+  }
+  function enter(t, p, round) {
+    const from = phase(t);
+    if (round) t.log.push(p); else t.log[t.log.length - 1] += p;
+    if (p === "c" && from !== "b") t.react = {};
+  }
+  const halfDone = t => t.log[t.log.length - 1].includes("b");
+  function commit() { changed(false); }
+  function start(first, surprise, boss) { L.tour = { first, surprise, boss, log: [first], react: {} }; FORM = false; commit(); say(); }
+  function next() { const n = nextPhase(L.tour); enter(L.tour, n.p, n.round); commit(); say(); }
+  function half() { if (phase(L.tour) !== "c" || halfDone(L.tour)) return; enter(L.tour, "b", false); commit(); say(); }
+  function back() {
+    const l = L.tour.log; if (l.length === 1 && l[0].length === 1) return;
+    l[l.length - 1] = l[l.length - 1].slice(0, -1); if (!l[l.length - 1]) l.pop();
+    commit();
+  }
+  function say(t = L.tour) { if (t) toast(T("Round ", "Round ") + t.log.length + " · " + name(phase(t))); }
+  function note(t) {
+    const p = phase(t);
+    if (t.log.length > 1 || p !== t.first) return p === "c" ? "" : T("Les pions des joueurs sont bloqués. Réactions permises.", "Player tokens are locked. Reactions allowed.");
+    if (t.surprise) return p === "c" ? T("Surprise ! La Compagnie joue des tours complets.", "Surprise! The Company takes full turns.") : T("Surprise ! Les ennemis jouent des tours complets.", "Surprise! The enemies take full turns.");
+    return T("Premier à agir : une seule action chacun ce tour-ci.", "First to act: one action each this turn.");
+  }
+
+  /* ---------- le panneau ---------- */
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  #tours{display:none}
+  body.play #tours:not([hidden]){display:grid;gap:7px;position:fixed;left:18px;top:112px;z-index:33;width:max-content;max-width:min(430px,calc(100vw - 36px));box-sizing:border-box;background:var(--ardoise);color:var(--parchemin);border:1px solid var(--parchemin);border-radius:12px;padding:9px 12px;box-shadow:0 6px 20px rgba(0,0,0,.2);font-size:.9rem}
+  #tours .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  #tours .rn{font-family:var(--f-display);font-weight:700;letter-spacing:.1em;font-size:1.05rem}
+  #tours .ph{border-radius:999px;padding:1px 11px;color:#fff;font-size:.86rem}
+  #tours .c{background:#2f6b4a}#tours .e{background:#8a1c1c}#tours .b{background:#8a5c12}
+  #tours .track{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 4px}
+  #tours .rd{flex:0 0 auto;display:grid;gap:2px;justify-items:center;font-size:.72rem}
+  #tours .rd.now{font-weight:700}
+  #tours .sg{display:flex;gap:2px}
+  #tours .sg i{display:block;width:20px;height:12px;border-radius:3px;opacity:.55}#tours .sg i.b{width:10px}
+  #tours .sg i.on{opacity:1;outline:2px solid var(--braise);outline-offset:1px}
+  #tours .nt{margin:0;font-size:.82rem;color:var(--givre)}
+  #tours .rw{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  #tours .rw .tb[aria-pressed=true]{opacity:.5;text-decoration:line-through}
+  #tours .go{font-weight:700}
+  #tours label{display:flex;gap:7px;align-items:center}
+  body.lx-joueur #t-tours{display:none!important}
+  body.play .toast{bottom:84px;z-index:75}
+  @media (max-width:700px){body.play #tours:not([hidden]){top:auto;bottom:74px;left:8px;max-width:calc(100vw - 16px);padding:7px 10px;gap:5px}#tours .nt{display:none}body.play .toast{bottom:auto;top:130px}}
+  </style>`);
+  const box = document.createElement("div");
+  box.id = "tours"; box.hidden = true; box.setAttribute("role", "region"); document.body.append(box);
+  const btn = document.createElement("button");
+  btn.className = "tb"; btn.id = "t-tours"; btn.setAttribute("aria-controls", "tours"); $("#t-dice").after(btn);
+  let FORM = false, HIDE = false, sure = 0, shown = "";
+
+  function formHTML() {
+    const boss = L.items.some(i => BOSSES.has(i.kind) && i.state !== "dead");
+    return `<div class="hd"><span class="rn">${T("DÉBUT DU COMBAT", "START OF COMBAT")}</span></div>
+      <div class="rw">${T("Qui agit en premier ?", "Who acts first?")}</div>
+      <div class="rw"><label><input type="radio" name="tr-first" value="c" checked> ${T("La Compagnie", "The Company")}</label><label><input type="radio" name="tr-first" value="e"> ${T("Les ennemis", "The enemies")}</label></div>
+      <label><input type="checkbox" id="tr-sur"> ${T("Par surprise (tours complets au round 1)", "By surprise (full turns in round 1)")}</label>
+      <label><input type="checkbox" id="tr-boss"${boss ? " checked" : ""}> ${T("Il y a un Boss (un demi-tour par round)", "There is a Boss (one half-turn per round)")}</label>
+      <div class="rw"><button class="tb primary" data-tr="start">${T("Commencer le round 1", "Start round 1")}</button><button class="tb" data-tr="cancel">${T("Annuler", "Cancel")}</button></div>`;
+  }
+  function panelHTML(t) {
+    const p = phase(t), me = player(), n = nextPhase(t), nt = note(t), D = window.LieuxDirect;
+    const track = t.log.map((r, i) => { const last = i === t.log.length - 1;
+      return `<div class="rd${last ? " now" : ""}"><span class="sg">${[...r].map((s, k) => `<i class="${s}${last && k === r.length - 1 ? " on" : ""}" title="${esc(name(s))}"></i>`).join("")}</span><span>${i + 1}${i === 0 && t.surprise ? " !" : ""}</span></div>`; }).join("");
+    const hs = heroes().map(u => { const used = !!t.react?.[u.id] || !!D?.reacting?.(u.id), can = !me || (D.mineUnit(u) && p !== "c" && !used);
+      return `<button class="tb" data-react="${esc(u.id)}" aria-pressed="${used}"${can ? "" : " disabled"}>⚡ ${esc(u.label)}</button>`; }).join("");
+    return `<div class="hd"><span class="rn">ROUND ${t.log.length}</span><span class="ph ${p}">${name(p)}</span></div>
+      <div class="track">${track}</div>${nt ? `<p class="nt">${nt}</p>` : ""}
+      ${hs ? `<div class="rw" title="${T("Une réaction par round. Elle revient au début du tour de la Compagnie.", "One reaction per round. It comes back at the start of the Company's turn.")}"><span>${T("Réactions", "Reactions")}</span>${hs}</div>` : ""}
+      ${me ? "" : `<div class="rw"><button class="tb" data-tr="back" title="${T("Revenir au moment précédent", "Back to the previous moment")}" aria-label="${T("Reculer", "Back")}"${t.log.length === 1 && t.log[0].length === 1 ? " disabled" : ""}>◂</button>${t.boss && p === "c" && !halfDone(t) ? `<button class="tb" data-tr="half">½ Boss</button>` : ""}<button class="tb primary go" data-tr="next">${p === "b" ? T("Reprendre le tour de la Compagnie", "Resume the Company's turn") : (n.round ? "Round " + (t.log.length + 1) + " · " : "") + name(n.p)} ▸</button><button class="tb" data-tr="end">${sure ? T("Terminer ?", "End it?") : T("Fin", "End")}</button></div>`}`;
+  }
+  function draw() {
+    const t = L?.tour?.log?.length ? L.tour : null;
+    btn.textContent = "⏳ Rounds"; btn.setAttribute("aria-pressed", !!(t ? !HIDE : FORM));
+    const on = t ? !HIDE || player() : FORM && !player();
+    const html = !on ? "" : t ? panelHTML(t) : formHTML();
+    box.hidden = !on;
+    if (html === shown) return;                    // rien de neuf : on ne touche pas au formulaire en cours ni au défilement
+    shown = html; box.innerHTML = html;
+    const tr = box.querySelector(".track"); if (tr) tr.scrollLeft = tr.scrollWidth;
+  }
+  btn.onclick = () => { if (L.tour) HIDE = !HIDE; else FORM = !FORM; draw(); };
+  box.onclick = e => {
+    const r = e.target.closest("[data-react]");
+    if (r) {
+      if (player()) { window.LieuxDirect.react(r.dataset.react); draw(); return; }
+      const m = L.tour.react = { ...(L.tour.react || {}) }; if (m[r.dataset.react]) delete m[r.dataset.react]; else m[r.dataset.react] = true;
+      commit(); return;
+    }
+    const b = e.target.closest("[data-tr]"); if (!b || player()) return;
+    const a = b.dataset.tr;
+    if (a === "start") start(box.querySelector("[name=tr-first]:checked").value, $("#tr-sur").checked, $("#tr-boss").checked);
+    if (a === "cancel") { FORM = false; draw(); }
+    if (a === "next") next();
+    if (a === "half") half();
+    if (a === "back") back();
+    if (a === "end") {                             // un second clic confirme
+      if (!sure) { sure = setTimeout(() => { sure = 0; draw(); }, 3000); draw(); return; }
+      clearTimeout(sure); sure = 0; delete L.tour; commit(); toast(T("Combat terminé.", "Combat over."));
+    }
+  };
+  const _render = render;
+  render = function (...a) { const r = _render.apply(this, a); draw(); return r; };
+  window.TOURS = { phase, key, say, locked: t => !!phase(t) && phase(t) !== "c", draw };
+  draw();
+})();
