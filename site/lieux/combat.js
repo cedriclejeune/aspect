@@ -461,7 +461,7 @@
   const oRender = render;
   render = function (...a) {
     const r = oRender.apply(this, a);
-    const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
+    const g = !RENDER_QUICK && document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());     // a quick redraw keeps the map and what was added to it
     if (g && ZONE) g.insertAdjacentHTML("beforeend", zoneSVG());
     if (inCombat()) showNew();
     playFx();

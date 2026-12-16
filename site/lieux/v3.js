@@ -167,10 +167,14 @@ async function asData(url) {
   const p = fetch(url).then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })).catch(() => url);
   dataURLs.set(url, p); return p;
 }
-async function paintGround(svgText) {
+async function inlineArt(svgText) {             // pictures inside an SVG drawn onto a canvas must come as data
   const urls = [...new Set([...svgText.matchAll(/href="((?:sprites|forts|tiles)\/[^"]+)"/g)].map(m => m[1]))];
   const datas = await Promise.all(urls.map(asData));
   urls.forEach((u, i) => { svgText = svgText.split(`href="${u}"`).join(`href="${datas[i]}"`); });
+  return svgText;
+}
+async function paintGround(svgText) {
+  svgText = await inlineArt(svgText);
   const W = L.w * S + 24, H = L.h * S + 24, k = Math.min(3, 4096 / Math.max(W, H));
   const doc = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-12 -12 ${W} ${H}" width="${Math.round(W * k)}" height="${Math.round(H * k)}">${svgText}</svg>`;
   const img = new Image();
@@ -217,6 +221,39 @@ async function groundLoop() {
   groundBusy = true;
   do { groundAgain = false; await paintGround(buildMap(true, true).o); } while (groundAgain);
   groundBusy = false;
+  if (LIFT?.down) dropLift();                 // the ground now holds the item where it was put down
+}
+
+/* ---------- an item of the ground being dragged: it leaves the ground picture (repainted once, without it)
+   and rides on a little plane of its own that follows the pointer; it goes back into the ground on the drop ---------- */
+let LIFT = null;                              // { id, g, down }
+function liftItem(it) {
+  if (LIFT && LIFT.id !== it.id) dropLift();
+  if (LIFT?.down) { LIFT.down = false; window.LIFTED = it.id; groundKey = ""; groundLoop(); }     // picked up again before the ground was repainted
+  if (!LIFT) {
+    LIFT = { id: it.id, g: new THREE.Group(), down: false }; window.LIFTED = it.id;
+    LIFT.g.renderOrder = 6; world.add(LIFT.g);
+    groundKey = ""; groundLoop();                // the ground without it; the drop repaints it in its new place
+    const L0 = LIFT, { body } = drawItem(it), w = it.w * S, h = it.h * S, m = Math.max(w, h) * .25 + 20, W = w + 2 * m, H = h + 2 * m, k = Math.min(3, 2048 / Math.max(W, H));
+    inlineArt(DEFS + body).then(svg => {
+      const img = new Image(), url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${-W / 2} ${-H / 2} ${W} ${H}" width="${Math.round(W * k)}" height="${Math.round(H * k)}">${svg}</svg>`], { type: "image/svg+xml" }));
+      img.onload = () => {
+        URL.revokeObjectURL(url); if (LIFT !== L0) return;
+        const c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(W / S, H / S), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+        p.rotation.x = -Math.PI / 2; p.renderOrder = 6; L0.g.add(p); kick();
+      };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    });
+  }
+  LIFT.g.position.set(it.x, ((it.elev || 0) + groundFt(it.x, it.y)) * .6 + .06, it.y); LIFT.g.rotation.y = -it.rot * Math.PI / 180;
+}
+function dropLift() {
+  if (!LIFT) return;
+  world.remove(LIFT.g); LIFT.g.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+  LIFT = null; window.LIFTED = null; kick();
 }
 
 /* ---------- standing things ---------- */
@@ -1648,6 +1685,7 @@ window.V3 = {
   },
   update() {
     if (!this.on) return;
+    if (LIFT && !LIFT.down) { LIFT.down = true; window.LIFTED = null; }     // dropped: the plane stays until the ground is repainted with the item
     fit(false); syncTerrain(); syncItems(); { syncSea(); if (L.ground !== "roughsea") unbobShips(); const hadWind = ATM.wind; syncAtmo(); if (hadWind && !ATM.wind) calmTrees(); }
     if ((L.moon !== false) !== moonOn) { moonOn = L.moon !== false; light(HOUR, true); window.dispatchEvent(new CustomEvent("v3moon")); }
     if (!playing && L.hour != null && Math.abs(L.hour - HOUR) > .01) { light(L.hour); window.dispatchEvent(new CustomEvent("v3hour", { detail: HOUR })); }
@@ -1656,8 +1694,10 @@ window.V3 = {
     composeSoon();
     kick();
   },
+  // something being dragged: only the figures and the move line change, and an item of the ground rides on its own plane
+  figures(it) { if (!this.on) return; syncItems(); if (it && !tall(it.kind)) liftItem(it); kick(); },
   show(on) {
-    this.on = on; running = on; if (!on) abandonRoll();
+    this.on = on; running = on; if (!on) { abandonRoll(); dropLift(); }
     box.hidden = !on; document.getElementById("map").style.display = on ? "none" : "";
     if (on) { size(); fit(true); groundKey = ""; this.update(); }
   },

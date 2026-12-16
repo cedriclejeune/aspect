@@ -828,8 +828,17 @@ function unitDown(it) {
   MOVE = { u: it, from, plan: null, x0: it.x, y0: it.y, z0: it.z || 0, hid0: it.hidden };
   closeAsk(); changed(false);
 }
+/* the pointer fires many times per cell: plan again only when it reaches another cell, at most once a frame,
+   (render() then redraws just the figures in 3D: the ground under them has not changed) */
 function unitMove(pt) {
   const m = MOVE; if (!m) return;
+  const k = ckey(cellNear(pt.x, pt.y));
+  if (k === m.key) return;
+  m.pt = pt; m.key = k;
+  if (!m.raf) m.raf = requestAnimationFrame(() => unitStep(m));
+}
+function unitStep(m) {
+  m.raf = 0; const pt = m.pt; m.pt = null; if (!pt || MOVE !== m) return;     // the move was called off meanwhile
   m.plan = planMove(m.u, m.from, pt.x, pt.y);
   m.u.x = m.plan.end.cx; m.u.y = m.plan.end.cy; m.u.z = m.plan.z; m.u.hidden = false;
   render();
@@ -1646,6 +1655,7 @@ function buildMap(tex, noRules) {
   const marks = [];
   for (const it of [...L.items].sort((a, b) => KINDS[a.kind].z - KINDS[b.kind].z)) {
     if (tex && window.TALL3D && TALL3D(it.kind)) continue;
+    if (tex && window.LIFTED === it.id) continue;            // being dragged in 3D: it rides on its own plane
     const { body, cov } = drawItem(it);
     o += `<g data-id="${it.id}" transform="translate(${it.x * S},${it.y * S}) rotate(${it.rot})" style="cursor:${TOOL === "select" ? "grab" : "crosshair"}">${body}</g>`;
     if (cov && TAC && !tex && nearFig(it)) marks.push(shieldMark(it.x * S + it.w * S / 2 - 4, it.y * S - it.h * S / 2 + 4, cov === "full"));
@@ -1728,7 +1738,18 @@ function drawRules(ctx, k) {
 const FIXED_SIZE = new Set(["boat", "ship", "drakkar", "carrack"]);
 const fixedSize = it => FIXED_SIZE.has(it?.kind);
 function keepSizes() { for (const it of L.items) if (fixedSize(it)) { it.w = KINDS[it.kind].w; it.h = KINDS[it.kind].h; delete it.zft; } }
+/* while something is dragged, only it is redrawn: the whole map (flat SVG, 3D ground, rules) is rebuilt once, on the drop */
+let RENDER_QUICK = false;
+function quickFlat(it) {
+  const g = document.querySelector(`#mapg g[data-id="${it.id}"]`); if (!g) return false;
+  const tr = `translate(${it.x * S},${it.y * S}) rotate(${it.rot})`;
+  g.setAttribute("transform", tr); document.querySelectorAll("#mapg .selg").forEach(n => n.setAttribute("transform", tr));
+  return true;
+}
 function render() {
+  const dragged = drag?.move && drag.moved && !isUnit(drag.move) ? drag.move : null;
+  RENDER_QUICK = !!(window.V3?.on ? MOVE?.plan || dragged : dragged && quickFlat(dragged));
+  if (RENDER_QUICK) { if (window.V3?.on) V3.figures(dragged); return; }
   keepSizes(); sizeUI();
   const svg = $("#map"), W = L.w * S, H = L.h * S;
   if (FV.key !== W + "x" + H) Object.assign(FV, { key: W + "x" + H, s: 1, x: -12, y: -12, r: 0 });
@@ -1744,8 +1765,8 @@ function render() {
 }
 function selBox(it) {
   const w = it.w * S, h = it.h * S;
-  return `<g transform="translate(${it.x * S},${it.y * S}) rotate(${it.rot})" pointer-events="none"><rect x="${-w / 2 - 6}" y="${-h / 2 - 6}" width="${w + 12}" height="${h + 12}" fill="none" stroke="#e3953f" stroke-width="3" stroke-dasharray="10 6"/></g>` +
-    (fixedSize(it) ? "" : `<g transform="translate(${it.x * S},${it.y * S}) rotate(${it.rot})"><circle data-handle="1" cx="${w / 2 + 6}" cy="${h / 2 + 6}" r="11" fill="#e3953f" stroke="${ink}" stroke-width="2" style="cursor:nwse-resize"/></g>`);
+  return `<g class="selg" transform="translate(${it.x * S},${it.y * S}) rotate(${it.rot})" pointer-events="none"><rect x="${-w / 2 - 6}" y="${-h / 2 - 6}" width="${w + 12}" height="${h + 12}" fill="none" stroke="#e3953f" stroke-width="3" stroke-dasharray="10 6"/></g>` +
+    (fixedSize(it) ? "" : `<g class="selg" transform="translate(${it.x * S},${it.y * S}) rotate(${it.rot})"><circle data-handle="1" cx="${w / 2 + 6}" cy="${h / 2 + 6}" r="11" fill="#e3953f" stroke="${ink}" stroke-width="2" style="cursor:nwse-resize"/></g>`);
 }
 
 /* ============ Panels ============ */
@@ -1928,7 +1949,10 @@ function onMove(e) {
     it.w = clamp(Math.round(Math.abs(lx) * 2), 1, 200); it.h = clamp(Math.round(Math.abs(ly) * 2), 1, 200); render();
   }
 }
-function onUp(e) { if (drag?.unit) { unitUp(e); return; } if (drag && (drag.move?.moved || drag.resize)) { if (drag.move) drag.move.fixed = true; changed(false); } else if (drag?.paint) saveDraft(); drag = null; lastDab = null; }
+function onUp(e) { if (MOVE?.raf) { cancelAnimationFrame(MOVE.raf); unitStep(MOVE); }     // the last cell reached counts, before the drop is judged
+  if (drag?.unit) { unitUp(e); return; }
+  const d = drag; drag = null; lastDab = null;     // the drag is over before the full redraw
+  if (d && ((d.move && d.moved) || d.resize)) { if (d.move) d.move.fixed = true; changed(false); } else if (d?.paint) saveDraft(); }
 function paint(pt) {
   const r = Number($("#bsize").value) * 2.5;
   if (lastDab && Math.hypot(lastDab.x - pt.x, lastDab.y - pt.y) < r * .5) return;
