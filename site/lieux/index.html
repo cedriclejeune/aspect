@@ -2382,7 +2382,7 @@ function start() {
   scr.addEventListener("drop", e => { $("#dropzone").classList.remove("over"); const f = e.dataTransfer.files?.[0]; if (f) { e.preventDefault(); if (!takeImg(f)) toast(T("Ce fichier n'est pas une image lisible ici.", "That file isn't an image this page can read.")); } });
   document.addEventListener("paste", e => { if (!startOpen()) return; const f = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type)); if (f && takeImg(f)) e.preventDefault(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && startOpen() && $("#settings").hidden) setStart(false); });
-  $$("[data-mode]").forEach(b => b.onclick = () => { const m = b.dataset.mode; if (m === "play") { setStart(false); setMode1("play"); } else if (MODE === "play") { setMode1("prep"); setStart(true); } else setStart(true); });
+  $$("[data-mode]").forEach(b => b.onclick = () => { const m = b.dataset.mode; if (m === "play") { setStart(false); setMode1("play"); } else { setStart(false); if (MODE !== "prep") setMode1("prep"); } })   // Préparer : toujours l'éditeur, jamais l'écran « nouveau lieu »;
   $("#t-edit").onclick = () => setDrawer(true);
   $("#t-drawclose").onclick = () => setDrawer(false);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawopen") && !SHEET && !document.getElementById("obstask") && $("#settings").hidden) setDrawer(false); });
@@ -2399,7 +2399,7 @@ function start() {
   const loadMenu = () => { const list = store.get("lieux.saved", []);
     $("#loadmenu").innerHTML = list.length ? list.map((s, i) => `<div class="lmrow"><button class="lm" data-load="${i}"><span>${esc(s.name)}</span><span class="hint">${len(s.w)} × ${len(s.h)}, ${s.items.length} ${T("éléments", "items")}</span></button><button class="cj" data-json="${i}" title="${T("Copier le JSON de ce lieu, pour l'importer ailleurs", "Copy this location's JSON, to import it elsewhere")}">${T("Copier JSON", "Copy JSON")}</button></div>`).join("") : `<p class="hint">${T("Aucun lieu gardé. Clique sur 💾 Sauvegarder pour garder celui-ci.", "No saved location. Click 💾 Save to keep this one.")}</p>`; };
   $("#h-save").onclick = () => $("#save").click();
-  $("#h-new").onclick = () => $("#m-prep").click();          // Préparer, on its start screen, from either mode
+  $("#h-new").onclick = () => setStart(true);                // the new-map start screen, from either mode
   $("#h-load").onclick = e => { e.stopPropagation(); const on = $("#loadmenu").hidden; if (on) loadMenu(); $("#loadmenu").hidden = !on; $("#h-load").setAttribute("aria-expanded", on); };
   $("#loadmenu").onclick = e => { const j = e.target.closest("[data-json]"); if (j) { e.stopPropagation(); copyJSON(store.get("lieux.saved", [])[+j.dataset.json]); return; } const b = e.target.closest("[data-load]"); if (!b) return; openSaved(+b.dataset.load); $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); };
   document.addEventListener("click", e => { if (!$("#loadmenu").hidden && !e.target.closest(".loadwrap")) { $("#loadmenu").hidden = true; $("#h-load").setAttribute("aria-expanded", false); } });
