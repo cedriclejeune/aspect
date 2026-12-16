@@ -9,6 +9,7 @@
 <script src="../config.js"></script>
 <script src="../porteurs-firebase.js"></script>
 <script src="../porte.js"></script>
+<script src="../des-jeux.js"></script>
 
 <meta name="claude:search" content="A battle-map maker for a French tabletop RPG. Describe a place or pick a template, then place trees, walls, towers and boats from a sidebar onto a hex or square grid. The map can be seen as a tilted 2.5D diorama in three.js, with ink-drawn pieces standing on the ground, shadows and parallax, or as a flat plan. Similar to a dungeon map editor or a virtual tabletop terrain tool.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2681,6 +2682,17 @@ start();
   /* ---- the loupe can be turned off in the settings ---- */
   $("#settings").insertAdjacentHTML("beforeend", `<p class="setlbl" data-t="Écran tactile|Touchscreen">${T("Écran tactile", "Touchscreen")}</p><button class="tb" id="t-loupe" aria-pressed="${LOUPE}"><span data-t="🔍 Loupe sous le doigt|🔍 Loupe under the finger">${T("🔍 Loupe sous le doigt", "🔍 Loupe under the finger")}</span></button>`);
   $("#t-loupe").onclick = e => { LOUPE = !LOUPE; e.currentTarget.setAttribute("aria-pressed", LOUPE); try { localStorage.setItem("lieux.loupe", LOUPE ? "1" : "0"); } catch (er) { } };
+
+  /* ---- the dice set: the same choice as the manual's dice roller, kept on this device ---- */
+  if (window.DES_JEUX) {
+    $("#themes").insertAdjacentHTML("afterend", `<p class="setlbl" data-t="Dés|Dice">${T("Dés", "Dice")}</p><div id="dsets" class="themes"></div>`);
+    const paintSets = () => { const cur = DES_JEUX.get(); $("#dsets").innerHTML = DES_JEUX.SETS.map(x => `<button data-set="${x.id}" aria-pressed="${x === cur}" title="${esc(T(x.s[0], x.s[1]))}"><span class="sw"><i style="width:22px;background:${x.sw}"></i></span>${esc(T(x.n[0], x.n[1]))}</button>`).join(""); };
+    $("#dsets").onclick = e => { const b = e.target.closest("[data-set]"); if (!b) return; DES_JEUX.choisir(b.dataset.set); paintSets(); };
+    document.addEventListener("langchange", paintSets);
+    window.addEventListener("storage", e => { if (e.key === "porteurs.reglages") paintSets(); });   // chosen in the manual, in another tab
+    $("#t-gear").addEventListener("click", paintSets);
+    paintSets();
+  }
 }
 </script>
 <script src="tours.js"></script>

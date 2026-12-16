@@ -1269,28 +1269,52 @@ function dieShape(sides) {
   return DIE_GEO[sides] = { geo, faces, corners, hullFaces };
 }
 const faceTex = new Map();
-function numberTex(sides, face, faces, col) {
-  const key = sides + ":" + face.value + ":" + col;
+// the dice set chosen in the manual (../des-jeux.js): heroes' and free dice wear it; enemies' dice stay red, so the table shows who rolled
+const dieSet = col => col !== "enemy" && window.DES_JEUX ? DES_JEUX.get() : null;
+function numberTex(sides, face, faces, col, set, glow) {
+  const key = sides + ":" + face.value + ":" + col + ":" + (set ? set.id : "") + (glow ? ":glow" : "");
   if (faceTex.has(key)) return faceTex.get(key);
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"), [bg, ink] = DIE_COL[col];
-  x.fillStyle = bg; x.fillRect(0, 0, 128, 128);
-  x.fillStyle = ink; x.textAlign = "center"; x.textBaseline = "middle";
+  const x = c.getContext("2d"), [bg, ink] = set ? (sides === 20 ? set.d20 : set.d) : DIE_COL[col];
+  if (glow) { x.fillStyle = "#000"; x.fillRect(0, 0, 128, 128); }            // the glow map: only the numbers shine
+  else if (set) DES_JEUX.paintFace(x, 128, set, bg, face.value * 7 + sides);
+  else { x.fillStyle = bg; x.fillRect(0, 0, 128, 128); }
+  x.textAlign = "center"; x.textBaseline = "middle";
+  const m = set && !glow ? set.m : {}, put = (txt, px, py, fs) => {               // a number with the set's finish: engraved, outlined, carved or glowing
+    x.font = `700 ${fs}px Cinzel,Georgia,serif`;
+    if (m.engrave) { x.fillStyle = "rgba(255,255,255,.45)"; x.fillText(txt, px + 1.2, py + 1.2); }
+    if (m.clear) { x.strokeStyle = "rgba(10,40,70,.75)"; x.lineWidth = Math.max(2, fs * .09); x.lineJoin = "round"; x.strokeText(txt, px, py); }
+    if (m.grain) { x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 2; }
+    if (m.glow) { x.shadowColor = ink; x.shadowBlur = fs * .25; }
+    x.fillStyle = ink; x.fillText(txt, px, py); x.shadowBlur = 0;
+  };
   const tri = face.verts.length === 3;
   if (sides === 4) {
     // a d4 shows its result at the top corner: near each corner, the number of the face opposite it
     for (const q of face.verts) {
       const opp = faces.find(f => !f.verts.some(w => w.distanceTo(q) < 1e-4));
       const d = q.clone().sub(face.c), u = d.dot(face.t) / (2 * face.R) * .98, v = d.dot(face.b) / (2 * face.R) * .98;
-      x.save(); x.translate(64 + u * 128 * .62, 64 - v * 128 * .62); x.rotate(Math.atan2(u, v)); x.font = "700 30px Georgia,serif"; x.fillText(opp.value, 0, 2); x.restore();
+      x.save(); x.translate(64 + u * 128 * .62, 64 - v * 128 * .62); x.rotate(Math.atan2(u, v)); put(opp.value, 0, 2, 30); x.restore();
     }
   } else {
     const n = face.value, big = sides === 6 ? 64 : tri ? 40 : 50;
-    x.font = `700 ${n > 9 ? big * .85 : big}px Georgia,serif`; x.fillText(n, 64, tri ? 70 : 66);
-    if (n === 6 || n === 9) x.fillRect(64 - big * .22, (tri ? 70 : 66) + big * .42, big * .44, 4);
+    put(n, 64, tri ? 70 : 66, n > 9 ? big * .85 : big);
+    x.fillStyle = ink; if (n === 6 || n === 9) x.fillRect(64 - big * .22, (tri ? 70 : 66) + big * .42, big * .44, 4);
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   faceTex.set(key, t); return t;
+}
+let diceEnv = null;
+function dieMats(s, sh, col) {
+  const set = dieSet(col);
+  if (!set) return sh.faces.map(f => new THREE.MeshStandardMaterial({ map: numberTex(s, f, sh.faces, col), roughness: .45, metalness: .05 }));
+  if (!diceEnv) try { const et = new THREE.CanvasTexture(DES_JEUX.envCanvas()); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.PMREMGenerator(renderer); diceEnv = pm.fromEquirectangular(et).texture; pm.dispose(); et.dispose(); } catch (e) { diceEnv = false; }
+  return sh.faces.map(f => {
+    const o = { map: numberTex(s, f, sh.faces, col, set), roughness: set.m.r, metalness: set.m.mt, envMap: diceEnv || null, envMapIntensity: set.m.env };
+    if (set.m.clear) o.transparent = true;
+    if (set.m.glow) Object.assign(o, { emissive: new THREE.Color(0xffffff), emissiveMap: numberTex(s, f, sh.faces, col, set, true), emissiveIntensity: set.m.glow });
+    return new THREE.MeshStandardMaterial(o);
+  });
 }
 async function physics() {
   if (PHYS) return PHYS;
@@ -1415,7 +1439,7 @@ async function roll(sides, who, aim, keep) {
   let dx = L.w / 2 - ox, dz = L.h / 2 - oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   const jit = () => Math.random() - .5;
   sides.forEach((s, i) => {
-    const sh = dieShape(s), mats = sh.faces.map(f => new THREE.MeshStandardMaterial({ map: numberTex(s, f, sh.faces, col), roughness: .45, metalness: .05 }));
+    const sh = dieShape(s), mats = dieMats(s, sh, col);
     const mesh = new THREE.Mesh(sh.geo, mats); mesh.scale.setScalar(DIE_R); mesh.castShadow = true; mesh.receiveShadow = true; diceRoot.add(mesh);
     const shape = s === 6 ? new PHYS.Box(new PHYS.Vec3(.6 * DIE_R, .6 * DIE_R, .6 * DIE_R))
       : new PHYS.ConvexPolyhedron({ vertices: sh.corners.map(q => new PHYS.Vec3(q.x * DIE_R, q.y * DIE_R, q.z * DIE_R)), faces: sh.hullFaces });
@@ -1519,7 +1543,7 @@ function celebrate() {
   const glow = new THREE.PointLight("#ffd36b", 0, 40, 1.6); diceRoot.add(glow);
   CEL = {
     t: 0, calm, sparks, glow, N, P: Array.from({ length: N }, () => ({ life: 0 })), next: 0, burstT: 0, sprites: [], rings: [],
-    dice: hits.map((d, i) => ({ d, base: d.mesh.position.clone(), q: d.mesh.quaternion.clone(), seed: i * 1.7, em: d.mesh.material.map(m => m.emissive.clone()) })),
+    dice: hits.map((d, i) => ({ d, base: d.mesh.position.clone(), q: d.mesh.quaternion.clone(), seed: i * 1.7, em: d.mesh.material.map(m => [m.emissive.clone(), m.emissiveIntensity, m.emissiveMap]) })),
     label: diceLabel && { s: diceLabel, y: diceLabel.position.y, sc: diceLabel.scale.clone() },
   };
   if (!calm) for (const c of CEL.dice) { ring(c.base, 0); ring(c.base, .18); burst(c.base.clone().setY(c.base.y + 4), 140, Math.random()); }
@@ -1554,7 +1578,7 @@ function stepCelebration(dt, t) {
     m.position.set(c.base.x, c.base.y + up * (6 + Math.sin(T * 2.6 + c.seed) * .7), c.base.z);
     if (!C.calm) m.quaternion.copy(c.q).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), up * (T * 2.2 + Math.sin(T * 1.3) * .4)));
     const flash = T < end ? (.55 + .45 * Math.sin(T * (C.calm ? 4 : 14))) * (1 - fall) : 0, hue = (T * .35 + c.seed) % 1;
-    for (const mt of m.material) { mt.emissive.setHSL(hue, 1, .5); mt.emissiveIntensity = flash * .9; }
+    for (const mt of m.material) { if (mt.emissiveMap) { mt.emissiveMap = null; mt.needsUpdate = true; } mt.emissive.setHSL(hue, 1, .5); mt.emissiveIntensity = flash * .9; }
   }
   if (C.label) { const k = 1 + up * (.25 + Math.sin(T * 7) * .08); C.label.s.position.y = C.label.y + up * 7; C.label.s.scale.set(C.label.sc.x * k, C.label.sc.y * k, 1); }
   const top = C.dice[0].d.mesh.position;
@@ -1594,7 +1618,7 @@ function stepCelebration(dt, t) {
 }
 function endCelebration() {
   const C = CEL; if (!C) return; CEL = null;
-  for (const c of C.dice) { c.d.mesh.position.copy(c.base); c.d.mesh.quaternion.copy(c.q); c.d.mesh.material.forEach((m, i) => { m.emissive.copy(c.em[i]); m.emissiveIntensity = 1; }); }
+  for (const c of C.dice) { c.d.mesh.position.copy(c.base); c.d.mesh.quaternion.copy(c.q); c.d.mesh.material.forEach((m, i) => { const [e, k, map] = c.em[i]; m.emissive.copy(e); m.emissiveIntensity = k; if (m.emissiveMap !== map) { m.emissiveMap = map; m.needsUpdate = true; } }); }
   if (C.label && C.label.s.parent) { C.label.s.position.y = C.label.y; C.label.s.scale.copy(C.label.sc); }
   for (const o of C.sprites) { diceRoot.remove(o.s); o.s.material.dispose(); }
   for (const o of C.rings) { diceRoot.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); }

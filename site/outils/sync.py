@@ -25,7 +25,7 @@ for d in ("data/fr", "data/en", "art", "symbols", "fig"):
         if p.is_file():
             files[p.relative_to(SITE).as_posix()] = sha(p)
 
-app_files = [SITE / f for f in ("index.html", "app.js", "fiches.js", "carnet.js", "dice.js", "carte.js", "lieux-camp.js", "livre.js", "i18n.js", "app.css")]
+app_files = [SITE / f for f in ("index.html", "app.js", "fiches.js", "carnet.js", "des-jeux.js", "dice.js", "carte.js", "lieux-camp.js", "livre.js", "i18n.js", "app.css")]
 app = hashlib.sha1(b"".join(p.read_bytes() for p in app_files)).hexdigest()[:12] if all(p.exists() for p in app_files) else PREV.get("app")
 
 git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True).stdout.strip()
