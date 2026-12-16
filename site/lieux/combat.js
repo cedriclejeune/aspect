@@ -169,7 +169,7 @@
   }
   function optsOf(a) {
     const pj = PJ()?.pjOf(a);
-    if (pj?.des) return pj.des.opts.filter(o => o.kind === "atk").map(o => ({ key: o.key, n: o.n, hit: o.hit, o }));
+    if (pj?.des) return pj.des.opts.filter(o => o.kind === "atk" && !zoneOf(o)).map(o => ({ key: o.key, n: o.n, hit: o.hit, o }));
     return attacksOf(a).map((x, i) => ({ key: "b" + i, n: x.name, hit: x.hit, o: { n: x.name, kw: x.kw || "", weapon: true } })).filter(x => x.hit != null);
   }
   function targetHTML(t, full) {
@@ -245,6 +245,8 @@
   };
   const oClick = diceClick;
   diceClick = function (e, u) {
+    const zj = e.target.closest("[data-jopen]");
+    if (zj && sideOf(u) === "hero" && zoneOf(PJ()?.pjOf(u)?.des?.opts.find(x => x.key === zj.dataset.jopen)) && zoneStart(u, zj.dataset.jopen)) return true;
     const hr = e.target.closest("[data-roll=hit]");
     if (hr && !player() && inCombat() && sideOf(u) === "enemy" && etgt(u)) { mjAttack(u, +hr.dataset.i); return true; }
     const b = e.target.closest("[data-aim]");
@@ -360,6 +362,7 @@
     if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
     if (g.k === "ao") aoAnswer(u.id);
+    if (g.k === "zone" && Array.isArray(g.hits)) { for (const h of g.hits.slice(0, 40)) { const t = byId(h.on); if (t && isUnit(t)) hurtQuiet(t, Math.max(0, Math.min(999, +h.n || 0))); } note(String(g.txt || "").slice(0, 300)); changed(false); }
     if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
   }
 
@@ -401,6 +404,7 @@
   render = function (...a) {
     const r = oRender.apply(this, a);
     const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
+    if (g && ZONE) g.insertAdjacentHTML("beforeend", zoneSVG());
     if (inCombat()) showNew();
     if (player()) for (const a of D().auth?.items || []) {
       if (!isUnit(a) || sideOf(a) !== "hero" || !D().mineUnit?.(a) || a.hp == null) continue;
@@ -540,6 +544,8 @@
   #aobox{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:60;width:min(460px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #8a1c1c;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.9rem}
   #aobox p{margin:4px 0}#aobox .ao-by{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}#aobox .ao-by>span{font-weight:700}
   #aobox button{font:inherit;font-size:.82rem;border:1px solid #8a1c1c;background:none;border-radius:999px;padding:2px 10px;cursor:pointer;color:inherit}#aobox .ao-w{font-size:.82rem;opacity:.85}
+  #zonebox{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #d9822b;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.9rem}
+  #zonebox p,#zonebox ul{margin:5px 0}#zonebox button{font:inherit;font-size:.82rem;border:1px solid #d9822b;background:none;border-radius:999px;padding:3px 11px;cursor:pointer;color:inherit;margin-right:5px}#zonebox .pri{background:#d9822b;color:#1b120a}
   #journal{position:fixed;right:12px;top:112px;z-index:39;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 200px);overflow:auto;background:var(--ardoise);color:var(--parchemin);border:1px solid var(--parchemin);border-radius:12px;padding:9px 12px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:.85rem}
   #journal .jh{display:flex;justify-content:space-between;align-items:center}#journal .jn{margin:4px 0 8px;font-size:.78rem;color:var(--givre)}
   #journal .jl{list-style:none;margin:0;padding:0;display:grid;gap:5px}
@@ -549,6 +555,88 @@
   #journal .a button{font:inherit;font-size:.72rem;border:1px solid var(--roche);background:none;color:inherit;border-radius:999px;padding:1px 8px;cursor:pointer}
   #journal .a input{width:52px;font:inherit;font-size:.78rem}
   </style>`);
+
+  /* ---------- les habiletés de zone (6.6, 9.4) : un gabarit posé sur la carte ----------
+     Lancées depuis la carte du Porteur (bouton « Toucher » d'un sort de zone). Un seul jet, comparé à la Défense de chaque créature
+     effleurée par le gabarit ; un seul jet de dégâts, la moitié en cas d'échec. Alliés compris, sauf « créatures choisies ». */
+  function zoneOf(o) {
+    const m = String(o?.kw || "").match(/(Cube|Sphère|Sphere|Cône|Cone|Ligne|Line|Cylindre|Cylinder|Émanation|Emanation)\s+(\d+)/); if (!m) return null;
+    const size = LANG !== "en" ? +m[2] / .4 : +m[2];      // les cartes donnent des mètres en français, des pieds en anglais
+    const shape = { Cube: "cube", "Sphère": "sphere", Sphere: "sphere", "Cône": "cone", Cone: "cone", Ligne: "line", Line: "line", Cylindre: "sphere", Cylinder: "sphere", "Émanation": "aura", Emanation: "aura" }[m[1]];
+    return { shape, size, chosen: /choisies|chosen/i.test(o.kw || "") };
+  }
+  let ZONE = null;          // { by, key, o, z, pt, hits }
+  // la distance d'un point au gabarit (0 dedans) : un pion est touché dès qu'il est effleuré
+  function inZone(Z, u) {
+    const c = byId(Z.by), r = R0(u), px = u.x, py = u.y, z = Z.z, pt = Z.pt;
+    if (z.shape === "sphere") return Math.hypot(px - pt.x, py - pt.y) <= z.size + r;
+    if (z.shape === "aura") return u !== c && Math.hypot(px - c.x, py - c.y) <= z.size + r + R0(c);
+    if (z.shape === "cube") { const h = z.size / 2; return Math.abs(px - pt.x) <= h + r && Math.abs(py - pt.y) <= h + r; }
+    const dx = pt.x - c.x, dy = pt.y - c.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    const along = (px - c.x) * ux + (py - c.y) * uy, side = Math.abs(-(px - c.x) * uy + (py - c.y) * ux);
+    if (u === c || along < -r || along > z.size + r) return false;
+    return z.shape === "line" ? side <= 2.5 + r : side <= Math.max(0, along) / 2 + r;
+  }
+  function zoneSVG() {
+    if (!ZONE?.pt) return "";
+    const Z = ZONE, c = byId(Z.by), z = Z.z, pt = Z.pt, st = `fill="rgba(217,130,43,.28)" stroke="#d9822b" stroke-width="3" stroke-dasharray="8 5" pointer-events="none"`;
+    let o = "";
+    if (z.shape === "sphere") o = `<circle cx="${pt.x * S}" cy="${pt.y * S}" r="${z.size * S}" ${st}/>`;
+    else if (z.shape === "aura") o = `<circle cx="${c.x * S}" cy="${c.y * S}" r="${(z.size + R0(c)) * S}" ${st}/>`;
+    else if (z.shape === "cube") o = `<rect x="${(pt.x - z.size / 2) * S}" y="${(pt.y - z.size / 2) * S}" width="${z.size * S}" height="${z.size * S}" ${st}/>`;
+    else { const dx = pt.x - c.x, dy = pt.y - c.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, L2 = z.size, w = z.shape === "line" ? 2.5 : L2 / 2;
+      const P = (a, b) => `${((c.x + ux * a - uy * b) * S).toFixed(1)},${((c.y + uy * a + ux * b) * S).toFixed(1)}`;
+      o = z.shape === "line" ? `<polygon points="${P(0, -w)} ${P(L2, -w)} ${P(L2, w)} ${P(0, w)}" ${st}/>` : `<polygon points="${P(0, 0)} ${P(L2, -w)} ${P(L2, w)}" ${st}/>`; }
+    for (const u of Z.hits || []) o += `<circle cx="${u.x * S}" cy="${u.y * S}" r="${(R0(u) + .6) * S}" fill="none" stroke="#b5432f" stroke-width="4" pointer-events="none"/>`;
+    return o;
+  }
+  const zbox = document.createElement("div"); zbox.id = "zonebox"; zbox.hidden = true; document.body.append(zbox);
+  function zoneTargets(Z) { return L.items.filter(u => isUnit(u) && u.state !== "dead" && !(player() && u.hidden) && (!Z.z.chosen || foes(u, byId(Z.by))) && inZone(Z, u)); }
+  function drawZ() {
+    if (!ZONE) { zbox.hidden = true; return; }
+    const Z = ZONE, hs = Z.hits || [];
+    zbox.hidden = false;
+    zbox.innerHTML = Z.res ? `<b>${esc(Z.o.n)}</b><ul>${Z.res.map(r => `<li>${esc(r.u.label)} : ${r.hit ? T("touché", "hit") : T("raté", "miss")}${r.n != null ? T(` · ${r.n} dégâts`, ` · ${r.n} damage`) : ""}</li>`).join("")}</ul><button data-zx="1">${T("Fermer", "Close")}</button>`
+      : `<b>✨ ${esc(Z.o.n)}</b><p>${Z.placed ? T(`${hs.length} créature${hs.length > 1 ? "s" : ""} dans la zone : `, `${hs.length} creature${hs.length > 1 ? "s" : ""} in the area: `) + hs.map(u => esc(u.label)).join(", ") : T("Pose le gabarit sur la carte : il suit la souris, un clic le pose. Échap annule.", "Place the template on the map: it follows the pointer, a click sets it. Esc cancels.")}</p>
+        ${Z.placed ? `<button class="pri" data-zgo="1"${hs.length ? "" : " disabled"}>${T("Lancer", "Roll")} (d20 ${sgn(Z.o.hit)})</button><button data-zmove="1">${T("Déplacer le gabarit", "Move the template")}</button>` : ""}<button data-zx="1">${T("Annuler", "Cancel")}</button>`;
+  }
+  function zoneStart(u, key) {
+    const pj = PJ()?.pjOf(u), o = pj?.des?.opts.find(x => x.key === key), z = zoneOf(o); if (!z) return false;
+    if (!canAct(u)) return true;
+    ZONE = { by: u.id, key, o, z, pt: z.shape === "aura" ? { x: u.x, y: u.y } : null, placed: z.shape === "aura" };
+    if (ZONE.placed) ZONE.hits = zoneTargets(ZONE);
+    closeSheet(); drawZ(); render(); return true;
+  }
+  async function zoneGo() {
+    const Z = ZONE, u = byId(Z.by), o = Z.o; if (!u || !Z.hits?.length) return;
+    const you = clamp((u.hidden ? 1 : 0) - (u.state === "prone" ? 1 : 0), -1, 1), n = 1 + Math.abs(you), keep = you > 0 ? "high" : you < 0 ? "low" : null;
+    const r = await rollSpec({ label: o.n + T(" : zone", ": area"), who: u, groups: [{ sides: 20, n, keep }], mod: o.hit, kind: "attack" }); if (!r) return;
+    if (inCombat()) { if (player()) send({ k: "act", by: u.id, n: 1 }); else TR.spend(u, 1); }
+    let dmg = null;
+    if (o.dmg?.length) { const g = o.dmg[0], crit = r.nat === 20; const r2 = await rollSpec({ label: o.n + T(" : dégâts", ": damage"), who: u, groups: [{ sides: g.f, n: g.n * (crit ? 2 : 1) }], mod: o.dmod || 0, kind: "damage" }); dmg = r2 ? Math.max(0, r2.total) : null; }
+    Z.res = Z.hits.map(t => { const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v); return { u: t, hit, n: dmg == null ? null : hit ? dmg : Math.floor(dmg / 2) }; });
+    const txt = T(`${u.label} lance ${o.n} : `, `${u.label} casts ${o.n}: `) + Z.res.map(x => `${x.u.label} ${x.hit ? T("touché", "hit") : T("raté", "miss")}${x.n != null ? ` (${x.n})` : ""}`).join(", ");
+    if (player()) send({ k: "zone", by: u.id, hits: Z.res.filter(x => x.n).map(x => ({ on: x.u.id, n: x.n })), txt });
+    else { for (const x of Z.res) if (x.n) { const t = x.u; const hp = Math.max(0, hpOf(t) - x.n); hurtQuiet(t, x.n); } note(txt); changed(false); }
+    shout(txt, r.total, r.nat); drawZ(); render();
+  }
+  function hurtQuiet(t, n) {
+    const pj = sideOf(t) === "hero" && PJ()?.pjOf(t), tmp = pj ? +pj.pv.temp || 0 : 0, soak = Math.min(tmp, n), hp = Math.max(0, hpOf(t) - (n - soak));
+    t.hp = hp; if (pj) PJ().setHP(t, hp, tmp - soak);
+    if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
+  }
+  zbox.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || !ZONE) return;
+    if (b.dataset.zx) { ZONE = null; drawZ(); render(); }
+    if (b.dataset.zmove) { ZONE.placed = false; ZONE.hits = null; drawZ(); render(); }
+    if (b.dataset.zgo) { b.disabled = true; zoneGo(); }
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && ZONE && !ZONE.res) { ZONE = null; drawZ(); render(); } });
+  {
+    const map = document.getElementById("map");
+    map.addEventListener("pointermove", e => { if (!ZONE || ZONE.placed) return; ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); render(); });
+    map.addEventListener("pointerdown", e => { if (!ZONE || ZONE.placed || ZONE.res) return; e.stopPropagation(); e.preventDefault(); ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); ZONE.placed = true; drawZ(); render(); }, true);
+  }
 
   window.LieuxCombat = { begin, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();
