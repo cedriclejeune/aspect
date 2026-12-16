@@ -101,10 +101,10 @@
   /* ---------- la cible en cours ---------- */
   let TGT = null;           // { by, on, key }
   const target = u => TGT && TGT.by === u.id ? byId(TGT.on) : null;
-  function aim(by, on, key) {
+  function aim(by, on, key, ao) {
     const u = byId(by), t = byId(on); if (!u || !t) return;
-    if (!canAct(u)) return;
-    TGT = { by, on, key };
+    if (!ao && !canAct(u)) return;
+    TGT = { by, on, key, ao: ao || null };
     const pj = PJ()?.pjOf(u);
     SEL = u.id; openSheet(u, SHEET?.x, SHEET?.y);
     if (pj?.des) PJ().openRoll(u, key);
@@ -118,6 +118,7 @@
   function attacked(u, o, R, J) {
     const t = target(u); if (!t) return null;
     const d = defense(t, o, J?.use?.pointFaible), hit = R.nat === 20 || (R.nat !== 1 && R.total >= d.v);
+    if (TGT?.ao && !J.spent) { J.spent = true; if (!player() && L.tour) L.tour.react = { ...(L.tour.react || {}), [u.id]: true }; }
     if (!J.spent && inCombat() && !D().reacting?.(u.id)) {
       J.spent = true;
       if (player()) send({ k: "act", by: u.id, n: 1 });
@@ -126,6 +127,7 @@
     const txt = T(`${u.label} attaque ${t.label} (${o.n}) : ${hit ? (R.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${o.n}): ${hit ? (R.nat === 20 ? "critical!" : "hit") : "miss"}`);
     shout(txt, R.total, R.nat);
     if (!player()) { note(txt); changed(false); }
+    if (!hit && TGT?.ao) aoDone(u);
     return { hit, def: d };
   }
   function damaged(u, o, total, crit) {
@@ -134,6 +136,7 @@
     if (player()) send({ k: "dmg", by: u.id, on: t.id, n: total, txt });
     else hurt(t, total, txt);
     shout(txt, total);
+    if (TGT?.ao) aoDone(u);
     TGT = null;
   }
   function hurt(t, n, txt) {
@@ -237,9 +240,74 @@
         toast(T(`Trop loin : ${len(m.plan.cost)} pour ${len(budget(u, t))} de déplacement qui te reste.`, `Too far: ${len(m.plan.cost)} for ${len(budget(u, t))} of movement left.`)); return;
       }
     }
-    if (u && m.plan && !player() && inCombat() && ckey(m.plan.end) !== ckey(m.from) && !m.plan.obstacle) { charge(u, m.plan.cost); note(T(`${u.label} se déplace (${len(m.plan.cost)})`, `${u.label} moves (${len(m.plan.cost)})`)); }
-    return oUp.apply(this, arguments);
+    let hold = null;
+    if (u && m.plan && !player() && inCombat() && ckey(m.plan.end) !== ckey(m.from) && !m.plan.obstacle) {
+      if (L.tour.ao) { Object.assign(u, { x: m.x0, y: m.y0, z: m.z0, hidden: m.hid0 }); MOVE = null; drag = null; changed(false); toast(T("Une attaque d'opportunité attend encore une réponse.", "An opportunity attack is still waiting for an answer.")); return; }
+      charge(u, m.plan.cost); note(T(`${u.label} se déplace (${len(m.plan.cost)})`, `${u.label} moves (${len(m.plan.cost)})`));
+      hold = opportunity(u, m.plan.path);
+    }
+    const r = oUp.apply(this, arguments);
+    if (hold) {
+      const end = m.plan.end, c = hold.at;
+      Object.assign(u, { x: c.cx, y: c.cy, z: c.z || 0 });
+      L.tour.ao = { id: Math.random().toString(36).slice(2, 8), on: u.id, by: hold.by, done: [], to: { x: end.cx, y: end.cy, z: m.plan.z || 0 } };
+      note(T(`${u.label} quitte l'allonge de ${hold.by.map(id => byId(id)?.label).join(", ")} : attaque d'opportunité ?`, `${u.label} leaves ${hold.by.map(id => byId(id)?.label).join(", ")}'s reach: opportunity attack?`));
+      changed(false);
+    }
+    return r;
   };
+
+  /* ---------- attaques d'opportunité (6.5) : quitter l'allonge d'un ennemi qui voit, avec sa réaction ---------- */
+  const reachFt = h => Math.max(5, ...optsOf(h).map(x => reachOf(x.o)).filter(r => r?.melee).map(r => r.reach));
+  // le premier pas du trajet qui sort de l'allonge d'un Porteur : le pion s'y arrête, le temps des réponses
+  function opportunity(u, path) {
+    if (!path || path.length < 2) return null;
+    const t = L.tour, hs = L.items.filter(h => foes(h, u) && fighting(h) && !t.react?.[h.id] && sideOf(h) === "hero" && h.state !== "down");
+    let best = null;
+    for (const h of hs) {
+      const r = reachFt(h), near = c => gap({ ...u, x: c.cx, y: c.cy, z: c.z || 0 }, h) <= r + .5;
+      for (let i = 0; i < path.length - 1; i++) if (near(path[i]) && !near(path[i + 1])) {
+        if (!best || i < best.i) best = { i, by: [h.id] }; else if (i === best.i) best.by.push(h.id);
+        break;
+      }
+    }
+    return best && { at: path[best.i], by: best.by };
+  }
+  // une réponse arrive (attaque faite, ou « Passer ») ; quand tous ont répondu, le pion finit son trajet
+  function aoAnswer(hid) {
+    const a = L.tour?.ao; if (!a || !a.by.includes(hid) || a.done.includes(hid)) return;
+    a.done = [...a.done, hid];
+    if (a.done.length < a.by.length) { changed(false); return; }
+    const u = byId(a.on); delete L.tour.ao;
+    if (u && u.state !== "dead" && fighting(u)) { Object.assign(u, a.to); note(T(`${u.label} finit son déplacement`, `${u.label} finishes moving`)); }
+    changed(false);
+  }
+  function aoDone(u) { const a = tour()?.ao; if (!a) return; if (player()) send({ k: "ao", by: u.id }); else aoAnswer(u.id); }
+  const aoBox = document.createElement("div"); aoBox.id = "aobox"; aoBox.hidden = true; document.body.append(aoBox);
+  const ANS = new Set();       // ce joueur a déjà répondu (en attendant que le MJ le note)
+  function drawAO() {
+    const a = tour()?.ao, me = player();
+    const mine = a ? a.by.filter(id => !a.done.includes(id) && !ANS.has(a.id + id) && (me ? D().mineUnit?.(byId(id)) : !(D().role === "mj" && byId(id)?.pid))) : [];
+    const wait = a && !me ? a.by.filter(id => !a.done.includes(id)) : [];
+    const on = a && byId(a.on);
+    if (!a || !on || (!mine.length && !wait.length)) { aoBox.hidden = true; aoBox.innerHTML = ""; return; }
+    const html = `<b>⚔ ${T("Attaque d'opportunité", "Opportunity attack")}</b><p>${T(`${esc(on.label)} quitte l'allonge de ${a.by.map(id => esc(byId(id)?.label || "?")).join(", ")}.`, `${esc(on.label)} leaves the reach of ${a.by.map(id => esc(byId(id)?.label || "?")).join(", ")}.`)}</p>` +
+      mine.map(id => { const h = byId(id), ops = optsOf(h).filter(x => reachOf(x.o)?.melee);
+        return `<div class="ao-by"><span>${esc(h.label)} ⚡</span>${ops.map(x => `<button class="cb-atk" data-ao="${esc(id)}" data-key="${esc(x.key)}">${esc(x.n)} <b>${sgn(x.hit)}</b></button>`).join("")}<button data-aopass="${esc(id)}">${T("Passer", "Pass")}</button></div>`; }).join("") +
+      (wait.filter(id => !mine.includes(id)).length ? `<p class="ao-w">${T("En attente de", "Waiting for")} ${wait.filter(id => !mine.includes(id)).map(id => `${esc(byId(id)?.label)} <button data-aopass="${esc(id)}">${T("Passer pour lui", "Pass for them")}</button>`).join(" ")}</p>` : "");
+    if (aoBox.dataset.k !== html) { aoBox.dataset.k = html; aoBox.innerHTML = html; }
+    aoBox.hidden = false;
+  }
+  aoBox.addEventListener("click", e => {
+    const a = tour()?.ao; if (!a) return;
+    const b = e.target.closest("[data-ao]"), p = e.target.closest("[data-aopass]");
+    if (b) {
+      const id = b.dataset.ao; ANS.add(a.id + id);
+      if (player()) D().react?.(id);
+      aim(id, a.on, b.dataset.key, a.id); drawAO();
+    }
+    if (p) { const id = p.dataset.aopass; ANS.add(a.id + id); if (player()) send({ k: "ao", by: id }); else aoAnswer(id); drawAO(); }
+  });
 
   /* ---------- en direct : les gestes des joueurs ---------- */
   function send(g) { const D0 = D(); window.PorteursAuth?.lieux?.geste?.(D0.cid, g.by, D0.pions?.[g.by], g).catch(e => { console.warn("geste", e?.code); toast(T("Le MJ n'a pas reçu ton geste.", "The GM didn't get your move.")); }); }
@@ -248,6 +316,7 @@
     const u = byId(g.by); if (!u) return;
     if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
+    if (g.k === "ao") aoAnswer(u.id);
     if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
   }
 
@@ -290,7 +359,7 @@
     const r = oRender.apply(this, a);
     const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
     if (inCombat()) showNew();
-    jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
+    drawAO(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
     return r;
   };
 
@@ -419,6 +488,9 @@
   .cb-mj{margin:6px 0 8px;border:1px dashed #8a1c1c;border-radius:9px;padding:4px 8px}.cb-mj summary{cursor:pointer;font-size:.85rem}
   .cb-ban{display:grid;gap:3px;margin:10px 0 0;padding:7px 9px;border:1px solid #b5564a;border-radius:10px;background:rgba(181,86,74,.12)}
   .cb-ban small{font-size:.78rem;opacity:.85}.cb-ban .cb-x{justify-self:start;font:inherit;font-size:.72rem;background:none;border:1px solid currentColor;border-radius:999px;padding:1px 9px;color:inherit;opacity:.8;cursor:pointer}
+  #aobox{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:60;width:min(460px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #8a1c1c;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.9rem}
+  #aobox p{margin:4px 0}#aobox .ao-by{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}#aobox .ao-by>span{font-weight:700}
+  #aobox button{font:inherit;font-size:.82rem;border:1px solid #8a1c1c;background:none;border-radius:999px;padding:2px 10px;cursor:pointer;color:inherit}#aobox .ao-w{font-size:.82rem;opacity:.85}
   #journal{position:fixed;right:12px;top:112px;z-index:39;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 200px);overflow:auto;background:var(--ardoise);color:var(--parchemin);border:1px solid var(--parchemin);border-radius:12px;padding:9px 12px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:.85rem}
   #journal .jh{display:flex;justify-content:space-between;align-items:center}#journal .jn{margin:4px 0 8px;font-size:.78rem;color:var(--givre)}
   #journal .jl{list-style:none;margin:0;padding:0;display:grid;gap:5px}
