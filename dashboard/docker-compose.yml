@@ -1,9 +1,9 @@
-# Portainer: Stacks > Add stack > Repository, compose path dashboard/docker-compose.yml.
+# Portainer: Stacks > Add stack > Web editor, paste this file, set PC_HELPER_URL and HELPER_TOKEN.
+# Nothing is cloned or built: the container downloads only the dashboard's files from GitHub
+# (bootstrap.py) and updates itself when dashboard/ changes on main.
 services:
   porteurs-dashboard:
-    build: .
-    pull_policy: build   # rebuild on every redeploy, so GitOps updates pick up code changes
-    image: porteurs-dashboard
+    image: python:3.12-alpine
     container_name: porteurs-dashboard
     restart: unless-stopped
     ports:
@@ -12,4 +12,4 @@ services:
       PC_HELPER_URL: ${PC_HELPER_URL}   # http://<PC address>:8765
       HELPER_TOKEN: ${HELPER_TOKEN}     # from porteurs-helper.json on the PC
       GITHUB_REPO: cedriclejeune/aspect
-      POLL_SECONDS: "300"
+    command: ["python", "-u", "-c", "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/cedriclejeune/aspect/main/dashboard/bootstrap.py').read())"]
