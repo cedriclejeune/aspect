@@ -939,7 +939,8 @@ function parseDice(expr) {
   }
   return { groups, mod };
 }
-/* spec: { label, who, groups: [{ sides, n, keep }], mod, kind: "check" | "attack" | "damage" | "death" | "free" } */
+/* spec: { label, who, groups: [{ sides, n, keep }], mod, kind: "check" | "attack" | "damage" | "death" | "free" }
+   spec.keep (a reroll): indices of the last throw's dice that stay on the 3D table while the others are thrown again */
 const d20 = (label, mod, who, kind) => {
   const n = 1 + Math.abs(ADV), keep = ADV > 0 ? "high" : ADV < 0 ? "low" : null;
   ADV = 0;
@@ -953,7 +954,7 @@ async function rollSpec(spec) {
   let vals = null;
   try {
     // the table gets 15 seconds; past that (or if it fails) the numbers are drawn here, so the dice never stay stuck
-    if (window.V3?.on && V3.roll) vals = await Promise.race([V3.roll(faces, spec.who, spec.aim), new Promise(r => setTimeout(() => { window.V3?.settle?.(); r(null); }, 15000))]);
+    if (window.V3?.on && V3.roll) vals = await Promise.race([V3.roll(faces, spec.who, spec.aim, spec.keep), new Promise(r => setTimeout(() => { window.V3?.settle?.(); r(null); }, 15000))]);
     if (vals && vals.length !== faces.length) vals = null;
   } catch (e) { vals = null; }
   if (!vals) { const a = new Uint32Array(faces.length); crypto.getRandomValues(a); vals = faces.map((s, i) => 1 + a[i] % s); }

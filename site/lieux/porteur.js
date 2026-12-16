@@ -173,7 +173,7 @@
       const nW = g[0].n, idx = r.vals.slice(0, nW).map((v, i) => v <= 2 ? i : -1).filter(i => i >= 0);
       if (idx.length) {
         const old = idx.map(i => r.vals[i]);
-        const r2 = await rollSpec({ label: `${p.des.fx.armesLourdes.n} : ${T("relance", "reroll")} ${old.join(", ")}`, who, groups: [{ sides: g[0].sides, n: idx.length }], mod: r.total - old.reduce((a, b) => a + b, 0), kind: "damage" });
+        const r2 = await rollSpec({ label: `${p.des.fx.armesLourdes.n} : ${T("relance", "reroll")} ${old.join(", ")}`, who, groups: [{ sides: g[0].sides, n: idx.length }], mod: r.total - old.reduce((a, b) => a + b, 0), kind: "damage", keep: r.vals.map((_, i) => i).filter(i => !idx.includes(i)) });
         if (r2) { total = r2.total; notes.push(`${p.des.fx.armesLourdes.n} : ${idx.map((_, j) => `${old[j]} → ${r2.vals[j]}`).join(", ")}`); }
       }
     }
@@ -195,7 +195,7 @@
     else if (k === "twist") { const tw = fx.litanie?.twist; if (!tw || p.des.ardeur < tw.cost) return; spendArdeur(p, tw.cost); note = tw.n; }
     else return;
     const vals = R.vals.slice(), ki = vals.indexOf(R.nat), n = onlyKept ? 1 : vals.length;
-    const r = await rollSpec({ label: `${o.n} · ${note} : ${T("relance", "reroll")}`, who: u, groups: [{ sides: 20, n, keep: onlyKept || !R.keep ? null : R.keep }], mod: R.mod, kind: "check" });
+    const r = await rollSpec({ label: `${o.n} · ${note} : ${T("relance", "reroll")}`, who: u, groups: [{ sides: 20, n, keep: onlyKept || !R.keep ? null : R.keep }], mod: R.mod, kind: "check", keep: onlyKept ? vals.map((_, i) => i).filter(i => i !== ki) : null });
     if (!r) return;
     let nv = onlyKept ? (vals[ki] = r.vals[0], vals) : r.vals;
     const nat = R.keep === "high" ? Math.max(...nv) : R.keep === "low" ? Math.min(...nv) : nv[0];

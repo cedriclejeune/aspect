@@ -1395,12 +1395,20 @@ function layFlat(d) {
   d.mesh.quaternion.copy(fix); d.mesh.position.copy(d.body.position);
 }
 let rollSeq = 0;
-async function roll(sides, who, aim) {
+async function roll(sides, who, aim, keep) {
   abandonRoll();
   const seq = ++rollSeq;
   await physics();
   if (seq !== rollSeq) return null;                 // a newer throw started while physics loaded
-  clearDice(); tableColliders();
+  const stay = keep && keep.length ? dice.filter((d, i) => keep.includes(i)) : [];
+  if (stay.length) {                                // a reroll: the dice that are not rerolled stay where they lie, fixed, and the new ones bounce off them
+    clearTimeout(diceClear); endCelebration();
+    for (const d of dice) if (!stay.includes(d)) { diceRoot.remove(d.mesh); pworld.removeBody(d.body); for (const m of d.mesh.material) m.dispose(); }
+    if (diceLabel) { diceRoot.remove(diceLabel); diceLabel.material.map.dispose(); diceLabel.material.dispose(); diceLabel = null; }
+    dice = stay;
+    for (const d of stay) { d.kept = true; d.body.type = PHYS.Body.STATIC; d.body.mass = 0; d.body.updateMassProperties(); d.body.velocity.set(0, 0, 0); d.body.angularVelocity.set(0, 0, 0); }
+    tableColliders();
+  } else { clearDice(); tableColliders(); }
   const col = who ? (KINDS[who.kind].unit === "hero" ? "hero" : "enemy") : "none";
   const ox = who ? who.x : L.w / 2, oz = who ? who.y : L.h / 2;
   // throw towards the middle of the board, landing a few cells from the figure
@@ -1438,7 +1446,7 @@ async function roll(sides, who, aim) {
 // a roll that cannot finish on the table (view hidden, physics error, a new throw, too long): its caller gets the faces showing now
 function abandonRoll() {
   const done = diceDone; diceDone = null; if (!done) return;
-  let vals = null; try { if (dice.length) { dice.forEach(layFlat); vals = dice.map(d => readDie(d).value); kick(); } } catch (e) { }
+  let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(d => readDie(d).value); kick(); } } catch (e) { }
   done(vals);
 }
 function readDie(d) {
@@ -1459,15 +1467,15 @@ function stepDice(dt) {
   for (const d of dice) if (d.body.position.y < -2 || d.body.position.x < -6 || d.body.position.x > L.w + 6 || d.body.position.z < -6 || d.body.position.z > L.h + 6) {   // escaped the box: back on the table
     d.body.position.set(clamp(d.body.position.x, 3, L.w - 3), 14, clamp(d.body.position.z, 3, L.h - 3)); d.body.velocity.set(0, -5, 0); }
   if ((still && diceT > .4) || diceT > 5) {
-    const reads = dice.map(readDie), cocked = dice.filter((d, i) => reads[i].flat < .9);
+    const live = dice.filter(d => !d.kept), reads = live.map(readDie), cocked = live.filter((d, i) => reads[i].flat < .9);
     if (cocked.length && diceNudges < 2 && diceT <= 5) {      // leaning on something: give it a nudge
       diceNudges++; for (const d of cocked) { d.body.wakeUp(); d.body.velocity.set(Math.random() - .5, 6, Math.random() - .5); d.body.angularVelocity.set(Math.random() * 8, Math.random() * 8, Math.random() * 8); }
       return true;
     }
-    dice.forEach((d, i) => { if (reads[i].flat < .9 || d.body.velocity.length() > .5) layFlat(d); });   // still leaning or rocking: show plainly the face that counts
+    live.forEach((d, i) => { if (reads[i].flat < .9 || d.body.velocity.length() > .5) layFlat(d); });   // still leaning or rocking: show plainly the face that counts
     for (const d of dice) d.body.sleep();
     const vals = reads.map(r => r.value), done = diceDone; diceDone = null;
-    showDiceTotal(vals);
+    showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
     done(vals);
     return false;
   }
@@ -1629,7 +1637,7 @@ window.V3 = {
   calm() { sway.tx = sway.ty = 0; kick(); },
   kick() { kick(); },
   pick(x, y) { return this.on ? pick({ clientX: x, clientY: y }) : null; },
-  roll(sides, who, aim) { return this.on ? roll(sides, who, aim) : Promise.resolve(null); },
+  roll(sides, who, aim, keep) { return this.on ? roll(sides, who, aim, keep) : Promise.resolve(null); },   // keep: indices of the last throw's dice that stay on the table
   clearDice() { abandonRoll(); if (pworld) clearDice(); },
   settle() { abandonRoll(); },
   celebrate() { return this.on && pworld ? celebrate() : false; },
