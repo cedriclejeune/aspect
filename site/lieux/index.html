@@ -359,6 +359,7 @@ body:not(.play) #map{max-height:calc(100vh - 166px)}
 body:not(.play) .mapbox{padding-top:62px}
 body:not(.play) .mapbox:has(.map3d:not([hidden])){padding-top:0}
 .moremenu{position:absolute;right:0;top:calc(100% + 8px);z-index:40;background:var(--ardoise);border:1px solid var(--parchemin);border-radius:10px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);display:grid;gap:8px;justify-items:start;min-width:260px}
+header:has(.moremenu:not([hidden])){z-index:45} /* un menu ouvert de l'en-tête passe devant la légende */
 .moremenu .tod{display:flex}
 body.play #t-undo,body.play #t-redo,body.play .prepsep{display:none}
 body:not(.play) #selpanel.floating{position:absolute;top:70px;right:12px;width:310px;max-height:calc(100% - 90px);overflow:auto;z-index:29;box-shadow:0 8px 24px rgba(0,0,0,.18);border-color:var(--parchemin);margin:0}
