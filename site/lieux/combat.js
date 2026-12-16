@@ -1,0 +1,433 @@
+/* Lieux · les attaques en combat (conçues avec Cédric, décembre 2026)
+   - Un joueur touche un ennemi : sa carte de cible s'ouvre (santé en mots : Indemne, Blessé, En sang, Mourant) avec les attaques
+     de son Porteur. Il en choisit une : la carte du Porteur ouvre le jet, avec l'avantage proposé (surnombre, cible À terre,
+     longue portée, ennemi à 2 m d'une arme à distance…) et la portée mesurée entre les pions.
+   - L'app compare le jet à la Défense de la cible sans la montrer : « Touché » ou « Raté ». Si ça touche, les dégâts lancés
+     sont retirés de ses PV. Le résultat s'affiche chez tout le monde.
+   - Chaque créature a deux actions par tour et une réaction par round (tours.js). Une attaque coûte une action ; un
+     Déplacement aussi, jusqu'à la Vitesse (le trajet compte le terrain difficile). Un joueur sans action est bloqué ;
+     le MJ voit le compte des ennemis sans être bloqué.
+   - Le journal du combat (MJ seulement) garde l'état de départ et chaque changement : « Revenir ici » remonte le temps,
+     « Annuler » défait une seule ligne, et les dégâts d'une ligne se corrigent.
+   En direct, le joueur n'écrit pas la carte : il envoie ses gestes (attaque, dégâts) au MJ, dont l'outil les applique.
+   Ce fichier s'accroche à l'outil sans le réécrire. */
+"use strict";
+(() => {
+  const TR = window.TOURS;
+  const D = () => window.LieuxDirect || {};
+  const PJ = () => window.LieuxPJ;
+  const player = () => D().role === "joueur";
+  const tour = () => (player() ? D().auth?.tour : L?.tour) || null;
+  const inCombat = () => !!tour()?.log?.length;
+  const byId = id => L.items.find(i => i.id === id);
+  const foes = (a, b) => isUnit(a) && isUnit(b) && sideOf(a) !== sideOf(b);
+  const M = ft => LANG === "en" ? ft : ft * .4;            // pieds de la carte → unités des cartes de jeu (m en français, ft en anglais)
+  const out = (u, t = tour()) => t ? TR.left(u, t) : 2;
+
+  /* ---------- santé en mots, pour les joueurs ---------- */
+  function health(u) {
+    const hp = hpOf(u), max = hpMax(u);
+    if (u.state === "dead" || hp <= 0) return [T("Hors de combat", "Out of the fight"), "ko"];
+    if (hp >= max) return [T("Indemne", "Unhurt"), "ok"];
+    if (hp > max / 2) return [T("Blessé", "Hurt"), "on"];
+    if (hp > max / 4) return [T("En sang", "Bloodied"), "on"];
+    return [T("Mourant", "Dying"), "ko"];
+  }
+
+  /* ---------- distances, portée, Défense ---------- */
+  const R0 = u => KINDS[u.kind]?.big ? 5 : 2.5;                      // demi-largeur d'un pion, en pieds
+  const gap = (a, b) => Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)) - R0(a) - R0(b) + 5);   // 5 ft = cases voisines
+  const engaged = (a, b) => foes(a, b) && fighting(a) && fighting(b) && gap(a, b) <= 5.5;
+  // la portée d'une attaque, en pieds : { melee, reach, near, far } (near : portée normale, far : longue ou maximale)
+  function reachOf(o) {
+    const kw = String(o.kw || ""), ft = (v, fr) => fr ? +v / .4 : +v;
+    let m = kw.match(/(Portée|Range)\s+(\d+)\s*\/\s*(\d+)/);
+    if (m) return { melee: false, near: ft(m[2], m[1] === "Portée"), far: ft(m[3], m[1] === "Portée") };
+    m = kw.match(/(Portée|Range)\s+(\d+)/);
+    if (m) return { melee: false, near: ft(m[2], m[1] === "Portée"), far: ft(m[2], m[1] === "Portée"), spell: true };
+    const reach = /Allonge|Reach/.test(kw) ? 10 : 5;
+    m = kw.match(/(Lancer|Thrown)\s+(\d+)\s*\/\s*(\d+)/);
+    if (m) return { melee: true, reach, thrown: { near: ft(m[2], m[1] === "Lancer"), far: ft(m[3], m[1] === "Lancer") } };
+    if (o.ranged) return { melee: false, near: 60, far: 240 };
+    if (o.weapon === false && !o.def) return null;                   // une habileté sans portée connue : pas de mesure
+    return o.weapon || o.weapon === undefined ? { melee: true, reach } : null;
+  }
+  function rangeOf(u, o, t) {
+    const r = reachOf(o); if (!r) return { ok: true };
+    const d = gap(u, t);
+    if (r.melee && d <= r.reach + .5) return { ok: true, d, melee: true };
+    const rr = r.melee ? r.thrown : r;
+    if (!rr) return { ok: false, d, why: T(`Hors d'allonge : ${len(d)} (allonge ${len(r.reach)}).`, `Out of reach: ${len(d)} (reach ${len(r.reach)}).`) };
+    if (d > rr.far + .5) return { ok: false, d, why: T(`Hors de portée : ${len(d)} (portée ${len(rr.far)}).`, `Out of range: ${len(d)} (range ${len(rr.far)}).`) };
+    return { ok: true, d, ranged: true, long: d > rr.near + .5 };
+  }
+  const DEFK = { STR: "STRd", DEX: "DEXd", INT: "INTd", WIL: "WILd" };
+  // la Défense visée et sa valeur (2.3, 6.7) : arme → la plus haute de FOR et AGI ; sort → celle qu'il nomme ; abri : +2 FOR et AGI
+  function defense(t, o, low) {
+    const s = statsOf(t), cov = coverOf(t), bonus = k => (cov === "cover" && (k === "STR" || k === "DEX")) ? 2 : 0;
+    const val = k => (s[DEFK[k]] ?? 10) + bonus(k);
+    if (low) { const k = Object.keys(DEFK).reduce((a, b) => val(b) < val(a) ? b : a); return { k, v: val(k) }; }
+    if (o.def && DEFK[o.def]) return { k: o.def, v: val(o.def) };
+    const k = val("STR") >= val("DEX") ? "STR" : "DEX"; return { k, v: val(k), cover: !!bonus(k) };
+  }
+
+  /* ---------- l'avantage proposé : les trois questions (6.6), un dé au plus chacune ---------- */
+  function advice(u, o, t) {
+    const why = []; let you = 0, tgt = 0, crowd = 0;
+    const rg = rangeOf(u, o, t);
+    if (u.hidden) { you += 1; why.push(T("tu n'es pas vu (+1)", "you are unseen (+1)")); }
+    if (rg.long) { you -= 1; why.push(T("longue portée (−1)", "long range (−1)")); }
+    if (rg.ranged && L.items.some(e => foes(u, e) && fighting(e) && gap(u, e) <= 5.5)) { you -= 1; why.push(T("un ennemi à 2 m de ton arme à distance (−1)", "a foe within 2 m of your ranged weapon (−1)")); }
+    if (u.state === "prone") { you -= 1; why.push(T("tu es À terre (−1)", "you are Prone (−1)")); }
+    you = clamp(you, -1, 1);
+    if (t.state === "prone") { tgt = 1; why.push(T("la cible est À terre (+1)", "the target is Prone (+1)")); }
+    const mine = L.items.filter(a => !foes(a, u) && isUnit(a) && engaged(a, t)).length;
+    const theirs = mine ? 1 + L.items.filter(a => a !== t && isUnit(a) && !foes(a, t) && fighting(a) && gap(a, t) <= 5.5).length : 0;
+    if (mine > theirs) { crowd = 1; why.push(T(`surnombre ${mine} contre ${theirs} (+1)`, `outnumbering ${mine} to ${theirs} (+1)`)); }
+    else if (theirs > mine && mine) { crowd = -1; why.push(T(`son camp est plus nombreux ${theirs} contre ${mine} (−1)`, `their side outnumbers ${theirs} to ${mine} (−1)`)); }
+    return { adv: clamp(you + tgt + crowd, -(o.maxAdv ?? 2), o.maxAdv ?? 2), why, rg };
+  }
+
+  /* ---------- qui peut agir ---------- */
+  function canAct(u, quiet) {
+    if (!inCombat()) return true;
+    const t = tour(), ph = TR.phase(t), mine = TR.sideKey(u) === "c";
+    if (!player()) return true;                                          // le MJ voit le compte sans être bloqué
+    if (ph !== "c" && !D().reacting?.(u.id)) { if (!quiet) toast(T("Ce n'est pas ton tour. Pour attaquer, prends d'abord ta réaction ⚡.", "It isn't your turn. To attack, take your reaction ⚡ first.")); return false; }
+    if (ph === "c" && mine && out(u, t) <= 0) { if (!quiet) toast(T("Plus d'action ce tour-ci : tes deux ronds sont vides.", "No action left this turn: both your circles are empty.")); return false; }
+    return true;
+  }
+
+  /* ---------- la cible en cours ---------- */
+  let TGT = null;           // { by, on, key }
+  const target = u => TGT && TGT.by === u.id ? byId(TGT.on) : null;
+  function aim(by, on, key) {
+    const u = byId(by), t = byId(on); if (!u || !t) return;
+    if (!canAct(u)) return;
+    TGT = { by, on, key };
+    const pj = PJ()?.pjOf(u);
+    SEL = u.id; openSheet(u, SHEET?.x, SHEET?.y);
+    if (pj?.des) PJ().openRoll(u, key);
+    else basicRoll(u, t, +key.slice(1));
+  }
+
+  /* ---------- une attaque résolue : action dépensée, résultat annoncé ---------- */
+  let NOTE = null;          // le texte de la prochaine ligne du journal
+  const note = s => { NOTE = s; };
+  function judge(u, o, R, J) { const t = target(u); if (!t) return null; const d = defense(t, o, J?.use?.pointFaible); return R.nat === 20 || (R.nat !== 1 && R.total >= d.v); }
+  function attacked(u, o, R, J) {
+    const t = target(u); if (!t) return null;
+    const d = defense(t, o, J?.use?.pointFaible), hit = R.nat === 20 || (R.nat !== 1 && R.total >= d.v);
+    if (!J.spent && inCombat() && !D().reacting?.(u.id)) {
+      J.spent = true;
+      if (player()) send({ k: "act", by: u.id, n: 1 });
+      else TR.spend(u, 1);
+    }
+    const txt = T(`${u.label} attaque ${t.label} (${o.n}) : ${hit ? (R.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${o.n}): ${hit ? (R.nat === 20 ? "critical!" : "hit") : "miss"}`);
+    shout(txt, R.total, R.nat);
+    if (!player()) { note(txt); changed(false); }
+    return { hit, def: d };
+  }
+  function damaged(u, o, total, crit) {
+    const t = target(u); if (!t) return;
+    const txt = T(`${u.label} inflige ${total} dégâts à ${t.label}${crit ? " (critique)" : ""}`, `${u.label} deals ${total} damage to ${t.label}${crit ? " (critical)" : ""}`);
+    if (player()) send({ k: "dmg", by: u.id, on: t.id, n: total, txt });
+    else hurt(t, total, txt);
+    shout(txt, total);
+    TGT = null;
+  }
+  function hurt(t, n, txt) {
+    const hp = Math.max(0, hpOf(t) - n);
+    t.hp = hp;
+    if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
+    note(txt); changed(false);
+  }
+
+  /* ---------- une attaque d'un pion sans fiche du manuel : toucher puis dégâts, ici même ---------- */
+  async function basicRoll(u, t, i) {
+    const a = attacksOf(u)[i]; if (!a || a.hit == null) return;
+    const o = { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 2 }, ad = advice(u, o, t);
+    const n = 1 + Math.abs(ad.adv), keep = ad.adv > 0 ? "high" : ad.adv < 0 ? "low" : null;
+    const r = await rollSpec({ label: a.name + T(" : toucher", ": to hit"), who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return;
+    const J = {}, res = attacked(u, o, { nat: r.nat, total: r.total }, J);
+    if (!res?.hit || !a.dmg) { TGT = null; renderSheet(); toast(res?.hit ? T("Touché !", "Hit!") : T("Raté.", "Miss.")); return; }
+    const p = parseDice(a.dmg), crit = r.nat === 20;
+    const r2 = await rollSpec({ label: a.name + T(" : dégâts", ": damage"), who: u, groups: p.groups.map(g => ({ ...g, n: g.n * (crit ? 2 : 1) })), mod: p.mod, kind: "damage" }); if (!r2) return;
+    damaged(u, o, Math.max(0, r2.total), crit); renderSheet();
+  }
+
+  /* ---------- la carte d'une cible : un ennemi vu par celui qui l'attaque ---------- */
+  function attackers(t) {
+    const D0 = D();
+    return L.items.filter(a => foes(a, t) && fighting(a) && !a.hidden && sideOf(a) === "hero" && (player() ? D0.mineUnit?.(a) : true));
+  }
+  function optsOf(a) {
+    const pj = PJ()?.pjOf(a);
+    if (pj?.des) return pj.des.opts.filter(o => o.kind === "atk").map(o => ({ key: o.key, n: o.n, hit: o.hit, o }));
+    return attacksOf(a).map((x, i) => ({ key: "b" + i, n: x.name, hit: x.hit, o: { n: x.name, kw: x.kw || "", weapon: true } })).filter(x => x.hit != null);
+  }
+  function targetHTML(t, full) {
+    const [w, c] = health(t), list = attackers(t);
+    let h = full ? "" : `<div class="sh-head" data-drag="1"><span class="sh-name">${esc(t.label)}</span><span class="sh-kw">${T("Ennemi", "Foe")}</span><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="sh-body">`;
+    h += `<div class="cb-tgt">${full ? "" : `<p class="cb-hl"><span class="cb-pill ${c}">${w}</span>${t.state === "prone" ? ` <span class="cb-pill">${T("À terre", "Prone")}</span>` : ""}${coverOf(t) ? ` <span class="cb-pill">${coverOf(t) === "full" ? T("abri total", "full cover") : T("à l'abri", "in cover")}</span>` : ""}</p>`}`;
+    if (!inCombat() && !full) h += `<p class="cb-hint">${T("Le combat n'a pas commencé (⏳ Rounds).", "The fight hasn't started (⏳ Rounds).")}</p>`;
+    if (list.length && t.state !== "dead") {
+      h += `<h4>${T("L'attaquer avec", "Attack it with")}</h4>`;
+      for (const a of list) {
+        const ops = optsOf(a), left = out(a);
+        h += `<div class="cb-by"><span class="nm">${esc(a.label)}${inCombat() ? ` <span class="cb-pips">${[0, 1].map(i => `<i class="${i < left ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>` +
+          (ops.length ? ops.map(x => { const rg = rangeOf(a, x.o, t), ad = advice(a, x.o, t);
+            return `<button class="cb-atk${rg.ok ? "" : " far"}" data-aim="${esc(a.id)}" data-on="${esc(t.id)}" data-key="${esc(x.key)}" title="${esc([rg.ok ? (rg.d != null ? T(`à ${len(rg.d)}`, `${len(rg.d)} away`) : "") : rg.why, ...ad.why].filter(Boolean).join(" · "))}">${esc(x.n)} <b>${sgn(x.hit)}</b>${!rg.ok ? " ⚠" : ad.adv > 0 ? " ▲" : ad.adv < 0 ? " ▼" : ""}</button>`; }).join("")
+            : `<span class="cb-hint">${T("Aucune attaque.", "No attack.")}</span>`) + `</div>`;
+      }
+    }
+    return h + `</div>` + (full ? "" : `</div>`);
+  }
+
+  const oSheet = sheetHTML;
+  sheetHTML = function (u) {
+    if (player() && isUnit(u) && sideOf(u) === "enemy") return targetHTML(u);
+    let h = oSheet(u);
+    if (!player() && isUnit(u) && sideOf(u) === "enemy" && inCombat() && attackers(u).length && u.state !== "dead") h = h.replace(/(<div class="sh-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
+    // la carte d'un Porteur qui vise : la cible, la portée et l'avantage proposé
+    const t = target(u);
+    if (t && TGT.key) {
+      const x = optsOf(u).find(y => y.key === TGT.key);
+      if (x) { const rg = rangeOf(u, x.o, t), ad = advice(u, x.o, t);
+        const ban = `<div class="cb-ban"><b>🎯 ${esc(t.label)}</b> <span class="cb-pill ${health(t)[1]}">${health(t)[0]}</span><small>${esc([!rg.ok ? "⚠ " + rg.why + T(" Tu peux quand même lancer.", " You can still roll.") : rg.d != null ? T(`À ${len(rg.d)}.`, `${len(rg.d)} away.`) : "", ad.why.length ? T("Avantage proposé : ", "Suggested: ") + ad.why.join(", ") + "." : ""].filter(Boolean).join(" "))}</small><button class="cb-x" data-untarget="1">${T("Changer de cible", "Change target")}</button></div>`;
+        h = h.includes('class="pj-roll"') ? h.replace('<div class="pj-roll">', ban + '<div class="pj-roll">') : h.replace(/(<div class="sh-body">|<div class="pj-body">)/, `$1${ban}`); }
+    }
+    return h;
+  };
+  const oClick = diceClick;
+  diceClick = function (e, u) {
+    const b = e.target.closest("[data-aim]");
+    if (b) { aim(b.dataset.aim, b.dataset.on, b.dataset.key); return true; }
+    if (e.target.closest("[data-untarget]")) { const t = target(u); TGT = null; if (t) { SEL = t.id; openSheet(t, SHEET?.x, SHEET?.y); } else renderSheet(); return true; }
+    if (e.target.closest("[data-jx]")) TGT = null;
+    return oClick.apply(this, arguments);
+  };
+
+  /* ---------- les déplacements : une action par tranche de Vitesse ---------- */
+  function budget(u, t = tour()) { return (t?.mv?.[u.id] || 0) + out(u, t) * speedOf(u); }
+  function charge(u, cost, t = L.tour) {
+    if (!t || !cost || TR.locked(t) && TR.sideKey(u) === "c") return;        // une réaction (hors du tour de la Compagnie) ne coûte pas d'action
+    const ph = TR.phase(t), turn = ph === "c" ? TR.sideKey(u) === "c" : ph === "e" ? TR.sideKey(u) === "e" : TR.BOSSES.has(u.kind);
+    if (!turn) return;                                                        // bougé hors de son tour (par le MJ) : rien à compter
+    let mv = t.mv?.[u.id] || 0, n = 0;
+    if (cost > mv) { const sp = Math.max(5, speedOf(u)); n = Math.ceil((cost - mv) / sp); mv += n * sp; }
+    t.mv = { ...(t.mv || {}), [u.id]: mv - cost };
+    if (n) TR.spend(u, n, t);
+  }
+  // un pion arrive ailleurs (glissé ici, ou envoyé par son joueur) : le trajet le plus court en dit le coût
+  function moved(u, x0, y0) {
+    if (!inCombat() || player()) return;
+    const from = cellNear(x0, y0); if (ckey(from) === ckey(cellNear(u.x, u.y))) return;
+    const plan = planMove(u, from, u.x, u.y);
+    charge(u, plan.cost);
+    note(T(`${u.label} se déplace (${len(plan.cost)})`, `${u.label} moves (${len(plan.cost)})`));
+  }
+  const oUp = unitUp;
+  unitUp = function (e) {
+    const m = MOVE, u = m?.u;
+    if (u && m.plan && inCombat() && player()) {
+      const t = tour(), ph = TR.phase(t);
+      if (ph === "c" && m.plan.cost > budget(u, t) + .5) {
+        MOVE = null; drag = null; Object.assign(u, { x: m.x0, y: m.y0, z: m.z0, hidden: m.hid0 }); changed(false);
+        toast(T(`Trop loin : ${len(m.plan.cost)} pour ${len(budget(u, t))} de déplacement qui te reste.`, `Too far: ${len(m.plan.cost)} for ${len(budget(u, t))} of movement left.`)); return;
+      }
+    }
+    if (u && m.plan && !player() && inCombat() && ckey(m.plan.end) !== ckey(m.from) && !m.plan.obstacle) { charge(u, m.plan.cost); note(T(`${u.label} se déplace (${len(m.plan.cost)})`, `${u.label} moves (${len(m.plan.cost)})`)); }
+    return oUp.apply(this, arguments);
+  };
+
+  /* ---------- en direct : les gestes des joueurs ---------- */
+  function send(g) { const D0 = D(); window.PorteursAuth?.lieux?.geste?.(D0.cid, g.by, D0.pions?.[g.by], g).catch(e => { console.warn("geste", e?.code); toast(T("Le MJ n'a pas reçu ton geste.", "The GM didn't get your move.")); }); }
+  // MJ : un geste arrive de la part du joueur du pion g.by
+  function onGeste(g) {
+    const u = byId(g.by); if (!u) return;
+    if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
+    if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
+    if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
+  }
+
+  /* ---------- les résultats, vus par tous ---------- */
+  const SEEN = new Set();
+  function shout(txt, total, nat, relay) {
+    const j = { id: Math.random().toString(36).slice(2, 9), txt, total: total ?? null, nat: nat ?? null, at: Date.now() };
+    SEEN.add(j.id);
+    if (player()) { if (!relay) send({ k: "say", by: TGT?.by || "", txt, total, nat }); return; }
+    if (!L.tour) return;
+    L.tour.jets = [...(L.tour.jets || []), j].slice(-6);
+    if (relay) bigNote(j);
+  }
+  function bigNote(j) {
+    const b = document.getElementById("bigroll"); if (!b) return;
+    b.className = "bigroll" + (j.nat === 20 ? " c20" : "");
+    b.innerHTML = `<span class="who">${esc(j.txt)}</span>${j.total != null ? `<b>${j.total}</b>` : ""}`;
+    b.hidden = false; clearTimeout(bigNote.t); bigNote.t = setTimeout(() => { b.hidden = true; }, 4500);
+  }
+  function showNew() {
+    const js = tour()?.jets || [];
+    for (const j of js) if (!SEEN.has(j.id)) { SEEN.add(j.id); if (Date.now() - j.at < 15000) bigNote(j); }
+  }
+
+  /* ---------- les ronds sur la carte : deux actions et la réaction ---------- */
+  function pipsSVG() {
+    const t = tour(); if (!t?.log?.length) return "";
+    let o = "";
+    for (const u of L.items) {
+      if (!isUnit(u) || u.state === "dead" || (player() && u.hidden)) continue;
+      const a = TR.left(u, t), r = !t.react?.[u.id], col = sideOf(u) === "hero" ? "#2f6b4a" : "#a8432f", x = u.x * S, y = u.y * S + 2.3 * S + (u.z ? 26 : 12);
+      o += `<g transform="translate(${x},${y})" pointer-events="none"><rect x="-25" y="-8" width="50" height="16" rx="8" fill="#f6efde" stroke="${col}" stroke-width="1.2" opacity=".95"/>` +
+        [0, 1].map(i => `<circle cx="${-15 + i * 11}" cy="0" r="4" fill="${i < a ? col : "none"}" stroke="${col}" stroke-width="1.6"/>`).join("") +
+        `<text x="14" y="4.5" text-anchor="middle" font-size="12" opacity="${r ? 1 : .25}">⚡</text></g>`;
+    }
+    return o;
+  }
+  const oRender = render;
+  render = function (...a) {
+    const r = oRender.apply(this, a);
+    const g = document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());
+    if (inCombat()) showNew();
+    jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
+    return r;
+  };
+
+  /* ---------- le journal du MJ : chaque changement, avec l'état d'avant ---------- */
+  let JRN = [], PREV = null, OPEN = false;
+  const KEYS = ["x", "y", "hp", "state", "hidden"];
+  const pick = () => ({ items: Object.fromEntries(L.items.filter(isUnit).map(u => [u.id, { label: u.label, ...Object.fromEntries(KEYS.map(k => [k, k === "hp" ? hpOf(u) : u[k] ?? null])) }])),
+    act: { ...(L.tour?.act || {}) }, react: { ...(L.tour?.react || {}) }, ph: TR.key(L.tour) });
+  const full = () => JSON.stringify({ ...L, hour: undefined });
+  function begin() { JRN = [{ id: 0, txt: T("Début du combat", "Start of combat"), before: full(), ch: null, at: Date.now() }]; PREV = null; NOTE = null; keep(); }
+  function describe(ch) {
+    const s = [];
+    for (const [id, f] of Object.entries(ch.items)) {
+      const lb = f.label;
+      if (f.hp) s.push(T(`${lb} : PV ${f.hp[0]} → ${f.hp[1]}`, `${lb}: HP ${f.hp[0]} → ${f.hp[1]}`));
+      if (f.x || f.y) s.push(T(`${lb} se déplace`, `${lb} moves`));
+      if (f.state) s.push(`${lb} : ${f.state[1] ? T(...STATES[f.state[1]]) : T("Debout", "Standing")}`);
+      if (f.hidden) s.push(`${lb} : ${f.hidden[1] ? T("caché", "hidden") : T("visible", "visible")}`);
+    }
+    for (const [id, v] of Object.entries(ch.act)) { const u = byId(id); if (u) s.push(T(`${u.label} : actions ${2 - v[0]} → ${2 - v[1]}`, `${u.label}: actions ${2 - v[0]} → ${2 - v[1]}`)); }
+    for (const [id, v] of Object.entries(ch.react)) { const u = byId(id); if (u) s.push(`${u.label} : ⚡ ${v[1] ? T("utilisée", "used") : T("rendue", "back")}`); }
+    if (ch.ph) { const t = L.tour, p = TR.phase(t); s.unshift(`Round ${t.log.length} · ${{ c: T("Compagnie", "Company"), e: T("ennemis", "enemies"), b: "½ Boss" }[p]}`); }
+    return s.join(" · ");
+  }
+  function diff(a, b) {
+    const ch = { items: {}, act: {}, react: {}, ph: a.ph !== b.ph }; let n = +ch.ph;
+    for (const [id, nb] of Object.entries(b.items)) { const na = a.items[id]; if (!na) continue;
+      for (const k of KEYS) if (JSON.stringify(na[k]) !== JSON.stringify(nb[k])) { (ch.items[id] = ch.items[id] || { label: nb.label })[k] = [na[k], nb[k]]; n++; } }
+    for (const id of new Set([...Object.keys(a.act), ...Object.keys(b.act)])) if ((a.act[id] || 0) !== (b.act[id] || 0) && !ch.ph) { ch.act[id] = [a.act[id] || 0, b.act[id] || 0]; n++; }
+    for (const id of new Set([...Object.keys(a.react), ...Object.keys(b.react)])) if (!!a.react[id] !== !!b.react[id] && !ch.ph) { ch.react[id] = [!!a.react[id], !!b.react[id]]; n++; }
+    return n ? ch : null;
+  }
+  let lastFull = null;
+  function record() {
+    if (player() || !L?.tour?.log?.length) { PREV = null; lastFull = null; return; }
+    if (!JRN.length) begin();
+    const now = pick();
+    if (PREV) {
+      const ch = diff(PREV, now);
+      if (ch) {
+        const last = JRN[JRN.length - 1], hpOnly = !NOTE && !ch.ph && Object.keys(ch.act).length === 0 && Object.values(ch.items).every(f => Object.keys(f).every(k => k === "hp" || k === "label" || k === "state"));
+        // des PV tapés chiffre par chiffre : une seule ligne
+        if (hpOnly && last?.hpOnly && Date.now() - last.at < 4000 && !last.undone && Object.keys(ch.items).join() === Object.keys(last.ch.items).join()) {
+          for (const [id, f] of Object.entries(ch.items)) for (const k of Object.keys(f)) if (k !== "label") last.ch.items[id][k] = [last.ch.items[id][k]?.[0] ?? f[k][0], f[k][1]];
+          last.txt = describe(last.ch); last.at = Date.now();
+        } else JRN.push({ id: (last?.id || 0) + 1, txt: NOTE || describe(ch), auto: !NOTE ? null : describe(ch), before: lastFull || full(), ch, at: Date.now(), hpOnly });
+        NOTE = null; keep(); drawJ();
+      }
+    }
+    PREV = now; lastFull = full();
+  }
+  function keep() { try { sessionStorage.setItem("lieux.journal", JSON.stringify(JRN.slice(-80))); } catch (e) { } }
+  try { JRN = JSON.parse(sessionStorage.getItem("lieux.journal") || "[]"); } catch (e) { JRN = []; }
+
+  function goBack(i) {
+    const e = JRN[i]; if (!e) return;
+    const lid = L.lid; L = JSON.parse(e.before); if (lid) L.lid = lid;
+    JRN.length = i + (i === 0 ? 1 : 0); PREV = null; lastFull = null; NOTE = null;
+    changed(); record(); keep(); drawJ();
+    toast(T("Retour à cet instant du combat.", "Back to this moment of the fight."));
+  }
+  function undo(i) {
+    const e = JRN[i]; if (!e?.ch || e.undone) return;
+    for (const [id, f] of Object.entries(e.ch.items)) {
+      const u = byId(id); if (!u) continue;
+      if (f.hp) { const d = f.hp[1] - f.hp[0]; u.hp = clamp(hpOf(u) - d, 0, 999); if (u.hp > 0 && u.state === "dead" && !f.state) u.state = null; }
+      if (f.state) u.state = f.state[0];
+      if (f.x) u.x = f.x[0]; if (f.y) u.y = f.y[0];
+      if (f.hidden) u.hidden = f.hidden[0];
+    }
+    if (L.tour) {
+      for (const [id, v] of Object.entries(e.ch.act)) { const u = byId(id); if (u) TR.spend(u, v[0] - v[1]); }
+      for (const [id, v] of Object.entries(e.ch.react)) { L.tour.react = { ...(L.tour.react || {}) }; if (v[0]) L.tour.react[id] = true; else delete L.tour.react[id]; }
+    }
+    e.undone = true; note(T(`Annulé : ${e.txt}`, `Undone: ${e.txt}`)); changed(false); keep(); drawJ();
+  }
+  function fix(i, n) {
+    const e = JRN[i]; if (!e?.ch) return;
+    const [id, f] = Object.entries(e.ch.items).find(([, f]) => f.hp) || []; if (!f) return;
+    const u = byId(id); if (!u) return;
+    const was = f.hp[0] - f.hp[1], d = n - was;                 // dégâts corrigés : on retire (ou rend) seulement la différence
+    u.hp = clamp(hpOf(u) - d, 0, 999);
+    if (u.hp === 0 && !fallen(u)) u.state = FOE_DATA[u.kind] ? "dead" : "down"; else if (u.hp > 0 && u.state === "dead" && FOE_DATA[u.kind]) u.state = null;
+    f.hp[1] = f.hp[0] - n; e.txt = e.txt.replace(/\d+ (dégâts|damage)/, `${n} $1`) + T(" (corrigé)", " (corrected)");
+    note(T(`Correction : ${u.label} ${n} dégâts au lieu de ${was}`, `Correction: ${u.label} ${n} damage instead of ${was}`)); changed(false); keep(); drawJ();
+  }
+
+  const box = document.createElement("div"); box.id = "journal"; box.hidden = true; document.body.append(box);
+  function drawJ() {
+    if (player() || !OPEN) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="jh"><b>📜 ${T("Journal du combat", "Combat log")}</b><button class="tb" data-jclose="1" aria-label="${T("Fermer", "Close")}">×</button></div>
+      <p class="jn">${T("Seul le MJ le voit. « Revenir ici » remet le combat comme il était avant la ligne ; « Annuler » défait la ligne seule.", "Only the GM sees it. “Back here” puts the fight as it was before the line; “Undo” undoes that line alone.")}</p>
+      <ol class="jl">${JRN.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => { const dmg = e.ch && Object.values(e.ch.items).find(f => f.hp && f.hp[0] > f.hp[1]);
+        return `<li class="${e.undone ? "off" : ""}"><span class="t">${new Date(e.at).toLocaleTimeString(LANG === "en" ? "en-CA" : "fr-CA", { hour: "2-digit", minute: "2-digit" })}</span><span class="x">${esc(e.txt)}</span>
+        <span class="a"><button data-jback="${i}">${i ? T("Revenir ici", "Back here") : T("Recommencer", "Restart")}</button>${e.ch && !e.undone && !e.ch.ph ? `<button data-jundo="${i}">${T("Annuler", "Undo")}</button>` : ""}${dmg && !e.undone ? `<label>${T("dégâts", "damage")} <input type="number" min="0" data-jfix="${i}" value="${dmg.hp[0] - dmg.hp[1]}"></label>` : ""}</span></li>`; }).join("")}</ol>`;
+  }
+  box.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.jclose) { OPEN = false; drawJ(); }
+    if (b.dataset.jback) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = T("Sûr ?", "Sure?"); setTimeout(() => { if (b.isConnected) drawJ(); }, 3000); return; } goBack(+b.dataset.jback); }
+    if (b.dataset.jundo) undo(+b.dataset.jundo);
+  });
+  box.addEventListener("change", e => { const t = e.target; if (t.dataset.jfix) fix(+t.dataset.jfix, Math.max(0, Math.round(+t.value || 0))); });
+
+  const oChanged = changed;
+  changed = function (...a) { const r = oChanged.apply(this, a); try { record(); } catch (e) { console.warn("journal", e); } return r; };
+
+  // le bouton du journal, dans le panneau des rounds (redessiné par tours.js à chaque changement)
+  function jbtn() {
+    const t = document.getElementById("tours"); if (!t || player() || !L?.tour?.log?.length) return;
+    let b = t.querySelector("[data-journal]");
+    if (!b) { const row = t.querySelector(".rw:last-child"); if (!row) return; row.insertAdjacentHTML("afterbegin", `<button class="tb" data-journal="1">📜 ${T("Journal", "Log")}</button>`); b = t.querySelector("[data-journal]"); b.onclick = ev => { ev.stopPropagation(); OPEN = !OPEN; drawJ(); jbtn(); }; }
+    b.setAttribute("aria-pressed", OPEN);
+  }
+
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  .cb-tgt h4{margin:10px 0 5px}.cb-hl{margin:0 0 6px;display:flex;gap:5px;flex-wrap:wrap}
+  .cb-pill{font:.7rem Cinzel,serif;letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;border-radius:999px;padding:1px 8px;opacity:.85}
+  .cb-pill.ok{color:#3f7a5a}.cb-pill.on{color:#b0702a}.cb-pill.ko{color:#a13a2c}
+  .cb-by{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0}.cb-by .nm{font-weight:700;min-width:80px}
+  .cb-atk{font:inherit;font-size:.85rem;border:1px solid #8a1c1c;background:rgba(138,28,28,.08);border-radius:999px;padding:3px 10px;cursor:pointer;color:inherit}
+  .cb-atk:hover{background:rgba(138,28,28,.2)}.cb-atk.far{opacity:.6;border-style:dashed}
+  .cb-hint{font-size:.8rem;opacity:.75;font-style:italic}
+  .cb-pips{display:inline-flex;gap:2px;vertical-align:middle}.cb-pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid #2f6b4a}.cb-pips i.on{background:#2f6b4a}
+  .cb-mj{margin:6px 0 8px;border:1px dashed #8a1c1c;border-radius:9px;padding:4px 8px}.cb-mj summary{cursor:pointer;font-size:.85rem}
+  .cb-ban{display:grid;gap:3px;margin:10px 0 0;padding:7px 9px;border:1px solid #b5564a;border-radius:10px;background:rgba(181,86,74,.12)}
+  .cb-ban small{font-size:.78rem;opacity:.85}.cb-ban .cb-x{justify-self:start;font:inherit;font-size:.72rem;background:none;border:1px solid currentColor;border-radius:999px;padding:1px 9px;color:inherit;opacity:.8;cursor:pointer}
+  #journal{position:fixed;right:12px;top:112px;z-index:39;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 200px);overflow:auto;background:var(--ardoise);color:var(--parchemin);border:1px solid var(--parchemin);border-radius:12px;padding:9px 12px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:.85rem}
+  #journal .jh{display:flex;justify-content:space-between;align-items:center}#journal .jn{margin:4px 0 8px;font-size:.78rem;color:var(--givre)}
+  #journal .jl{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+  #journal li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;border-top:1px solid var(--roche);padding-top:5px}
+  #journal li.off .x{text-decoration:line-through;opacity:.55}
+  #journal .t{color:var(--givre);font-size:.75rem}#journal .a{grid-column:2;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  #journal .a button{font:inherit;font-size:.72rem;border:1px solid var(--roche);background:none;color:inherit;border-radius:999px;padding:1px 8px;cursor:pointer}
+  #journal .a input{width:52px;font:inherit;font-size:.78rem}
+  </style>`);
+
+  window.LieuxCombat = { begin, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+})();

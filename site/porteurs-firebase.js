@@ -369,7 +369,8 @@
          campagnes/{cid}/lieux/{lid}                  le lieu associé à la campagne : épingle de la carte, séance (MJ seulement)
          campagnes/{cid}/direct/combat                le combat ouvert aux joueurs : la carte vue par les joueurs (sans ce qui est caché),
                                                       pions : { id du pion -> id du Porteur } pour savoir qui bouge quoi
-         campagnes/{cid}/direct/combat/pions/{iid}    la position d'un pion de Porteur, écrite par son joueur (ou par le MJ) */
+         campagnes/{cid}/direct/combat/pions/{iid}    la position d'un pion de Porteur, écrite par son joueur (ou par le MJ)
+         campagnes/{cid}/direct/combat/gestes/{id}    un geste d'un joueur (attaque, dégâts, résultat à montrer), que l'outil du MJ applique puis efface */
     const now = () => new Date().toISOString();
     const lid0 = () => "l" + Date.now().toString(36) + token().slice(0, 5);
     const combatRef = cid => d("campagnes", cid, "direct", "combat");
@@ -450,6 +451,19 @@
       // un joueur (ou le MJ) déplace un pion de Porteur
       async move(cid, iid, pid, x, y, extra) {
         await F.setDoc(d("campagnes", cid, "direct", "combat", "pions", iid), { pid, uid: ME, x, y, t: Date.now(), ...(extra || {}) });
+      },
+      // un joueur envoie un geste au MJ, pour le pion de son Porteur : g est gardé en texte JSON
+      async geste(cid, iid, pid, g) {
+        const id = ME.slice(0, 8) + Date.now().toString(36) + token().slice(0, 4);
+        await F.setDoc(d("campagnes", cid, "direct", "combat", "gestes", id), { pid: pid || "", uid: ME, iid, t: Date.now(), g: JSON.stringify(g).slice(0, 2000) });
+      },
+      // le MJ reçoit les gestes, dans l'ordre, une seule fois : chacun est effacé dès qu'il est lu
+      onGestes(cid, cb) {
+        const done = new Set();
+        return F.onSnapshot(c("campagnes", cid, "direct", "combat", "gestes"), s => {
+          const add = s.docChanges().filter(ch => ch.type === "added" && !done.has(ch.doc.id)).map(ch => ch.doc).sort((a, b) => (a.data().t || 0) - (b.data().t || 0));
+          for (const x of add) { done.add(x.id); const v = x.data(); let g = null; try { g = JSON.parse(v.g); } catch (e) { } if (g) cb({ ...g, by: v.iid, uid: v.uid, pid: v.pid }); F.deleteDoc(x.ref).catch(() => { }); }
+        }, e => { console.warn("Porteurs: gestes", e?.code); });
       },
       async clearPions(cid) {
         const s = await F.getDocs(c("campagnes", cid, "direct", "combat", "pions")).catch(() => null);

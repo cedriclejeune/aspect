@@ -915,7 +915,7 @@ function lieuxDice(p, t) {
   if (typeof DiceUI === "undefined" || !DiceUI.FX) return null;
   const has = id => p.vocation === id || equipped(p).some(c => c.id === id);
   const opts = DiceUI.options(p).filter(o => o.kind !== "free").map(o => ({ key: o.key, kind: o.kind, n: o.n, sub: o.sub || "", hit: o.hit, dmg: o.dmg || [], dmod: o.dmod || 0,
-    twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "",
+    twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "", kw: o.kw || "", def: o.def || "",
     uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null }));
   const fx = {};
   Object.entries(DiceUI.FX).forEach(([k, id]) => {

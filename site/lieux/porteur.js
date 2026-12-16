@@ -19,7 +19,7 @@
     const names = [u.label, FIGS[u.kind]?.[0], FIGS[u.kind]?.[1]].map(fold).filter(Boolean);
     return PJ.find(p => names.includes(fold(p.nom))) || PJ.find(p => { const n = fold(p.nom); return n && names.some(m => m.split(" ")[0] === n.split(" ")[0]); }) || null;
   }
-  window.LieuxPJ = { pjOf, read: () => PJ };
+  window.LieuxPJ = { pjOf, read: () => PJ, openRoll: (u, key, step) => openRoll(u, key, step) };
 
   /* les valeurs du pion viennent de la fiche */
   function sync(u) {
@@ -95,6 +95,9 @@
   function openRoll(u, key, step) {
     const p = pjOf(u), o = p?.des?.opts.find(x => x.key === key); if (!o) return;
     J = { uid: u.id, key, step: step || (o.kind === "eff" ? "eff" : "atk"), adv: 0, bonus: 0, hands: 0, use: {}, reliable: false, crit: false, res: null };
+    // une cible choisie sur la carte (combat.js) : l'avantage proposé, puis « Touché » ou « Raté » contre sa Défense
+    const C = window.LieuxCombat, t = o.kind === "atk" && C?.target(u);
+    if (t) { J.tgt = t.id; J.step = "atk"; J.adv = C.advice(u, o, t).adv; }
     renderSheet();
   }
   function rollHTML(p) {
@@ -115,8 +118,8 @@
     if (J.step === "atk" && fx.chance) notes.push(`<span class="${fx.chance.left > 0 ? "" : "off"}">${esc(fx.chance.n)} · ${fx.chance.left > 0 ? T("un 1 sur le d20 peut être relancé (1/C.R.)", "a 1 on the d20 can be rerolled (1/S.R.)") : T("utilisée, revient au repos court", "used, back on a short rest")}</span>`);
     if (o.kind === "eff" && o.uses) notes.push(`<span class="${o.uses.left ? "on" : "off"}">${o.uses.left ? T(`une utilisation sera cochée (reste ${o.uses.left}/${o.uses.max})`, `one use will be ticked (${o.uses.left}/${o.uses.max} left)`) : T("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`);
     if (notes.length) h += `<div class="pj-fx">${notes.join("")}</div>`;
-    if (J.step !== "dmg") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
-    h += `<div class="pj-go"><code>${esc(preview(p, o))}</code><button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
+    if (J.step !== "dmg" && J.step !== "done") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
+    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code><button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
     if (J.res) h += `<div class="pj-res ${J.res.tone || ""}"><b>${J.res.total}</b><span>${esc(J.res.verdict)}</span>${J.res.notes?.length ? `<small>${J.res.notes.map(esc).join(" · ")}</small>` : ""}</div>`;
     if (J.res?.rr?.length) h += `<div class="pj-rrl">${J.res.rr.map(r => `<button data-jrr="${r.k}"${r.off ? " disabled" : ""}>↻ ${esc(r.t)}</button>`).join("")}</div>`;
     return h + `</div>`;
@@ -132,6 +135,7 @@
     if (tw && !R.usedTwist) out.push({ k: "twist", t: `${tw.n} : ${T("relancer le jet", "reroll the roll")} (${tw.cost} ${T("Ardeur", "Resolve")}${p.des.ardeur < tw.cost ? T(", pas assez", ", not enough") : ""})`, off: p.des.ardeur < tw.cost });
     return out;
   }
+  const u0 = j => L.items.find(i => i.id === j.uid);
   // le résultat d'un d20, avec ses règles : avantage, Coup sûr, critique
   function d20Result(p, o, R) {
     const nat = R.nat, mod = R.mod, notes = [...(R.notes || [])];
@@ -139,6 +143,11 @@
     if (o.kind === "test" && J.reliable && p.des.fx.filou && nat < 10) { sum = 10; notes.push(T(`Coup sûr : ${nat} compte comme 10`, `Reliable: ${nat} counts as 10`)); }
     const total = sum + mod + (R.flat || 0);
     let verdict, tone = "";
+    const C = window.LieuxCombat, t = J?.tgt && o.kind === "atk" && C?.target(u0(J)), hit = t ? C.judge(u0(J), o, { nat, total }, J) : null;
+    if (hit != null) {
+      verdict = !hit ? T("Raté.", "Miss.") : nat === 20 ? (o.brutal ? T("Touché ! Coup critique, arme Brutale : dégâts lancés trois fois.", "Hit! Critical, Brutal weapon: damage rolled three times.") : T("Touché ! Coup critique : dégâts lancés deux fois.", "Hit! Critical: damage rolled twice.")) : T("Touché !", "Hit!");
+      return { ...R, total, verdict, tone: hit ? (nat === 20 ? "crit" : "ok") : "fumble", notes, hit };
+    }
     if (o.kind === "atk" && nat === 20) { verdict = o.brutal ? T("20 naturel : coup critique ! Arme Brutale, les dés de dégâts sont lancés trois fois.", "Natural 20: critical hit! Brutal weapon, damage dice are rolled three times.") : T("20 naturel : coup critique ! Les dés de dégâts sont lancés deux fois.", "Natural 20: critical hit! Damage dice are rolled twice."); tone = "crit"; }
     else if (o.kind === "atk" && nat === 1) { verdict = T("1 naturel : l'attaque échoue.", "Natural 1: the attack misses."); tone = "fumble"; }
     else verdict = o.kind === "atk" ? T(`Touche si la Défense de la cible est de ${total} ou moins.`, `Hits if the target's Defense is ${total} or less.`) : o.kind === "save" ? T(`Sauvegarde réussie si le DD est de ${total} ou moins.`, `Save succeeds if the DC is ${total} or less.`) : T(`Réussi si le DD est de ${total} ou moins.`, `Succeeds if the DC is ${total} or less.`);
@@ -147,6 +156,8 @@
   async function go(u) {
     const p = pjOf(u), o = optOf(p); if (!o || ROLLING) return;
     const who = u;
+    if (J.step === "done") return;
+    if (J.step === "atk" && J.tgt && !J.spent && window.LieuxCombat && !LieuxCombat.canAct(u)) return;
     if (J.step === "atk") {
       const lim = [];
       if (o.kind === "atk") for (const k of ["visee", "pointFaible"]) if (J.use[k] && spend(p, k)) lim.push(`${p.des.fx[k].ab} : ${k === "visee" ? "+2" : "+" + half(p, "INT")} · ${T("utilisation cochée", "use ticked")}`);
@@ -156,7 +167,8 @@
       if (!r) return;
       const R = d20Result(p, o, { nat: r.nat, vals: r.vals, mod, keep, notes: lim });
       R.rr = rerolls(p, o, R); J.res = R; J.use = { ...J.use, visee: false, pointFaible: false };
-      if (o.kind === "atk" && o.dmg.length && R.nat !== 1) { J.crit = R.nat === 20; J.step = "dmg"; }
+      if (J.tgt) { window.LieuxCombat?.attacked(u, o, R, J); if (R.hit === false) J.step = "done"; }
+      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; }
       renderSheet(); return;
     }
     // dégâts ou effet
@@ -178,7 +190,9 @@
       }
     }
     total = Math.max(0, total);
-    J.res = { total, verdict: o.heal ? T(`${total} PV récupérés.`, `${total} HP regained.`) : T(`${total} dégâts${J.crit ? " (critique)" : ""}.`, `${total} damage${J.crit ? " (critical)" : ""}.`), tone: J.crit ? "crit" : "", notes, rr: [] };
+    const tg = J.tgt && J.step === "dmg" && window.LieuxCombat?.target(u);
+    J.res = { total, verdict: o.heal ? T(`${total} PV récupérés.`, `${total} HP regained.`) : tg ? T(`${total} dégâts infligés à ${tg.label}${J.crit ? " (critique)" : ""}.`, `${total} damage dealt to ${tg.label}${J.crit ? " (critical)" : ""}.`) : T(`${total} dégâts${J.crit ? " (critique)" : ""}.`, `${total} damage${J.crit ? " (critical)" : ""}.`), tone: J.crit ? "crit" : "", notes, rr: [] };
+    if (tg) { window.LieuxCombat.damaged(u, o, total, J.crit); J.tgt = null; J.step = "done"; }
     J.use = {}; renderSheet();
   }
   async function reroll(u, k) {
@@ -201,7 +215,8 @@
     const nat = R.keep === "high" ? Math.max(...nv) : R.keep === "low" ? Math.min(...nv) : nv[0];
     const N = d20Result(p, o, { ...R, nat, vals: nv, notes: [...R.notes, `${note} : ${onlyKept ? `1 → ${r.vals[0]}` : `${R.vals.join(", ")} → ${nv.join(", ")}`}`], [{ chance: "usedChance", expertise: "usedExpertise", twist: "usedTwist" }[k]]: true });
     N.rr = rerolls(p, o, N); J.res = N;
-    if (o.kind === "atk" && o.dmg.length) { if (nat === 1) J.step = "atk"; else { J.crit = nat === 20; J.step = "dmg"; } }
+    if (J.tgt) window.LieuxCombat?.attacked(u, o, N, J);
+    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; } }
     renderSheet();
   }
 

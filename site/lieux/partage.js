@@ -14,6 +14,8 @@
   const D = { cid: null, role: null, lid: null, unsubs: [], auth: null, sent: {}, applied: {}, pubT: null, moveT: null, pending: {}, closed: false, preview: false, stash: null };
   window.LieuxDirect = D;
   const TR = window.TOURS;   // le compteur de rounds (tours.js)
+  const TAP = { x: innerWidth / 2, y: innerHeight / 3 };
+  document.addEventListener("pointerdown", e => { TAP.x = e.clientX; TAP.y = e.clientY; }, true);
 
   /* ---------- styles ---------- */
   document.head.insertAdjacentHTML("beforeend", `<style>
@@ -168,12 +170,16 @@
         if ((D.applied[iid] || 0) >= p.t) continue; D.applied[iid] = p.t;
         const it = L.items.find(i => i.id === iid); if (!it || it.pid !== p.pid) continue;
         if (drag && (drag.move === it || drag.unit === it)) continue;
+        const x0 = it.x, y0 = it.y;
         it.x = p.x; it.y = p.y; moved = true;
+        window.LieuxCombat?.moved(it, x0, y0);   // le trajet compte des actions (combat.js)
         // hors du tour de la Compagnie, un joueur n'écrit que pour une réaction (les derniers gestes de son tour ont 0,8 s pour arriver)
         if (TR.locked(L.tour) && Date.now() - (D.phaseAt || 0) > 800 && !L.tour.react?.[iid]) { L.tour.react = { ...(L.tour.react || {}), [iid]: true }; toast(T(`⚡ ${it.label} utilise sa réaction.`, `⚡ ${it.label} uses their reaction.`)); }
       }
       if (moved) changed(false, true);
     }));
+    // les gestes des joueurs (attaques, dégâts) : l'outil du MJ les applique (combat.js)
+    if (LX().onGestes) D.unsubs.push(LX().onGestes(cid, g => { try { window.LieuxCombat?.onGeste(g); } catch (e) { console.warn("geste", e); } }));
     liveBar();
     toast(T(`Combat ouvert aux joueurs de ${campName(cid)}.`, `Battle opened to ${campName(cid)}'s players.`));
   }
@@ -321,7 +327,11 @@
   render = function (...a) {
     if (asPlayer() && D.auth && drag && (drag.move || drag.unit)) {
       const it = drag.move || drag.unit, a0 = D.auth.items.find(i => i.id === it.id);
-      if (!myUnit(a0)) { if (a0) { it.x = a0.x; it.y = a0.y; it.z = a0.z; } if (typeof MOVE !== "undefined") MOVE = null; drag = null; }
+      if (!myUnit(a0)) {
+        if (a0) { it.x = a0.x; it.y = a0.y; it.z = a0.z; } if (typeof MOVE !== "undefined") MOVE = null; drag = null;
+        // le pion d'un autre : un toucher ouvre sa carte (un ennemi : sa carte de cible, combat.js)
+        if (a0 && isUnit(a0) && SHEET?.id !== a0.id) setTimeout(() => { const u = L.items.find(i => i.id === a0.id); if (u) { SEL = u.id; openSheet(u, TAP.x, TAP.y); } });
+      }
       // son pion, hors de son tour : un clic ouvre encore la fiche, mais le pion ne part pas
       else if (locked() && !(reacting(it.id) && !D.reac.moved) && (it.x !== a0.x || it.y !== a0.y || MOVE?.plan?.obstacle)) {
         it.x = a0.x; it.y = a0.y; it.z = a0.z; it.hidden = a0.hidden; MOVE = null; drag = null;

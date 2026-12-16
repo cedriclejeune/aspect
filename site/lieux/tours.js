@@ -2,7 +2,9 @@
    L.tour = { first: "c" | "e", surprise, boss, log: ["cbce", "c"], react: { <id du pion>: true } }
      log : un texte par round, une lettre par moment joué : c = Compagnie, e = ennemis, b = demi-tour du Boss.
      Le dernier caractère est le moment en cours. Un demi-tour de Boss coupe le camp des personnages : c, b, puis c reprend.
-     react : les réactions dépensées ; elles reviennent au début du tour de la Compagnie.
+     react : les réactions dépensées ; elles reviennent au début du tour du camp de la créature.
+     act : { <id du pion>: actions dépensées } ; deux par tour (une au round 1 pour le premier camp, sans surprise ; une au demi-tour du Boss).
+     mv : { <id du pion>: pieds qui restent au Déplacement en cours } (un Déplacement va jusqu'à la Vitesse, coupé autour d'une autre action).
    Marche sans connexion ; partage.js s'en sert pour verrouiller les pions des joueurs hors de leur tour. */
 "use strict";
 (() => {
@@ -13,6 +15,26 @@
   const NAMES = { c: ["Tour de la Compagnie", "The Company's turn"], e: ["Tour des ennemis", "The enemies' turn"], b: ["Demi-tour du Boss", "The Boss's half-turn"] };
   const name = p => T(...NAMES[p]);
   const heroes = () => L.items.filter(i => isUnit(i) && i.kind[0] === "h" && i.state !== "dead");
+  const fighters = () => L.items.filter(i => isUnit(i) && i.state !== "dead" && !(player() && i.hidden));
+  const sideKey = u => u.kind[0] === "h" ? "c" : "e";
+  /* les actions : deux ronds par créature, pleins tant qu'ils restent ; l'éclair est la réaction du round */
+  const MAXA = 2;
+  const used = (u, t = L.tour) => t?.act?.[u.id] || 0;
+  const left = (u, t = L.tour) => Math.max(0, MAXA - used(u, t));
+  function spend(u, n = 1, t = L.tour) { if (!t) return; t.act = { ...(t.act || {}) }; t.act[u.id] = Math.max(0, Math.min(MAXA, used(u, t) + n)); if (!t.act[u.id]) delete t.act[u.id]; }
+  // un camp commence son tour : ses actions et ses réactions reviennent
+  function refill(t, p) {
+    const first = t.log.length === 1 && t.log[0].length === 1 && !t.surprise;   // premier à agir (6.1) : une seule action au round 1
+    t.act = { ...(t.act || {}) }; t.mv = { ...(t.mv || {}) }; t.react = { ...(t.react || {}) };
+    for (const u of L.items.filter(i => isUnit(i))) {
+      const boss = BOSSES.has(u.kind);
+      if (p === "b" ? boss : sideKey(u) === p) {
+        delete t.mv[u.id]; delete t.react[u.id];
+        if (p === "b") { t.act[u.id] = MAXA - 1; delete t.react[u.id]; }
+        else if (first) t.act[u.id] = MAXA - 1; else delete t.act[u.id];
+      }
+    }
+  }
 
   /* ---------- avancer et reculer ---------- */
   function nextPhase(t) {           // { p, round } : ce qui vient après le moment en cours
@@ -24,11 +46,11 @@
   function enter(t, p, round) {
     const from = phase(t);
     if (round) t.log.push(p); else t.log[t.log.length - 1] += p;
-    if (p === "c" && from !== "b") t.react = {};
+    if (p === "b" || !(p === "c" && from === "b")) refill(t, p);
   }
   const halfDone = t => t.log[t.log.length - 1].includes("b");
   function commit() { changed(false); }
-  function start(first, surprise, boss) { L.tour = { first, surprise, boss, log: [first], react: {} }; FORM = false; commit(); say(); }
+  function start(first, surprise, boss) { L.tour = { first, surprise, boss, log: [first], react: {}, act: {}, mv: {} }; refill(L.tour, first); FORM = false; window.LieuxCombat?.begin?.(); commit(); say(); }
   function next() { const n = nextPhase(L.tour); enter(L.tour, n.p, n.round); commit(); say(); }
   function half() { if (phase(L.tour) !== "c" || halfDone(L.tour)) return; enter(L.tour, "b", false); commit(); say(); }
   function back() {
@@ -62,6 +84,14 @@
   #tours .rw{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   #tours .rw .tb[aria-pressed=true]{opacity:.5;text-decoration:line-through}
   #tours .go{font-weight:700}
+  #tours .crs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:3px 12px;max-height:30vh;overflow:auto}
+  #tours .cr{display:flex;align-items:center;gap:6px;justify-content:space-between;font-size:.82rem}
+  #tours .cr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tours .cr.se .nm{color:#b5564a}
+  #tours .pp{display:flex;gap:3px;align-items:center;flex:none}
+  #tours .pip{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;background:none;padding:0;cursor:pointer;color:var(--parchemin)}
+  #tours .pip.on{background:currentColor}#tours .cr.se .pip{color:#b5564a}#tours .cr.sc .pip{color:#2f6b4a}
+  #tours .zap{border:0;background:none;padding:0 2px;font-size:.9rem;cursor:pointer;opacity:.25;filter:grayscale(1)}#tours .zap.on{opacity:1;filter:none}
+  #tours .pip:disabled,#tours .zap:disabled{cursor:default}
   #tours label{display:flex;gap:7px;align-items:center}
   body:is(.lx-joueur,.lx-apercu) #t-tours{display:none!important}
   body.play .toast{bottom:84px;z-index:75}
@@ -86,11 +116,13 @@
     const p = phase(t), me = player(), n = nextPhase(t), nt = note(t), D = window.LieuxDirect;
     const track = t.log.map((r, i) => { const last = i === t.log.length - 1;
       return `<div class="rd${last ? " now" : ""}"><span class="sg">${[...r].map((s, k) => `<i class="${s}${last && k === r.length - 1 ? " on" : ""}" title="${esc(name(s))}"></i>`).join("")}</span><span>${i + 1}${i === 0 && t.surprise ? " !" : ""}</span></div>`; }).join("");
-    const hs = heroes().map(u => { const used = !!t.react?.[u.id] || !!D?.reacting?.(u.id), can = !me || (D.mineUnit(u) && p !== "c" && !used);
-      return `<button class="tb" data-react="${esc(u.id)}" aria-pressed="${used}"${can ? "" : " disabled"}>⚡ ${esc(u.label)}</button>`; }).join("");
+    const row = u => { const ru = !!t.react?.[u.id] || !!D?.reacting?.(u.id), can = !me || (D.mineUnit(u) && p !== "c" && !ru), a = left(u, t);
+      const pips = [0, 1].map(i => `<button class="pip${i < a ? " on" : ""}" data-act="${esc(u.id)}" data-n="${i < a ? 1 : -1}"${me ? " disabled" : ""} aria-label="${i < a ? T("Action disponible", "Action available") : T("Action utilisée", "Action used")}"></button>`).join("");
+      return `<div class="cr s${sideKey(u)}"><span class="nm">${esc(u.label)}</span><span class="pp">${pips}<button class="zap${ru ? "" : " on"}" data-react="${esc(u.id)}" aria-pressed="${ru}"${can ? "" : " disabled"} aria-label="${ru ? T("Réaction utilisée", "Reaction used") : T("Réaction disponible", "Reaction available")}">⚡</button></span></div>`; };
+    const fs = fighters(), hs = fs.filter(u => sideKey(u) === "c").map(row).join("") + fs.filter(u => sideKey(u) === "e").map(row).join("");
     return `<div class="hd"><span class="rn">ROUND ${t.log.length}</span><span class="ph ${p}">${name(p)}</span></div>
       <div class="track">${track}</div>${nt ? `<p class="nt">${nt}</p>` : ""}
-      ${hs ? `<div class="rw" title="${T("Une réaction par round. Elle revient au début du tour de la Compagnie.", "One reaction per round. It comes back at the start of the Company's turn.")}"><span>${T("Réactions", "Reactions")}</span>${hs}</div>` : ""}
+      ${hs ? `<div class="crs" title="${T("Deux actions par tour (ronds pleins : il en reste) et une réaction par round (⚡), qui revient au début du tour de son camp.", "Two actions per turn (filled: still available) and one reaction per round (⚡), back at the start of its side's turn.")}">${hs}</div>` : ""}
       ${me ? "" : `<div class="rw"><button class="tb" data-tr="back" title="${T("Revenir au moment précédent", "Back to the previous moment")}" aria-label="${T("Reculer", "Back")}"${t.log.length === 1 && t.log[0].length === 1 ? " disabled" : ""}>◂</button>${t.boss && p === "c" && !halfDone(t) ? `<button class="tb" data-tr="half">½ Boss</button>` : ""}<button class="tb primary go" data-tr="next">${p === "b" ? T("Reprendre le tour de la Compagnie", "Resume the Company's turn") : (n.round ? "Round " + (t.log.length + 1) + " · " : "") + name(n.p)} ▸</button><button class="tb" data-tr="end">${sure ? T("Terminer ?", "End it?") : T("Fin", "End")}</button></div>`}`;
   }
   function draw() {
@@ -105,6 +137,8 @@
   }
   btn.onclick = () => { if (L.tour) HIDE = !HIDE; else FORM = !FORM; draw(); };
   box.onclick = e => {
+    const ac = e.target.closest("[data-act]");
+    if (ac && !player()) { const u = L.items.find(i => i.id === ac.dataset.act); if (u) { spend(u, +ac.dataset.n); window.LieuxCombat?.note?.(T(`${u.label} : actions ajustées par le MJ`, `${u.label}: actions adjusted by the GM`)); commit(); } return; }
     const r = e.target.closest("[data-react]");
     if (r) {
       if (player()) { window.LieuxDirect.react(r.dataset.react); draw(); return; }
@@ -125,6 +159,6 @@
   };
   const _render = render;
   render = function (...a) { const r = _render.apply(this, a); draw(); return r; };
-  window.TOURS = { phase, key, say, locked: t => !!phase(t) && phase(t) !== "c", draw };
+  window.TOURS = { phase, key, say, locked: t => !!phase(t) && phase(t) !== "c", draw, left, used, spend, MAXA, sideKey, BOSSES };
   draw();
 })();
