@@ -99,6 +99,14 @@
   }
 
   /* ---------- la cible en cours ---------- */
+  const foesNear = u => L.items.filter(t => foes(u, t) && t.state !== "dead" && !(player() && t.hidden)).sort((a, b) => gap(u, a) - gap(u, b));
+  // une attaque ouverte depuis la carte du Porteur, en combat : la cible la plus proche, que le joueur ou le MJ change dans la liste
+  function autoTarget(u, key) {
+    if (!inCombat() || !isUnit(u)) return null;
+    const cur = TGT && TGT.by === u.id && byId(TGT.on);
+    const t = cur && cur.state !== "dead" ? cur : foesNear(u)[0]; if (!t) return null;
+    TGT = { by: u.id, on: t.id, key, ao: TGT?.by === u.id ? TGT.ao : null }; return t;
+  }
   let TGT = null;           // { by, on, key }
   const target = u => TGT && TGT.by === u.id ? byId(TGT.on) : null;
   function aim(by, on, key, ao) {
@@ -194,7 +202,7 @@
 
   /* ---------- le MJ attaque un Porteur depuis la carte d'un ennemi ---------- */
   const ETGT = {}, HIDE = {};          // la cible choisie et « jet caché », par ennemi
-  const heroesNear = u => L.items.filter(h => foes(h, u) && sideOf(h) === "hero" && h.state !== "dead").sort((a, b) => gap(u, a) - gap(u, b));
+  const heroesNear = u => L.items.filter(h => foes(h, u) && h.state !== "dead").sort((a, b) => gap(u, a) - gap(u, b));
   const etgt = u => { const id = ETGT[u.id]; const h = id && byId(id); return h && h.state !== "dead" ? h : heroesNear(u)[0] || null; };
   function mjRow(u) {
     const hs = heroesNear(u), t = etgt(u); if (!t) return "";
@@ -226,6 +234,8 @@
     const s = e.target.closest?.("[data-etgt]"), h = e.target.closest?.("[data-ehide]");
     if (s) { ETGT[s.dataset.etgt] = s.value; renderSheet(); }
     if (h) { HIDE[h.dataset.ehide] = h.checked; }
+    const ts = e.target.closest?.("[data-tgtsel]");
+    if (ts && TGT && TGT.by === ts.dataset.tgtsel) { const u = byId(TGT.by); TGT.on = ts.value; if (u && PJ()?.pjOf(u)?.des) PJ().openRoll(u, TGT.key); else renderSheet(); }
   });
 
   const oSheet = sheetHTML;
@@ -236,12 +246,14 @@
       if (attackers(u).length) h = h.replace(/(<div class="sh-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
       h = h.replace(/(<h4>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
     }
+    // un Porteur sans fiche du manuel : la même ligne de cible, pour le MJ
+    if (!player() && isUnit(u) && sideOf(u) === "hero" && !PJ()?.pjOf(u)?.des && inCombat() && !fallen(u)) h = h.replace(/(<h4>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
     // la carte d'un Porteur qui vise : la cible, la portée et l'avantage proposé
     const t = target(u);
     if (t && TGT.key) {
       const x = optsOf(u).find(y => y.key === TGT.key);
       if (x) { const rg = rangeOf(u, x.o, t), ad = advice(u, x.o, t);
-        const ban = `<div class="cb-ban"><b>🎯 ${esc(t.label)}</b> <span class="cb-pill ${health(t)[1]}">${health(t)[0]}</span><small>${esc([!rg.ok ? "⚠ " + rg.why + T(" Tu peux quand même lancer.", " You can still roll.") : rg.d != null ? T(`À ${len(rg.d)}.`, `${len(rg.d)} away.`) : "", ad.why.length ? T("Avantage proposé : ", "Suggested: ") + ad.why.join(", ") + "." : ""].filter(Boolean).join(" "))}</small><button class="cb-x" data-untarget="1">${T("Changer de cible", "Change target")}</button></div>`;
+        const ban = `<div class="cb-ban"><label class="cb-sel">🎯 <select data-tgtsel="${esc(u.id)}">${foesNear(u).map(f => `<option value="${esc(f.id)}"${f === t ? " selected" : ""}>${esc(f.label)} · ${len(gap(u, f))}</option>`).join("")}</select></label> <span class="cb-pill ${health(t)[1]}">${health(t)[0]}</span><small>${esc([!rg.ok ? "⚠ " + rg.why + T(" Tu peux quand même lancer.", " You can still roll.") : rg.d != null ? T(`À ${len(rg.d)}.`, `${len(rg.d)} away.`) : "", ad.why.length ? T("Avantage proposé : ", "Suggested: ") + ad.why.join(", ") + "." : ""].filter(Boolean).join(" "))}</small></div>`;
         h = h.includes('class="pj-roll"') ? h.replace('<div class="pj-roll">', ban + '<div class="pj-roll">') : h.replace(/(<div class="sh-body">|<div class="pj-body">)/, `$1${ban}`); }
     }
     return h;
@@ -251,7 +263,7 @@
     const zj = e.target.closest("[data-jopen]");
     if (zj && sideOf(u) === "hero" && zoneOf(PJ()?.pjOf(u)?.des?.opts.find(x => x.key === zj.dataset.jopen)) && zoneStart(u, zj.dataset.jopen)) return true;
     const hr = e.target.closest("[data-roll=hit]");
-    if (hr && !player() && inCombat() && sideOf(u) === "enemy" && etgt(u)) { mjAttack(u, +hr.dataset.i); return true; }
+    if (hr && !player() && inCombat() && (sideOf(u) === "enemy" || !PJ()?.pjOf(u)?.des) && etgt(u)) { mjAttack(u, +hr.dataset.i); return true; }
     const b = e.target.closest("[data-aim]");
     if (b) { aim(b.dataset.aim, b.dataset.on, b.dataset.key); return true; }
     if (e.target.closest("[data-untarget]")) { const t = target(u); TGT = null; if (t) { SEL = t.id; openSheet(t, SHEET?.x, SHEET?.y); } else renderSheet(); return true; }
@@ -608,6 +620,7 @@
   .cb-mjat{display:grid;gap:4px;margin:4px 0 8px;padding:6px 8px;border:1px dashed #8a1c1c;border-radius:9px;font-size:.85rem}.cb-mjat small{opacity:.8;font-size:.76rem}.cb-mjat select{font:inherit;font-size:.85rem}
   .cb-mj{margin:6px 0 8px;border:1px dashed #8a1c1c;border-radius:9px;padding:4px 8px}.cb-mj summary{cursor:pointer;font-size:.85rem}
   .cb-ban{display:grid;gap:3px;margin:10px 0 0;padding:7px 9px;border:1px solid #b5564a;border-radius:10px;background:rgba(181,86,74,.12)}
+  .cb-sel{display:flex;gap:6px;align-items:center}.cb-sel select{flex:1;font:inherit;font-weight:700;max-width:100%;color:#2b1d12;background:#fbf6e9;border:1px solid #b5564a;border-radius:8px;padding:3px 6px}
   .cb-ban small{font-size:.78rem;opacity:.85}.cb-ban .cb-x{justify-self:start;font:inherit;font-size:.72rem;background:none;border:1px solid currentColor;border-radius:999px;padding:1px 9px;color:inherit;opacity:.8;cursor:pointer}
   #aobox{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:60;width:min(460px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #8a1c1c;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.9rem}
   #aobox p{margin:4px 0}#aobox .ao-by{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}#aobox .ao-by>span{font-weight:700}
@@ -708,5 +721,5 @@
     map.addEventListener("pointerdown", e => { if (!ZONE || ZONE.placed || ZONE.res) return; e.stopPropagation(); e.preventDefault(); ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); ZONE.placed = true; drawZ(); render(); }, true);
   }
 
-  window.LieuxCombat = { begin, pop, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+  window.LieuxCombat = { begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();

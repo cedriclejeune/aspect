@@ -101,7 +101,7 @@
     const p = pjOf(u), o = p?.des?.opts.find(x => x.key === key); if (!o) return;
     J = { uid: u.id, key, step: step || (o.kind === "eff" ? "eff" : "atk"), adv: 0, bonus: 0, hands: 0, use: {}, reliable: false, crit: false, res: null };
     // une cible choisie sur la carte (combat.js) : l'avantage proposé, puis « Touché » ou « Raté » contre sa Défense
-    const C = window.LieuxCombat, t = o.kind === "atk" && C?.target(u);
+    const C = window.LieuxCombat, t = o.kind === "atk" && (C?.target(u) || C?.autoTarget?.(u, key));
     if (t) { J.tgt = t.id; J.step = "atk"; J.adv = C.advice(u, o, t).adv; }
     renderSheet();
   }
