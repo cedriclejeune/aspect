@@ -125,6 +125,93 @@ function glowTex() {                             // a round warm falloff, for po
   g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.45, "rgba(255,255,255,.45)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   GLOWTEX = new THREE.CanvasTexture(c); GLOWTEX.colorSpace = THREE.SRGBColorSpace; return GLOWTEX;
 }
+/* ---------- roof textures: clay tiles, wood shingles, slate, straw thatch, turf ----------
+   Painted once on a canvas in light tones, so the roof's own colour tints them. One repeat covers RT feet of roof;
+   rows run along the eaves, and v climbs from the eave to the ridge (the canvas's bottom edge is downhill). */
+const RT = 4, RTEX = {};
+function roofTex(kind) {
+  if (RTEX[kind]) return RTEX[kind];
+  const S = 256, c = document.createElement("canvas"); c.width = c.height = S;
+  const x = c.getContext("2d"), r = seeded("roof" + kind), g = v => { const n = Math.round(Math.max(0, Math.min(1, v)) * 255); return `rgb(${n},${n},${n})`; };
+  if (kind === "thatch") {
+    x.fillStyle = g(.8); x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 5200; i++) {                       // straws, hanging down the slope, a little splayed
+      const px = r() * S, py = r() * S, len = 10 + r() * 26, a = (r() - .5) * .35;
+      x.strokeStyle = g(.55 + r() * .5); x.lineWidth = .8 + r() * 1.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.sin(a) * len, py + Math.cos(a) * len); x.stroke();
+    }
+    for (let y = 0; y < S; y += 64) {                      // courses: a shadow under each lip of straw
+      const gr = x.createLinearGradient(0, y + 46, 0, y + 64); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(30,20,5,.38)"); x.fillStyle = gr; x.fillRect(0, y + 46, S, 18);
+      for (let px = 0; px < S; px += 2) { x.fillStyle = g(.35 + r() * .2); x.fillRect(px, y + 62 + r() * 3, 2, 2); }
+    }
+  } else if (kind === "turf") {
+    x.fillStyle = g(.78); x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${r() < .5 ? "0,0,0" : "255,255,255"},${.04 + r() * .08})`; x.beginPath(); x.arc(r() * S, r() * S, 6 + r() * 22, 0, 7); x.fill(); }   // lumps
+    for (let i = 0; i < 4200; i++) { const px = r() * S, py = r() * S, len = 3 + r() * 7; x.strokeStyle = g(.5 + r() * .55); x.lineWidth = 1; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - .5) * 4, py - len); x.stroke(); }   // grass blades
+    for (let i = 0; i < 40; i++) { x.fillStyle = g(.95); x.beginPath(); x.arc(r() * S, r() * S, 1.6, 0, 7); x.fill(); }   // a few flowers
+  } else {
+    // rows of tiles, shingles or slates, staggered; each row's lower edge casts a shadow on the row below
+    const rows = { tile: 6, shingle: 8, slate: 10 }[kind], rh = S / rows, wmin = { tile: 42, shingle: 22, slate: 30 }[kind], wvar = { tile: 0, shingle: 22, slate: 10 }[kind];
+    x.fillStyle = g(.3); x.fillRect(0, 0, S, S);
+    for (let j = 0; j < rows; j++) {
+      const y = j * rh, ws = [];
+      if (kind === "tile") for (let k = 0; k < 6; k++) ws.push(S / 6);
+      else { let t = 0; while (t < S) { const ww = wmin + Math.floor(r() * wvar); ws.push(ww); t += ww; } ws[ws.length - 1] -= t - S; if (ws.length > 1 && ws[ws.length - 1] < wmin / 2) ws[ws.length - 2] += ws.pop(); }
+      let px = j % 2 ? (kind === "tile" ? S / 12 : wmin * .5 + r() * wmin) : 0;   // staggered rows; each tile drawn twice so the row wraps
+      for (const ww of ws) {
+        const l = .78 + r() * .2 - (kind === "slate" ? r() * .12 : 0), grain = [0, 1, 2, 3].map(() => [r() * (ww - 5), .86 + r() * .1]);
+        for (const ox of [px, px - S]) {
+          if (kind === "tile") {                            // a curved clay tile: lit along its crown, darker at the sides
+            const gr = x.createLinearGradient(ox, 0, ox + ww, 0); gr.addColorStop(0, g(l * .55)); gr.addColorStop(.45, g(l)); gr.addColorStop(.6, g(l * .97)); gr.addColorStop(1, g(l * .5));
+            x.fillStyle = gr; x.fillRect(ox + 1, y, ww - 2, rh);
+          } else {
+            x.fillStyle = g(l); x.fillRect(ox + 1, y + 1, ww - 2, rh - 1);
+            if (kind === "shingle") for (const [gx, gl] of grain) { x.fillStyle = g(l * gl); x.fillRect(ox + 2 + gx, y + 2, 1, rh - 4); }   // wood grain
+          }
+        }
+        px += ww;
+      }
+      const gr = x.createLinearGradient(0, y, 0, y + rh);    // top of the row tucked under the row above: darker; the lower edge catches light
+      gr.addColorStop(0, "rgba(0,0,0,.42)"); gr.addColorStop(.35, "rgba(0,0,0,0)"); gr.addColorStop(.9, "rgba(255,255,255,.08)"); gr.addColorStop(1, "rgba(0,0,0,.5)");
+      x.fillStyle = gr; x.fillRect(0, y, S, rh);
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return RTEX[kind] = t;
+}
+const ROOF_OF = c => WC.tile.includes(c) ? "tile" : c === WC.slate ? "slate" : WC.thatch.includes(c) || PAL.straw.includes(c) ? "thatch" : WC.turf.includes(c) ? "turf" : c === WC.shingle || c === "#6e5a48" ? "shingle" : null;
+/* textured faces, merged per texture and colour: a sx × sz face lying on top of a box placed like kit.box places it */
+function texKit() {
+  const parts = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3();
+  const top = (kind, col, sx, sy, sz, x, y, z, ry = 0, rx = 0, rz = 0) => {
+    m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+    const el = m.elements; let ux = el[1], uz = el[9], n = Math.hypot(ux, uz);   // which way is uphill on the face (its local x and z, seen in world y)
+    if (n < 1e-3) { ux = 0; uz = -1; n = 1; } ux /= n; uz /= n;
+    const g = new THREE.PlaneGeometry(sx, sz); g.rotateX(-Math.PI / 2); g.translate(0, sy / 2 + .05, 0);
+    const pos = g.attributes.position, uv = g.attributes.uv; let v0 = Infinity;
+    for (let i = 0; i < pos.count; i++) v0 = Math.min(v0, pos.getX(i) * ux + pos.getZ(i) * uz);
+    for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i); uv.setXY(i, (p.x * -uz + p.z * ux) / RT, (p.x * ux + p.z * uz - v0) / RT); }
+    g.applyMatrix4(m);
+    const key = kind + "|" + col; if (!parts.has(key)) parts.set(key, []); parts.get(key).push(g);
+  };
+  return {
+    top,
+    get n() { return parts.size; },
+    meshes() {
+      const out = [];
+      for (const [key, list] of parts) {
+        const [kind, col] = key.split("|"), c = new THREE.Color(col); c.multiplyScalar(kind === "thatch" || kind === "turf" ? 1.22 : 1.3);
+        const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ map: roofTex(kind), color: c, roughness: 1 }));
+        mesh.geometry.userData.custom = 1; mesh.receiveShadow = true; mesh.userData.noHit = 1; out.push(mesh); list.forEach(x => x.dispose());
+      }
+      return out;
+    },
+  };
+}
+// a box that is a roof: the box, and the roof's texture on its top face
+function roofBox(K, sx, sy, sz, x, y, z, col, ry = 0, rx = 0, rz = 0) {
+  K.box(sx, sy, sz, x, y, z, col, ry, rx, rz);
+  const kind = ROOF_OF(col); if (kind && K.T) K.T.top(kind, col, sx, sy, sz, x, y, z, ry, rx, rz);
+}
 /* level-2 detail helpers */
 function tuft(D, r, x, z, s = 1, y = 0) {   // a clump of grass blades
   for (let i = 0; i < 4; i++) { const a = r() * 6.28; D.geo(CONE(4), x + Math.cos(a) * .15 * s, y + .35 * s, z + Math.sin(a) * .15 * s, .18 * s, .8 * s * (.7 + r() * .6), .18 * s, pick(PAL.leaf, r), Math.cos(a) * .35, 0, Math.sin(a) * .35); }
@@ -246,16 +333,17 @@ const MODELS = {
     return "box";
   },
   stairs(K, { w, h, H, r, D }) {
-    const n = Math.max(3, Math.round(h / 1.8)), sd = h / n;
-    for (let i = 0; i < n; i++) { const top = H * (i + 1) / n; K.box(w, top, sd + .02, 0, top / 2, -h / 2 + (i + .5) * sd, pick(PAL.stone, r)); K.box(w + .04, .12, sd * .3, 0, top - .02, -h / 2 + i * sd + sd * .85, PAL.stone[4]); }
-    for (const sx of [-1, 1]) for (let i = 0; i < n; i++) { const top = H * (i + 1) / n; K.box(.4, top + .3, sd, sx * (w / 2 + .2), (top + .3) / 2, -h / 2 + (i + .5) * sd, PAL.stone[2]); }
-    { const n = Math.max(3, Math.round(h / 1.8)), sd = h / n;
-      for (let i = 0; i < n; i++) { const top = H * (i + 1) / n, z = -h / 2 + (i + .5) * sd;
-        if (r() < .6) D.blob(i, .6 + r() * .5, .16, .5, (r() < .5 ? -1 : 1) * (w / 2 - .4), top + .02, z, PAL.moss);
-        if (r() < .5) D.rock(i, .35, .2, .3, (r() - .5) * w * .6, top, z + (r() - .5) * sd * .4, pick(PAL.stone, r), r() * 6);
-        for (const sx of [-1, 1]) if (i % 2 === 0) D.box(.56, .2, sd * .92, sx * (w / 2 + .2), top + .4, z, PAL.stone[3]); }   // coping on the side walls
-      for (const sx of [-1, 1]) { tuft(D, r, sx * (w / 2 + .6), -h / 2 + .3); tuft(D, r, sx * (w / 2 + .5), -h / 2 + 1.2, .8); }
-      pebbles(D, r, 4, w, 1, .3); }
+    // they climb toward -z, the way the arrow on the plan points: the bottom step at +z, the top at -z.
+    // Each step is solid down to the ground; its nosing is on its front edge, where the foot lands
+    const n = Math.max(3, Math.round(h / 1.8)), sd = h / n, zAt = i => h / 2 - (i + .5) * sd;
+    for (let i = 0; i < n; i++) { const top = H * (i + 1) / n, z = zAt(i); K.box(w, top, sd + .02, 0, top / 2, z, pick(PAL.stone, r)); K.box(w + .04, .12, sd * .3, 0, top - .02, z + sd * .35, PAL.stone[4]); }
+    for (const sx of [-1, 1]) for (let i = 0; i < n; i++) { const top = H * (i + 1) / n; K.box(.4, top + .3, sd, sx * (w / 2 + .2), (top + .3) / 2, zAt(i), PAL.stone[2]); }
+    for (let i = 0; i < n; i++) { const top = H * (i + 1) / n, z = zAt(i);
+      if (r() < .6) D.blob(i, .6 + r() * .5, .16, .5, (r() < .5 ? -1 : 1) * (w / 2 - .4), top + .02, z - sd * .2, PAL.moss);
+      if (r() < .5) D.rock(i, .35, .2, .3, (r() - .5) * w * .6, top, z - sd * .2 + (r() - .5) * sd * .2, pick(PAL.stone, r), r() * 6);
+      for (const sx of [-1, 1]) if (i % 2 === 0) D.box(.56, .2, sd * .92, sx * (w / 2 + .2), top + .4, z, PAL.stone[3]); }   // coping on the side walls
+    for (const sx of [-1, 1]) { tuft(D, r, sx * (w / 2 + .6), h / 2 - .3); tuft(D, r, sx * (w / 2 + .5), h / 2 - 1.2, .8); }
+    for (let i = 0; i < 4; i++) D.rock(i, .35 + r() * .3, .2 + r() * .15, .35 + r() * .3, (r() - .5) * (w + 1), 0, h / 2 + .4 + r() * .5, pick(PAL.stone, r), r() * 6);   // pebbles at the foot
     return "box";
   },
   bridge(K, { w, h, H, r, D }) {
@@ -471,6 +559,12 @@ function H_(K, G, spots, lamp, L, D) {
     const key = "hroof" + dep.toFixed(2) + "x" + rh.toFixed(2) + "o" + ov;
     const g = unit(key, () => { const s = new THREE.Shape(); s.moveTo(-dep / 2 - ov, 0); s.lineTo(dep / 2 + ov, 0); s.lineTo(0, rh); s.lineTo(-dep / 2 - ov, 0); const e = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e; });
     K.geo(g, xo, y, zo, 1, 1, len, col, 0, Math.PI / 2, 0);
+    const kind = ROOF_OF(col);
+    if (kind && K.T) {                                               // the two slopes, textured; a ridge cap where they meet
+      const run = dep / 2 + ov, a = Math.atan2(rh, run), sl = Math.hypot(run, rh);
+      for (const s of [-1, 1]) K.T.top(kind, col, len, 0, sl, xo, y + rh / 2, zo + s * run / 2, 0, s * a, 0);
+      if (kind !== "turf") K.box(len + .1, .32, .5, xo, y + rh + .02, zo, kind === "thatch" ? col : new THREE.Color(col).multiplyScalar(.8).getStyle(), 0, Math.PI / 4, 0);
+    }
   };
   const gableFill = (len, dep, y, rh, col, xo = 0, zo = 0) => {
     const key = "hgab" + dep.toFixed(2) + "x" + rh.toFixed(2);
@@ -498,15 +592,23 @@ function H_(K, G, spots, lamp, L, D) {
     if (o.spot) spotAt(face, u, ww + 1.4, 2.6, l, d, xo, zo);
   };
   const door = (face, u, dw = 2.4, dh = 3.3, o = {}) => {           // a plank door in a frame, light under it at night
-    const l = o.l ?? L, d = o.d ?? D, xo = o.xo || 0, zo = o.zo || 0, y0 = o.y0 || 0;
-    onFace(K, face, u, y0 + dh / 2, dw, dh, .3, -.02, o.col || PAL.wood[2], l, d, xo, zo);
+    // the door stands on its sill at y0, a little proud of the wall so footings and stones never cover it.
+    // Raised (y0 > 0): solid steps come down from the sill to the ground, starting o.out beyond the face (a plinth's edge)
+    const l = o.l ?? L, d = o.d ?? D, xo = o.xo || 0, zo = o.zo || 0, y0 = o.y0 || 0, out = o.out || 0;
+    onFace(K, face, u, y0 + dh / 2, dw, dh, .3, .04, o.col || PAL.wood[2], l, d, xo, zo);
     for (const s of [-1, 1]) onFace(K, face, u + s * (dw / 2 + .15), y0 + dh / 2 + .1, .3, dh + .2, .4, .02, WC.beam, l, d, xo, zo);
     onFace(K, face, u, y0 + dh + .25, dw + .7, .32, .4, .02, WC.beam, l, d, xo, zo);
-    for (const t of [.25, .75]) onFace(K, face, u - dw * .15, y0 + dh * t, dw * .6, .12, .06, .15, PAL.iron, l, d, xo, zo);
-    onFace(G, face, u, y0 + .08, dw - .2, .1, .04, .14, "#ffd08a", l, d, xo, zo);
+    for (const t of [.25, .75]) onFace(K, face, u - dw * .15, y0 + dh * t, dw * .6, .12, .06, .2, PAL.iron, l, d, xo, zo);
+    onFace(G, face, u, y0 + (y0 > .05 || o.steps === false ? .08 : .2), dw - .2, .1, .04, .2, "#ffd08a", l, d, xo, zo);   // above the doorstep
+    if (y0 > .05 && o.steps !== false) {
+      const n = Math.max(1, Math.ceil(y0 / .5)), sh = y0 / n, tread = o.tread || .9, col = o.stepCol || PAL.stone[3];
+      onFace(K, face, u, y0 / 2, dw + 1, y0, out + .3, (out + .3) / 2 - .05, col, l, d, xo, zo);              // the landing at the sill
+      for (let i = 1; i < n; i++) onFace(K, face, u, (y0 - i * sh) / 2, dw + 1, y0 - i * sh, tread, out + .25 + (i - .5) * tread, col, l, d, xo, zo);
+    } else if (o.steps !== false) onFace(K, face, u, .06, dw + .9, .12, .9, .4, o.stepCol || PAL.stone[3], l, d, xo, zo);   // a doorstep
     spotAt(face, u, dw + 1.6, 3, l, d, xo, zo);
     if (!lamp.length) { const p = face === "z+" ? [xo + u, y0 + dh * .7, zo + d / 2 + 1.4] : face === "z-" ? [xo + u, y0 + dh * .7, zo - d / 2 - 1.4] : face === "x+" ? [xo + l / 2 + 1.4, y0 + dh * .7, zo + u] : [xo - l / 2 - 1.4, y0 + dh * .7, zo + u]; lamp.push(...p); }
   };
+
   const timber = (face, u0, u1, y0, y1, o = {}) => {                // half-timbering: posts, rails, braces, on a plaster face
     const l = o.l ?? L, d = o.d ?? D, xo = o.xo || 0, zo = o.zo || 0, step = o.step || 2.6, off = .04;
     const n = Math.max(1, Math.round((u1 - u0) / step)), s = (u1 - u0) / n;
@@ -539,7 +641,7 @@ const HOUSES = {
     X.gableFill(.5, D - 1.4, wallH - .1, rh * .92, pick(WC.plank, r), L / 2 - .1, 0);
     K.box(.5, wallH, D - 1.4, L / 2 - .1, wallH / 2, 0, pick(WC.plank, r));
     for (let z = -D / 2 + 1.4; z < D / 2 - 1; z += 1.1) K.box(.12, wallH + rh * (1 - Math.abs(z) / (D / 2 + 1)) * .9, .1, L / 2 + .2, (wallH + rh * (1 - Math.abs(z) / (D / 2 + 1)) * .9) / 2, z, WC.beam);
-    X.door("x+", 0, 2.6, Math.min(wallH + rh * .4, 4));
+    X.door("x+", 0, 2.6, Math.min(wallH + rh * .4, 4), { l: L + .4 });              // in front of the plank gable, not behind it
     X.win("x+", 0, wallH + rh * .55, 1, .8);
     crossedGable(K, L / 2 + .3, wallH + rh - .2, 1);
     K.box(1.4, 1.8, 1.4, -L * .2, H + .4, 0, "#4a3f36");                                             // smoke hole hood
@@ -575,8 +677,8 @@ const HOUSES = {
     X.gableFill(L - .4, D - .4, wallH - .1, rh - .6, pick(WC.plank, r));
     K.box(L + 1.8, .9, 1.6, 0, H - .2, 0, WC.thatch[1]);                                             // ridge roll
     for (const s of [-1, 1]) crossedGable(K, s * (L / 2 + .7), H - .6, s, WC.beam, true);           // dragon-headed gable boards
-    X.door("z+", L * .1, 2.6, wallH - .4);
-    K.box(4.6, .3, 3, L * .1, wallH + .6, D / 2 + 1.4, pick(WC.thatch, r), 0, .35, 0); for (const s of [-1, 1]) K.box(.35, wallH + .4, .35, L * .1 + s * 2, (wallH + .4) / 2, D / 2 + 2.6, WC.beam);   // porch
+    X.door("z+", L * .1, 2.6, Math.max(2.8, wallH - base - .3), { y0: base });       // on the stone footing, steps down to the yard
+    roofBox(K, 4.6, .3, 3, L * .1, wallH + .6, D / 2 + 1.4, pick(WC.thatch, r), 0, .35, 0); for (const s of [-1, 1]) K.box(.35, wallH + .4, .35, L * .1 + s * 2, (wallH + .4) / 2, D / 2 + 2.6, WC.beam);   // porch
     for (const u of [-L * .3, L * .35]) X.win("z+", u, base + (wallH - base) * .55, 1.6, 1.2, { spot: 1 });
     for (const u of [-L * .2, L * .25]) X.win("z-", u, base + (wallH - base) * .55, 1.4, 1.1, { spot: 1 });
     chimney(K, -L * .32, 0, wallH, H + 2.2, 2.6);
@@ -612,7 +714,7 @@ const HOUSES = {
     const fz0 = bz + back / 2, fd = D - back, low = wallH * .62;
     for (const x of [-L / 2 + .4, -L / 6, L / 6, L / 2 - .4]) K.box(.45, low, .45, x, low / 2, D / 2 - .4, WC.beam);
     K.box(L, .35, .4, 0, low, D / 2 - .4, WC.beam);
-    { const a = Math.atan2(wallH - low, fd), len = Math.hypot(fd, wallH - low) + 1; K.box(L + .8, .3, len, 0, (wallH + low) / 2 + .2, fz0 + fd / 2, WC.slate, 0, a, 0); }
+    { const a = Math.atan2(wallH - low, fd), len = Math.hypot(fd, wallH - low) + 1; roofBox(K, L + .8, .3, len, 0, (wallH + low) / 2 + .2, fz0 + fd / 2, WC.slate, 0, a, 0); }
     // the hearth and chimney, the anvil, bellows, trough
     const hx = -L * .28, hz = fz0 + fd * .35;
     K.box(4, 2.2, 3, hx, 1.1, hz, PAL.stone[2]); K.box(3.2, .2, 2.2, hx, 2.25, hz, "#2a1810"); G.box(2.8, .1, 1.8, hx, 2.36, hz, "#ff7a2a");
@@ -644,7 +746,7 @@ const HOUSES = {
     const sx = mx + M / 2 - .5; K.box(.12, .12, 2.6, sx, s0 - .2, D / 2 + 1.2, PAL.iron); K.box(.1, 1.5, 1.6, sx, s0 - 1.2, D / 2 + 1.8, "#7a2a22"); K.box(.12, .7, .7, sx, s0 - 1.2, D / 2 + 1.8, "#d8b25a");
     // a lean-to stable on the -x end
     const sx0 = -L / 2 + stab / 2; for (const z of [-D / 2 + .4, 0, D / 2 - .4]) K.box(.4, s0 * .8, .4, -L / 2 + .4, s0 * .4, z, WC.beam);
-    K.box(stab + .8, .3, D + 1, sx0, s0 * .9, 0, WC.shingle, 0, 0, .25); K.box(stab - 1, 1.2, D * .3, sx0, .6, -D * .2, PAL.straw[0]); K.box(stab - 1.5, .9, .5, sx0, .8, D * .25, PAL.wood[2]);
+    roofBox(K, stab + .8, .3, D + 1, sx0, s0 * .9, 0, WC.shingle, 0, 0, .25); K.box(stab - 1, 1.2, D * .3, sx0, .6, -D * .2, PAL.straw[0]); K.box(stab - 1.5, .9, .5, sx0, .8, D * .25, PAL.wood[2]);
     chimney(K, mx - M * .35, -d1 * .2, top, H + 1.6); chimney(K, mx + M * .38, d1 * .15, top, H + 1.2, 1.5);
     for (const s of [-1, 1]) { K.box(3, .25, .8, mx + s * 5.5, 1.1, D / 2 + 1, PAL.wood[1]); K.geo(BARREL(), mx + s * 7.5, 0, D / 2 + .9, 1.3, 1.8, 1.3, PAL.wood[1]); }
     return "box";
@@ -658,11 +760,11 @@ const HOUSES = {
     X.gableRoof(L + .6, D, wallH - .1, rh, WC.slate, .6); X.gableFill(L, D - .4, wallH - .1, rh - .4, PAL.stone[1]);
     // the loading front on +x: big doors, a loft door above, a hoist beam with rope, hook and crate
     X.door("x+", 0, 5, 4.4, { col: PAL.wood[1] }); K.box(.25, 4, .2, L / 2 + .2, 2.2, 0, WC.beam);
-    X.door("x+", 0, 2.4, 3, { y0: wallH - 1, col: PAL.wood[1] });
+    X.door("x+", 0, 2.4, 3, { y0: wallH - 1, col: PAL.wood[1], steps: false });
     K.box(3.2, .45, .45, L / 2 + 1.4, wallH + rh * .55, 0, WC.beam); K.box(.06, wallH * .6, .06, L / 2 + 2.7, wallH * .55 + rh * .25, 0, "#b9a27a");
     K.box(1.6, 1.4, 1.6, L / 2 + 2.7, wallH * .3, 0, PAL.wood[3]); K.cyl(.5, .3, L / 2 + 2.7, wallH + rh * .55 - .35, 0, PAL.iron, Math.PI / 2, 0, 0, 8);
     for (const u of [-L * .3, -L * .1, L * .1, L * .3]) { X.win("z+", u, wallH * .7, .5, 1.4, { slit: 1 }); X.win("z-", u, wallH * .7, .5, 1.4, { slit: 1 }); }
-    X.door("z+", -L * .2, 2.4, 3.2);
+    X.door("z+", -L / 2 + 6, 2.4, 3.2);                                                              // between two buttresses
     for (let i = 0; i < 5; i++) K.box(1.8, 1.8, 1.8, L / 2 + 1.6 + (i % 2) * .2, .9 + Math.floor(i / 3) * 1.8, -D * .3 + (i % 3) * 2, pick(PAL.wood, r), r() * .4);
     for (let i = 0; i < 3; i++) K.geo(BARREL(), L / 2 + 1.8, 0, D * .25 + i * 1.6, 1.4, 1.9, 1.4, PAL.wood[1]);
     return "box";
@@ -686,7 +788,7 @@ const HOUSES = {
     K.cyl(2.6, 1.4, tx, th + bh + 4.8, 0, "#6e5a48", 0, 0, 0, 8); { const sp = Math.max(8, H - (th + bh + 5.5)); K.cone(2.8, sp, tx, th + bh + 5.5 + sp / 2, 0, "#6e5a48", 8); K.box(.12, 2.4, .12, tx, th + bh + 5.5 + sp + 1.1, 0, PAL.iron); K.box(1, .5, .08, tx + .4, th + bh + 5.5 + sp + 1.8, 0, PAL.iron); }
     for (const f of ["x+", "z+", "z-"]) X.win(f, 0, th + bh * .55, 1, 1.3, { l: tw + .5, d: tw + .5, xo: tx });
     X.win("z+", 0, th * .6, .5, 1.8, { l: tw, d: tw, xo: tx, slit: 1 });
-    X.door("x+", 0, 3, 4.2, { l: tw, d: tw, xo: tx });
+    X.door("x+", 0, 3, 4.2, { l: tw, d: tw, xo: tx, steps: false });
     K.box(4.6, .5, 2.4, L / 2 + 1.2, .25, 0, PAL.stone[3]);
     for (let i = 0; i < 4; i++) K.box(.8, 1.4 + r() * .4, .25, -L / 2 + 1 + i * 2.2, .75, D / 2 - 1, PAL.stone[4], r() * .3 - .15);   // gravestones
     return "box";
@@ -699,15 +801,14 @@ const HOUSES = {
     for (let x = -L / 2 + .8; x < L / 2 - .5; x += .9) for (const s of [-1, 1]) K.box(.12, wallH - base, .1, x, base + (wallH - base) / 2, s * (iD / 2 + .02), "#4e3a24");
     // the gallery round the long sides: carved posts under a lower roof
     for (const s of [-1, 1]) { for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 3.4) { K.box(.5, wallH * .7, .5, x, base + wallH * .35, s * (D / 2 - .5), WC.beam); K.box(1, .5, .8, x, base + wallH * .7 - .1, s * (D / 2 - .7), WC.beam); }
-      const a = Math.atan2(1.6, gal + 1), len = Math.hypot(gal + 1.4, 1.6); K.box(L + .4, .3, len, 0, base + wallH * .7 + .9, s * (iD / 2 + gal / 2 + .3), WC.shingle, 0, -s * a, 0); }
+      const a = Math.atan2(1.6, gal + 1), len = Math.hypot(gal + 1.4, 1.6); roofBox(K, L + .4, .3, len, 0, base + wallH * .7 + .9, s * (iD / 2 + gal / 2 + .3), WC.shingle, 0, s * a, 0); }
     X.gableRoof(L + 1.2, iD + 1, wallH - .1, rh, WC.shingle, .9); X.gableFill(L - .6, iD, wallH - .1, rh - .4, pick(WC.plank, r));
     // the raised roof-lantern along the ridge, a second steep roof on it
     const lh = Math.max(1.6, H - top - 2), lL = L * .6; K.box(lL, lh + 1, 3.2, 0, top - .6 + (lh + 1) / 2, 0, pick(WC.plank, r)); X.gableRoof(lL + .6, 3.2, top + lh, Math.max(1.8, H - top - lh), WC.shingle, .5);
     for (let i = 0; i < 6; i++) G.box(.7, .7, .04, -lL / 2 + 1.5 + i * (lL - 3) / 5, top + lh * .5, 1.62, "#ffc56e");
     for (const s of [-1, 1]) crossedGable(K, s * (L / 2 + .9), top - .4, s, WC.beam, true);
     // the entrance on +x: a flight of steps, a tall door, a carved surround
-    X.door("x+", 0, 3.4, 4.6, { l: L - 1, d: iD, y0: base });
-    for (let i = 0; i < 3; i++) K.box(1.4, base * (3 - i) / 3, 6 - i * .6, L / 2 + 1.6 - i * 1.2 + 1.2, base * (3 - i) / 6, 0, PAL.stone[3]);
+    X.door("x+", 0, 3.4, 4.6, { l: L - 1, d: iD, y0: base, out: .5 });
     X.win("x+", 0, wallH + rh * .4, 1.6, 1.6, { l: L - .6, d: iD });
     for (const u of [-L * .3, -L * .1, L * .1, L * .3]) { X.win("z+", u, base + 2.6, 1.2, 1, { d: iD, spot: 1 }); X.win("z-", u, base + 2.6, 1.2, 1, { d: iD, spot: 1 }); }
     for (const s of [-1, 1]) { K.box(.7, 4, .7, L / 2 + 3.2, 2, s * 3.6, WC.beam); K.box(.9, .9, .9, L / 2 + 3.2, 4.4, s * 3.6, "#c9a24a"); }   // carved posts by the stair
@@ -722,9 +823,8 @@ const HOUSES = {
     K.box(s * .86, .3, s * .86, 0, sh + .5, 0, "#6e665a");
     const n = 4; for (const f of ["z+", "z-", "x+", "x-"]) for (let i = 0; i < n; i++) X.onFace(K, f, -s * .5 + (i + .5) * s / n, sh + 2.2 + .7, s / n * .55, 1.4, .8, -.4, PAL.stone[1], s * 1.04, s * 1.04);   // merlons
     K.box(.2, H - sh + 3, .2, s * .25, sh + (H - sh + 3) / 2, -s * .25, WC.beam); K.box(2.4, 1.4, .06, s * .25 + 1.25, H + 1.6, -s * .25, "#8a1c1c");   // a flag
-    X.door("z+", 0, 2.4, 3.4, { l: s * .9, d: s * .9 });
+    X.door("z+", 0, 2.4, 3.4, { l: s * .9, d: s * .9, y0: 2, out: s * .05 });   // above the battered base, steps up to it
     for (const f of ["z+", "z-", "x+", "x-"]) for (const y of [sh * .45, sh * .75]) X.win(f, f === "z+" && y < sh * .5 ? s * .25 : 0, y, .45, 1.5, { l: s * .9, d: s * .9, slit: 1 });
-    for (let i = 0; i < 4; i++) K.box(2.2, .3, 1, s * .45 + 1.1 - i * .2, .2 + i * .25, s * .2 - i * 1, PAL.stone[3]);
     return "box";
   },
 };
@@ -775,7 +875,7 @@ const HOUSES2 = {
     X.gableRoof(L + 1.4, D, wallH - .1, rh, WC.shingle, 1); X.gableFill(L - .6, D - .6, wallH - .1, rh - .5, pick(WC.plank, r));
     K.box(2.4, H + 1.2, 2.2, -L / 2 - .6, (H + 1.2) / 2, 0, PAL.stone[1]); K.box(2.8, .3, 2.6, -L / 2 - .6, H + 1.35, 0, PAL.stone[2]);   // stone chimney on the end
     X.door("z+", L * .15, 2, wallH - .5);
-    K.box(4, .25, 2.2, L * .15, wallH + .2, D / 2 + 1, WC.shingle, 0, .3, 0); for (const s of [-1, 1]) K.box(.3, wallH, .3, L * .15 + s * 1.8, wallH / 2, D / 2 + 1.9, WC.beam);
+    roofBox(K, 4, .25, 2.2, L * .15, wallH + .2, D / 2 + 1, WC.shingle, 0, .3, 0); for (const s of [-1, 1]) K.box(.3, wallH, .3, L * .15 + s * 1.8, wallH / 2, D / 2 + 1.9, WC.beam);
     X.win("z+", -L * .25, wallH * .55, 1.1, .9, { spot: 1 }); X.win("x+", 0, wallH * .55, 1.1, .9);
     for (let i = 0; i < 8; i++) K.cyl(.5, 1.6, L / 2 + 1, .3 + Math.floor(i / 4) * .45, -D * .3 + (i % 4) * .5, PAL.wood[3], 0, 0, Math.PI / 2, 6);   // woodpile
     K.cyl(1, 1, -L * .2, .5, D / 2 + 1.5, PAL.bark, 0, 0, 0, 8); K.box(.12, 1, .12, -L * .2 + .2, 1.4, D / 2 + 1.5, PAL.iron, 0, 0, .5);   // chopping block, axe
@@ -810,7 +910,9 @@ const HOUSES2 = {
     K.box(.3, 2.4, .3, 0, top + rh + .9, 0, PAL.iron); K.cone(1.4, 1.8, 0, top + rh + 1.4, 0, WC.slate, 6);   // a little bell turret
     for (let i = 0; i < 4; i++) { const x = -L * .32 + i * L * .21, z = (i % 2 ? -1 : 1) * D * .18; K.box(3, .2, 1.6, x, 1.4, z, PAL.wood[1]); for (const s of [-1, 1]) K.box(.2, 1.3, 1.4, x + s * 1.3, .65, z, PAL.wood[2]);
       K.box(.9, .6, .8, x - .6, 1.8, z, PAL.wood[3]); K.cyl(.8, .4, x + .7, 1.7, z, ["#c46a3a", "#b9864a", "#7f9a5e", "#d8c8a0"][i], 0, 0, 0, 8); }   // stalls and their goods
-    for (let i = 0; i < 6; i++) K.box(2.2, .3, .9, L / 2 + .8, .15 + i * (s0 + .3) / 6, -D / 2 + 1.2 + i * .9, PAL.stone[3]);   // outside stair to the hall
+    { const fl = s0 + .3, n = 6, z0 = -D / 2 + 1.2, x = L / 2 + 1.3;                                  // outside stair up to the hall: solid steps, a landing, a door
+      for (let i = 0; i < n; i++) K.box(2.2, fl * (i + 1) / (n + 1), .9, x, fl * (i + 1) / (n + 1) / 2, z0 + i * .9, PAL.stone[3]);
+      K.box(2.2, fl, 2.6, x, fl / 2, z0 + n * .9 + .85, PAL.stone[3]); X.door("x+", z0 + n * .9 + .85, 2, 3.2, { y0: fl, l: L + .4, steps: false }); }
     lamp.push(0, 3, D / 2 + 1); spots.push([0, D / 2 + 1.2, L * .6, 3]); G.box(L * .3, .3, .3, 0, s0 - .5, 0, "#ffc56e");
     return "box";
   },
@@ -821,8 +923,7 @@ const HOUSES2 = {
     K.box(L - .4, wallH - lift, D - .4, 0, (lift + wallH) / 2 + .2, 0, pick(WC.plank, r));
     for (let x = -L / 2 + .6; x < L / 2; x += .8) for (const s of [-1, 1]) K.box(.1, wallH - lift, .08, x, (lift + wallH) / 2 + .2, s * (D / 2 - .18), "#4e3a24");
     X.gableRoof(L + 1, D, wallH + .1, rh, pick(WC.thatch, r), 1.1); X.gableFill(L - .4, D - .4, wallH + .1, rh - .5, pick(WC.plank, r));
-    X.door("x+", 0, 1.8, 2.6, { y0: lift + .4, l: L - .4 });
-    for (let i = 0; i < 4; i++) K.box(1.4, .2, .7, L / 2 + .6 + i * .55, lift - i * .55, 0, PAL.wood[2]);
+    X.door("x+", 0, 1.8, 2.6, { y0: lift + .4, l: L - .4, out: .2, stepCol: PAL.wood[2], tread: .7 });
     return "box";
   },
   boathouse(K, { w: L, h: D, H, r, G, spots, lamp }) {
@@ -877,7 +978,7 @@ const HOUSES2 = {
     K.box(L - 1, 1, D - 1, 0, .5, 0, PAL.stone[2]);
     // the gallery round it, with its own skirt of roof
     for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 2.4) for (const s of [-1, 1]) K.box(.4, 3, .4, x, 2.5, s * (D / 2 - 1), tar2);
-    for (const s of [-1, 1]) { const a = Math.atan2(1.4, (D - nD) / 2), len = Math.hypot((D - nD) / 2 + .8, 1.4); K.box(L, .25, len, 0, 4.6, s * (nD / 2 + (D - nD) / 4), WC.shingle, 0, -s * a, 0); }
+    for (const s of [-1, 1]) { const a = Math.atan2(1.4, (D - nD) / 2), len = Math.hypot((D - nD) / 2 + .8, 1.4); roofBox(K, L, .25, len, 0, 4.6, s * (nD / 2 + (D - nD) / 4), WC.shingle, 0, s * a, 0); }
     K.box(nL, wallH, nD, 0, wallH / 2 + .8, 0, tar);
     for (let x = -nL / 2 + .5; x < nL / 2; x += .7) for (const s of [-1, 1]) K.box(.1, wallH, .06, x, wallH / 2 + .8, s * (nD / 2 + .02), "#2a211a");
     X.gableRoof(nL + 1, nD, wallH + .7, rh, WC.shingle, .8); X.gableFill(nL, nD - .4, wallH + .7, rh - .4, tar);
@@ -887,7 +988,7 @@ const HOUSES2 = {
     K.box(tw, 3, tw, 0, t1 + 1.5, 0, tar); K.geo(CONE(4), 0, t1 + 3.8, 0, tw * 1.75, 2.6, tw * 1.75, WC.shingle, 0, Math.PI / 4, 0);
     K.box(tw * .6, 2.4, tw * .6, 0, t1 + 5.6, 0, tar); K.geo(CONE(4), 0, t1 + 7.4, 0, tw * 1.1, 2, tw * 1.1, WC.shingle, 0, Math.PI / 4, 0);
     const sp = Math.max(4, H - (t1 + 8.4)); K.cone(tw * .5, sp, 0, t1 + 8.2 + sp / 2, 0, WC.shingle, 6);
-    X.door("x+", 0, 2.4, 3.6, { l: nL, d: nD, y0: .8 });
+    X.door("x+", 0, 2.4, 3.6, { l: nL, d: nD, y0: 1, out: (L - 1) / 2 - nL / 2 });
     for (const u of [-nL * .3, 0, nL * .3]) { X.win("z+", u, wallH * .7 + .8, .6, .6, { d: nD }); X.win("z-", u, wallH * .7 + .8, .6, .6, { d: nD }); }
     spots.push([L / 2 + 1.5, 0, 3, 4]);
     return "box";
@@ -934,7 +1035,7 @@ const HOUSES2 = {
     K.cyl(3.2, kh * .3, kx + kw / 2 - 1, kh + kh * .15, kz - kw / 2 + 1, PAL.stone[3], 0, 0, 0, 10); K.cone(4, 3.6, kx + kw / 2 - 1, kh * 1.3 + 1.8, kz - kw / 2 + 1, WC.slate, 10);
     K.box(.2, 5, .2, kx - kw * .3, kh + 2.5, kz + kw * .3, WC.beam); K.box(2.6, 1.5, .06, kx - kw * .3 + 1.35, kh + 4.3, kz + kw * .3, "#8a1c1c");
     for (const y of [kh * .35, kh * .6, kh * .82]) for (const f of ["z+", "x+", "z-", "x-"]) X.win(f, 0, y, f === "z+" && y > kh * .5 ? 1.2 : .5, f === "z+" && y > kh * .5 ? 1.6 : 1.4, { l: kw, d: kw, xo: kx, zo: kz, slit: !(f === "z+" && y > kh * .5) });
-    X.door("z+", 0, 2.4, 3.6, { l: kw, d: kw, xo: kx, zo: kz, y0: 1.4 }); for (let i = 0; i < 4; i++) K.box(3, .35, 1, kx, 1.2 - i * .35, kz + kw / 2 + .6 + i * .9, PAL.stone[3]);
+    X.door("z+", 0, 2.4, 3.6, { l: kw, d: kw, xo: kx, zo: kz, y0: 1.4, out: .4 });
     K.box(5, ch + 1.6, cw + 1.2, L * .15, (ch + 1.6) / 2, D / 2 - cw / 2, PAL.stone[1]); K.box(3, 4, cw + 1.4, L * .15, 2, D / 2 - cw / 2, "#2a2420");   // the wall gate
     G.box(2.6, .12, .04, L * .15, .1, D / 2 + .5, "#ffd08a"); lamp.push(L * .15, 3, D / 2 + 1.5); spots.push([L * .15, D / 2 + 2, 4, 3.5]);
     return "box";
@@ -998,11 +1099,13 @@ function ladderModel(w, h, H) {
 export function buildModel(k, it, w, h, H) {
   if (k === "ladder") return ladderModel(w, h, H);
   const f = MODELS[k]; if (!f) return null;
-  const K = kit(), D = kit(), G = kit(), spots = [], lamp = [], r = seeded(it.id + k), turn = k in HOUSES && h > w;
+  const K = kit(), D = kit(), G = kit(), T = texKit(), spots = [], lamp = [], r = seeded(it.id + k), turn = k in HOUSES && h > w;
+  K.T = T;
   const hit = turn ? f(K, { w: h, h: w, H, r, D, G, spots, lamp }) : f(K, { w, h, H, r, D, G, spots, lamp });
+  if (k in HOUSES && !/^(quay|shrine|palisadewalk|lighthouse|boathouse)$/.test(k)) D.box((turn ? h : w) * .9, 4, (turn ? w : h) * .9, 0, -2.02, 0, PAL.stone[2]);   // footings below the ground: where a house sits across a drop in the relief, it stands on stone, not on air
   const base = K.mesh(hit);
   let mesh = base;
-  if (D.n || G.n) { mesh = new THREE.Group(); mesh.add(base); if (D.n) { const dm = D.mesh(); dm.userData.noHit = 1; mesh.add(dm); } }
+  if (D.n || G.n || T.n) { mesh = new THREE.Group(); mesh.add(base); if (D.n) { const dm = D.mesh(); dm.userData.noHit = 1; mesh.add(dm); } for (const tm of T.meshes()) mesh.add(tm); }
   if (G.n) {                                     // glowing panes: unlit, faded in by v3 at night (userData.glow = how strong)
     const gm = G.mesh(); gm.material.dispose(); gm.material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false });
     gm.castShadow = gm.receiveShadow = false; gm.userData.noHit = 1; gm.userData.glow = 1; mesh.add(gm);

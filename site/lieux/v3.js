@@ -265,7 +265,8 @@ function build(it) {
     mat.map = texCache.get(key);
   }
   if (MODELLED.has(k)) {                       // a real low-poly model (models.js)
-    { const base = HGT[k] || hgt, m = buildModel(k, it, w, h, base); if (m && it.zft != null && base > 0) m.scale.y = hgt / base; g.add(m); } const bb = new THREE.Box3().setFromObject(g); g.userData.top = bb.max.y;
+    const fit = k === "stairs" && it.zft == null ? stairFit(it) : null;   // stairs on the relief: from the lower ground up to the higher, not buried in either
+    { const base = fit ? fit.H : HGT[k] || hgt, m = buildModel(k, it, w, h, base); if (m && it.zft != null && base > 0) m.scale.y = hgt / base; if (m && fit) m.position.y = fit.dy; g.add(m); } const bb = new THREE.Box3().setFromObject(g); g.userData.top = bb.max.y;
   } else if (k === "ship") {                           // a sailing ship: an extruded hull up to the deck, mast, yard, a bellied sail, cabin and flag
     const hw = w / 2, hh = h / 2, sh = new THREE.Shape();
     sh.moveTo(-hw, -hh * .78); sh.bezierCurveTo(-hw * .5, -hh, hw * .4, -hh, hw, 0); sh.bezierCurveTo(hw * .4, hh, -hw * .5, hh, -hw, hh * .78); sh.closePath();
@@ -775,8 +776,17 @@ function drawMove() {
   const hh = 2.6; s.scale.set(hh * a, hh, 1); s.position.set(e.cx, zy(e) + figH(KINDS[m.u.kind]) + 2.6, e.cy); s.renderOrder = 8; moveRoot.add(s);
 }
 const terrainZ = c => terrain(c).z * .6;
+/* stairs climb toward their local -z (the plan's arrow). On the relief, measure the ground at the foot and at the top:
+   if the top stands higher, the flight starts on the lower ground and rises exactly to the higher one */
+function stairFit(it) {
+  if (typeof groundFt !== "function" || !hasRelief(L)) return null;
+  const a = -(it.rot || 0) * Math.PI / 180, e = Math.max(it.h / 2 - 1.2, it.h * .3), at = s => groundFt(it.x + s * e * Math.sin(a), it.y + s * e * Math.cos(a));
+  const foot = at(1), top = at(-1), mid = groundFt(it.x, it.y);
+  if (top - foot < 1) return null;
+  return { H: +((top - foot) * .6).toFixed(2), dy: +((foot - mid) * .6).toFixed(2) };
+}
 function sig(it) {
-  if (isUnit(it)) return [it.kind, !!it.hidden, coverOf(it), TAC, it.state || "up", it.saves?.ok, it.saves?.ko].join("|"); return [it.kind, it.w, it.h, it.rot, it.tags.join(","), ART, TAC, !!it.furled, !!it.noHead, !!it.noOars, !!it.noBench, !!it.dmgMast, !!it.dmgFire, !!it.dmgShields, !!it.dmgSink, it.zft ?? ""].join("|"); }
+  if (isUnit(it)) return [it.kind, !!it.hidden, coverOf(it), TAC, it.state || "up", it.saves?.ok, it.saves?.ko].join("|"); return [it.kind, it.w, it.h, it.rot, it.tags.join(","), ART, TAC, !!it.furled, !!it.noHead, !!it.noOars, !!it.noBench, !!it.dmgMast, !!it.dmgFire, !!it.dmgShields, !!it.dmgSink, it.zft ?? "", it.kind === "stairs" ? JSON.stringify(stairFit(it)) : ""].join("|"); }
 /* ---------- relief: each hexagon raised or sunk to its level, rock faces where the ground steps, ramps sloped ---------- */
 let terra = null, terraTop = null, terraKey = "", terraBase = 0, rockTex = null;
 function rockTexture() {
