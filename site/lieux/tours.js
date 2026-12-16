@@ -86,7 +86,7 @@
   #tours .go{font-weight:700}
   #tours .crs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:3px 12px;max-height:30vh;overflow:auto}
   #tours .cr{display:flex;align-items:center;gap:6px;justify-content:space-between;font-size:.82rem}
-  #tours .cr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tours .cr.se .nm{color:#b5564a}
+  #tours .cr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;color:inherit;background:none;border:0;padding:1px 4px;margin:0 -4px;border-radius:6px;cursor:pointer;text-align:left}#tours .cr .nm:hover{background:rgba(0,0,0,.07);text-decoration:underline}#tours .cr.se .nm{color:#b5564a}
   #tours .pp{display:flex;gap:3px;align-items:center;flex:none}
   #tours .pip{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;background:none;padding:0;cursor:pointer;color:var(--parchemin)}
   #tours .pip.on{background:currentColor}#tours .cr.se .pip{color:#b5564a}#tours .cr.sc .pip{color:#2f6b4a}
@@ -118,7 +118,7 @@
       return `<div class="rd${last ? " now" : ""}"><span class="sg">${[...r].map((s, k) => `<i class="${s}${last && k === r.length - 1 ? " on" : ""}" title="${esc(name(s))}"></i>`).join("")}</span><span>${i + 1}${i === 0 && t.surprise ? " !" : ""}</span></div>`; }).join("");
     const row = u => { const ru = !!t.react?.[u.id] || !!D?.reacting?.(u.id), can = !me || (D.mineUnit(u) && p !== "c" && !ru), a = left(u, t);
       const pips = [0, 1].map(i => `<button class="pip${i < a ? " on" : ""}" data-act="${esc(u.id)}" data-n="${i < a ? 1 : -1}"${me ? " disabled" : ""} aria-label="${i < a ? T("Action disponible", "Action available") : T("Action utilisée", "Action used")}"></button>`).join("");
-      return `<div class="cr s${sideKey(u)}"><span class="nm">${esc(u.label)}</span><span class="pp">${pips}<button class="zap${ru ? "" : " on"}" data-react="${esc(u.id)}" aria-pressed="${ru}"${can ? "" : " disabled"} aria-label="${ru ? T("Réaction utilisée", "Reaction used") : T("Réaction disponible", "Reaction available")}">⚡</button></span></div>`; };
+      return `<div class="cr s${sideKey(u)}"><button class="nm" data-unit="${esc(u.id)}" title="${T("Ouvrir sa fiche", "Open its card")}">${esc(u.label)}</button><span class="pp">${pips}<button class="zap${ru ? "" : " on"}" data-react="${esc(u.id)}" aria-pressed="${ru}"${can ? "" : " disabled"} aria-label="${ru ? T("Réaction utilisée", "Reaction used") : T("Réaction disponible", "Reaction available")}">⚡</button></span></div>`; };
     const fs = fighters(), hs = fs.filter(u => sideKey(u) === "c").map(row).join("") + fs.filter(u => sideKey(u) === "e").map(row).join("");
     return `<div class="hd"><span class="rn">ROUND ${t.log.length}</span><span class="ph ${p}">${name(p)}</span></div>
       <div class="track">${track}</div>${nt ? `<p class="nt">${nt}</p>` : ""}
@@ -137,6 +137,8 @@
   }
   btn.onclick = () => { if (L.tour) HIDE = !HIDE; else FORM = !FORM; draw(); };
   box.onclick = e => {
+    const nu = e.target.closest("[data-unit]");     // un nom : sa fiche s'ouvre, à côté du panneau
+    if (nu) { const u = L.items.find(i => i.id === nu.dataset.unit); if (u) { const r = box.getBoundingClientRect(); SEL = u.id; openSheet(u, r.right + 12, r.top); if (typeof render === "function") render(); } return; }
     const ac = e.target.closest("[data-act]");
     if (ac && !player()) { const u = L.items.find(i => i.id === ac.dataset.act); if (u) { spend(u, +ac.dataset.n); window.LieuxCombat?.note?.(T(`${u.label} : actions ajustées par le MJ`, `${u.label}: actions adjusted by the GM`)); commit(); } return; }
     const r = e.target.closest("[data-react]");
