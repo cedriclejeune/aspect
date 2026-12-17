@@ -1245,6 +1245,7 @@ function frame(t) {
   // one frame per screen refresh: controls.update() can call kick() above and schedule a frame already
   if ((moved || swaying || rolling || playing || sea || atmoOn() || fires.some(f => f.userData.on) || pending > 0) && !raf) raf = requestAnimationFrame(frame);
   pending = Math.max(0, pending - 1);
+  if (!raf) lastT = 0;                      // the loop rests: the next frame starts fresh, so a throw does not begin with the whole pause simulated at once
 }
 
 
@@ -1463,6 +1464,21 @@ function layFlat(d) {
   d.body.position.y = ground - low;                                                  // sit flat on what is under it, never left hanging in the air
   d.mesh.quaternion.copy(fix); d.mesh.position.copy(d.body.position);
 }
+// ready before the first throw: the physics loaded, the dice shaders compiled and their faces painted, so the first die does not stall the table
+let diceWarm = null, warmMats = [];
+function warmDice() {
+  if (diceWarm) return diceWarm;
+  return diceWarm = physics().then(() => {
+    if (!running) { diceWarm = null; return; }
+    world.updateMatrixWorld(true);
+    for (const col of ["hero", "enemy"]) for (const s of [20, 6]) {
+      const sh = dieShape(s), mats = dieMats(s, sh, col), mesh = new THREE.Mesh(sh.geo, mats);
+      mesh.scale.setScalar(DIE_R); mesh.castShadow = mesh.receiveShadow = true; diceRoot.add(mesh);
+      try { renderer.compile(scene, camera); for (const m of mats) { if (m.map) renderer.initTexture(m.map); if (m.emissiveMap) renderer.initTexture(m.emissiveMap); } } finally { diceRoot.remove(mesh); }
+      warmMats.push(...mats);          // kept, never drawn: disposing them would throw the compiled shaders away again
+    }
+  }).catch(e => { diceWarm = null; console.warn("dice warm-up", e); });
+}
 let rollSeq = 0;
 async function roll(sides, who, aim, keep) {
   abandonRoll();
@@ -1505,6 +1521,8 @@ async function roll(sides, who, aim, keep) {
       body.angularVelocity.set(jit() * 30 + vz * .4, jit() * 30, jit() * 30 - vx * .4);
     }
     { const top = topAtXZ(body.position.x, body.position.z); if (body.position.y < top + DIE_R * 1.8) body.position.y = top + DIE_R * 1.8 + i * .6; }
+    for (const v of [body.previousPosition, body.interpolatedPosition]) v.copy(body.position);
+    for (const q of [body.previousQuaternion, body.interpolatedQuaternion]) q.copy(body.quaternion);   // drawn from where it is thrown, not from the corner
     pworld.addBody(body);
     mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);   // no first frame at the origin
     dice.push({ sides: s, mesh, body, sh });
@@ -1529,7 +1547,8 @@ function stepDice(dt) {
   if (!dice.length || !diceDone) return false;
   const sim = Math.min(dt, .25);                     // keep real time even at a few frames a second: more physics sub-steps, not slow motion
   pworld.step(1 / 60, sim, 16);
-  for (const d of dice) { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
+  // drawn between the last two physics steps: the dice glide at any screen rate (60, 120, 144 Hz) instead of moving on some frames only
+  for (const d of dice) { const b = d.body, live = !d.kept && b.sleepState !== PHYS.Body.SLEEPING; d.mesh.position.copy(live ? b.interpolatedPosition : b.position); d.mesh.quaternion.copy(live ? b.interpolatedQuaternion : b.quaternion); }
   shadowsDirty = true;
   diceT += sim;
   const still = dice.every(d => d.body.sleepState === PHYS.Body.SLEEPING || (d.body.velocity.length() < .08 && d.body.angularVelocity.length() < .08));
@@ -1542,7 +1561,7 @@ function stepDice(dt) {
       return true;
     }
     live.forEach((d, i) => { if (reads[i].flat < .9 || d.body.velocity.length() > .5) layFlat(d); });   // still leaning or rocking: show plainly the face that counts
-    for (const d of dice) d.body.sleep();
+    for (const d of dice) { d.body.sleep(); d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
     const vals = reads.map(r => r.value), done = diceDone; diceDone = null;
     showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
     done(vals);
@@ -1697,7 +1716,7 @@ window.V3 = {
   show(on) {
     this.on = on; running = on; if (!on) { abandonRoll(); dropLift(); }
     box.hidden = !on; document.getElementById("map").style.display = on ? "none" : "";
-    if (on) { size(); fit(true); groundKey = ""; this.update(); }
+    if (on) { size(); fit(true); groundKey = ""; this.update(); if (window.requestIdleCallback) requestIdleCallback(warmDice, { timeout: 2500 }); else setTimeout(warmDice, 800); }
   },
   recenter() { fit(true); kick(); },
   // two fingers: the ground point under the first centroid follows the fingers, turned by da (radians) and zoomed by k
