@@ -1457,7 +1457,7 @@ function ellipsoid(ex, ey, ez) {
   if (!ICO) { const g = mergeVertices(new THREE.IcosahedronGeometry(1, 1).deleteAttribute("normal").deleteAttribute("uv")), a = g.attributes.position, ix = g.index; ICO = { v: [], f: [] }; for (let i = 0; i < a.count; i++) ICO.v.push([a.getX(i), a.getY(i), a.getZ(i)]); for (let i = 0; i < ix.count; i += 3) ICO.f.push([ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]); }
   return new PHYS.ConvexPolyhedron({ vertices: ICO.v.map(([x, y, z]) => new PHYS.Vec3(x * ex, y * ey, z * ez)), faces: ICO.f });
 }
-const DICE_PACE = 1.43;     // the throw plays this much faster than it was simulated: about 30 % less time
+const DICE_PACE = 1.1;      // the throw plays a little faster than it was simulated (Ced: 1.43 was too fast, 30 % slower since 2026-12-17)
 const DICE_STAY = 7000;      // the dice stay on the table this long after they land (ms), then go
 function clearDice() {
   clearTimeout(diceClear); endCelebration();

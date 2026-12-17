@@ -167,13 +167,15 @@
     e.style.cssText = `left:${x}px;top:${y}px;font-size:${size}px;--a:${pal[0]};--b:${pal[1]};--c:${pal[2]}`;
     lay().append(e); return e;
   }
+  // SLOW : tous les effets durent 30 % de plus (Ced, 2026-12-17) ; les durées écrites plus bas restent celles d'avant
+  const SLOW = 1.3;
   function go(e, kf, ms, delay = 0, ease = "ease-out") {
-    const a = e.animate(kf, { duration: ms, delay, easing: ease, fill: "both" });
+    const a = e.animate(kf, { duration: ms * SLOW, delay: delay * SLOW, easing: ease, fill: "both" });
     a.onfinish = () => e.remove(); return a;
   }
   const C = "translate(-50%,-50%)";
   const tr = (dx, dy, s = 1, rot = 0) => `translate(${dx}px,${dy}px) ${C} scale(${s}) rotate(${rot}deg)`;
-  const later = (ms, f) => setTimeout(f, ms);
+  const later = (ms, f) => setTimeout(f, ms * SLOW);
   // une couleur de l'arc-en-ciel pour l'Orbe chromatique, les Couleurs dansantes…
   const tint = pal => pal === PAL.prism ? [pal[0], RAINBOW[Math.floor(Math.random() * RAINBOW.length)], RAINBOW[Math.floor(Math.random() * RAINBOW.length)]] : pal;
 
@@ -200,9 +202,9 @@
     const head = o.glyph ? txt(o.glyph, A.x, A.y, s, pal) : bit("sfx-o", A.x, A.y, s, pal);
     const kf = []; for (let i = 0; i <= 10; i++) { const q = P(i / 10); kf.push({ transform: tr(q.x - A.x, q.y - A.y, 1, o.spin ? i * 36 : 0), opacity: i === 10 ? .3 : 1, offset: i / 10 }); }
     go(head, kf, ms, o.delay || 0, "linear");
-    const t0 = performance.now() + (o.delay || 0);
+    const t0 = performance.now() + (o.delay || 0) * SLOW;
     const step = () => {
-      const t = (performance.now() - t0) / ms;
+      const t = (performance.now() - t0) / (ms * SLOW);
       if (t > 1) return;
       if (t >= 0 && o.trail !== false) { const q = P(t), w = tint(pal); go(bit("sfx-d", q.x + rnd(-2, 2), q.y + rnd(-2, 2), s * rnd(.35, .6), w), [{ transform: tr(0, 0), opacity: .9 }, { transform: tr(rnd(-6, 6), rnd(-6, 6), .2), opacity: 0 }], rnd(260, 420)); }
       requestAnimationFrame(step);
@@ -519,5 +521,6 @@
   #sfxlayer .sfx-wpn svg{display:block;overflow:visible}
   #sfxlayer .sfx-t{width:auto;height:auto;font:900 1em/1 Georgia,"Times New Roman",serif;white-space:nowrap;color:var(--b);-webkit-text-stroke:1px var(--c);text-shadow:0 0 8px var(--b),0 2px 0 var(--c)}`;
 
-  window.SortsFX = { find, cast, travel, weapon, BOOKS, SORTS };
+  const slowed = f => (...a) => { const r = f(...a); return typeof r === "number" ? r * SLOW : r; };   // les durées rendues suivent SLOW
+  window.SortsFX = { find, cast: slowed(cast), travel: slowed(travel), weapon, BOOKS, SORTS };
 })();
