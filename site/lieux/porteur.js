@@ -323,7 +323,7 @@
     const books = new Map(), loose = [];
     for (const a of atk) { if (!a.weapon && a.sub && atk.filter(b => !b.weapon && b.sub === a.sub).length > 1) { if (!books.has(a.sub)) books.set(a.sub, []); books.get(a.sub).push({ ...a, book: true }); } else loose.push(a); }
     const bookHTML = [...books].map(([b, list]) => { const open = BOOKS.has(p.id + "|" + b) || list.some(a => a.key === J?.key);
-      return `<details class="pj-book" data-book="${esc(p.id + "|" + b)}"${open ? " open" : ""}><summary><span>📖 ${esc(b)}</span><small>${list.length} ${T("sorts", "spells")}</small></summary><div class="pj-atk">${list.map(arow).join("")}</div></details>`; }).join("");
+      return `<details class="pj-book" data-book="${esc(p.id + "|" + b)}"${open ? " open" : ""}><summary class="pj-arow"><span class="nm">📖 ${esc(b)}<small>${list.length} ${T("sorts", "spells")} · ${T("Toucher", "Hit")} ${sgn(list[0].hit)}</small></span><span class="pj-btn">${T("Sorts", "Spells")} <b>${list.length}</b> <i class="pj-chev">▸</i></span></summary><div class="pj-atk pj-in">${list.map(arow).join("")}</div></details>`; }).join("");
     o += atk.length ? `<div class="pj-atk">` + loose.map(arow).join("") + bookHTML + `</div>`
       : `<p class="pj-none">${T("Aucune arme en main.", "No weapon in hand.")}</p>`;
     if (eff.length) o += `<h4 class="pj-sec">${T("Effets", "Effects")} · ${eff.length}</h4><div class="pj-atk">` + eff.map(a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}<small>${esc(a.sub)}${a.uses ? ` · ${T(`reste ${a.uses.left}/${a.uses.max}`, `${a.uses.left}/${a.uses.max} left`)}` : ""}</small></span><i></i><button class="pj-btn" data-jopen="${esc(a.key)}">${a.heal ? T("Soins", "Healing") : T("Dégâts", "Damage")} <b>${esc(dm(a))}</b></button></div>`).join("") + `</div>`;
@@ -387,11 +387,12 @@
   .sheet.pj .pj-rr:hover,.sheet.pj .pj-rr:focus-visible,.sheet.pj .pj-btn:hover,.sheet.pj .pj-btn:focus-visible,.sheet.pj .pj-dice button:hover{background:rgba(227,149,63,.1);border-color:rgba(227,149,63,.55);outline:0}
   .sheet.pj .pj-vig{margin:6px 0 0;font-size:.85rem;color:#9fb9c4;text-align:right}.sheet.pj .pj-vig b{font:700 1rem Cinzel,serif;color:#f4ecdc}
   .sheet.pj .pj-atk{display:flex;flex-direction:column;gap:6px}
-  .sheet.pj .pj-book{border:1px solid #24333d;border-radius:12px;padding:2px 8px 6px;background:rgba(255,255,255,.02)}
-  .sheet.pj .pj-book>summary{display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer;padding:6px 2px;font:600 .9rem Alegreya,Georgia,serif;color:#e8e2d4;list-style:none}
+  .sheet.pj .pj-book{display:flex;flex-direction:column;gap:6px}
+  .sheet.pj .pj-book>summary{cursor:pointer;list-style:none;grid-template-columns:1fr auto}
   .sheet.pj .pj-book>summary::-webkit-details-marker{display:none}
-  .sheet.pj .pj-book>summary::after{content:"▸";color:#e3953f;transition:transform .15s}.sheet.pj .pj-book[open]>summary::after{transform:rotate(90deg)}
-  .sheet.pj .pj-book>summary small{margin-left:auto;font-size:.72rem;color:#9fb9c4}
+  .sheet.pj .pj-book>summary .pj-btn{pointer-events:none}.sheet.pj .pj-book>summary:hover .pj-btn{background:rgba(227,149,63,.18);border-color:rgba(227,149,63,.7)}
+  .sheet.pj .pj-chev{display:inline-block;font-style:normal;color:#e3953f;transition:transform .15s}.sheet.pj .pj-book[open] .pj-chev{transform:rotate(90deg)}
+  .sheet.pj .pj-in{margin-left:14px;padding-left:8px;border-left:2px solid rgba(227,149,63,.35)}
   .sheet.pj .pj-arow{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;background:#0e1519;border:1px solid #24333d;border-radius:10px;padding:6px 8px}
   .sheet.pj .pj-arow .nm{font-weight:700;color:#f4ecdc;line-height:1.15}.sheet.pj .pj-arow .nm small{display:block;font-weight:400;font-size:.78rem;color:#9fb9c4}
   .sheet.pj .pj-btn{background:rgba(227,149,63,.08);border:1px solid rgba(227,149,63,.45);border-radius:999px;color:#cfd6d2;font:.72rem Cinzel,serif;letter-spacing:.06em;padding:4px 10px;cursor:pointer;white-space:nowrap}
