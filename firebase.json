@@ -5,6 +5,7 @@
     "cleanUrls": false,
     "headers": [
       { "source": "**/*.@(js|css|json|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "regex": "^(.*/)?$", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
       { "source": "**/*.@(jpg|jpeg|png|webp|svg|mp3)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
     ]
   },
