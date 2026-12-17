@@ -46,8 +46,8 @@
   body.lx-restreint #name{pointer-events:none}
   #lx-recus{display:none}body.lx-restreint #lx-recus{display:inline-flex}
   html.lx-wait body{visibility:hidden}
-  body.lx-joueur #lx-vue,body.lx-joueur #lx-vue-lbl{display:none}
-  #lx-vue{display:flex;width:100%;margin-bottom:4px}#lx-vue button{flex:1;padding:6px 8px;font:inherit}
+  #lx-vue,#lx-vue-lbl{display:none}body.lx-testeur:not(.lx-joueur,.lx-restreint) #lx-vue-lbl{display:block}
+  body.lx-testeur:not(.lx-joueur,.lx-restreint) #lx-vue{display:flex;width:100%;margin-bottom:4px}#lx-vue button{flex:1;padding:6px 8px;font:inherit}
   </style>`);
 
   /* ---------- petits outils ---------- */
@@ -487,6 +487,14 @@
   /* ---------- joueur seulement : rien d'autre que ce que le MJ envoie ----------
      Membre d'une campagne et MJ d'aucune : l'outil n'ouvre que les lieux envoyés par ses MJ (campagnes/{cid}/partages)
      et leurs combats. Pas de nouveau lieu, de modèle, de lieu gardé ni de bibliothèque ; la carte reste en vue joueur. */
+  /* la bascule ⚙ MJ / Joueur est réservée à Chris, pour construire et essayer les cartes (on compare l'empreinte de son e-mail,
+     pas l'e-mail lui-même, qui n'a pas à être publié sur le site). Chris n'est jamais « joueur seulement » dans l'outil. */
+  const TESTEURS = new Set(["5a8eeffc408eaf5576eace04b2b8357e114d2119eddd8a6c45227e04117ac6ed"]);
+  async function testeur() {
+    const m = (A.user?.email || "").trim().toLowerCase(); if (!m || !crypto?.subtle) return false;
+    const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m)));
+    return TESTEURS.has([...h].map(b => b.toString(16).padStart(2, "0")).join(""));
+  }
   const restricted = () => !!(A.user && LX()?.restricted?.());
   function lockView() {   // la carte ouverte devient la référence : seuls les héros bougent, rien n'est gardé
     clearTimeout(draftT); draftT = null;
@@ -581,5 +589,5 @@
   document.documentElement.classList.add("lx-wait");
   const unwait = () => document.documentElement.classList.remove("lx-wait");
   setTimeout(unwait, 8000);
-  ready().then(() => { if (restricted()) enterRestricted(); unwait(); route(); }, () => { unwait(); route(); });
+  ready().then(async () => { const t = await testeur().catch(() => false); document.body.classList.toggle("lx-testeur", t); if (!t && restricted()) enterRestricted(); unwait(); route(); }, () => { unwait(); route(); });
 })();
