@@ -77,6 +77,7 @@ function init() {
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = .08;
+  controls.zoomSpeed = .35;      // un cran de molette : un petit pas de zoom (1 par défaut, trop grand)
   controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: null, TWO: null };      // fingers are handled by the touch layer in index.html: one finger moves things, two move, turn and zoom the map
   controls.minPolarAngle = .12; controls.maxPolarAngle = 1.2;
