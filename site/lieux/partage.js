@@ -40,9 +40,9 @@
   #loadmenu .lmh{margin:8px 2px 2px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;opacity:.7}#loadmenu .lmh:first-child{margin-top:0}
   #loadmenu .lx-star{font-size:1rem;line-height:1;padding:2px 8px}#loadmenu .lx-star[aria-pressed=true]{color:var(--braise,#d9822b);border-color:var(--braise,#d9822b)}
   .lx-who{margin-top:8px;display:grid;gap:4px;font-size:.85rem}
-  body:is(.lx-joueur,.lx-apercu) :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu){display:none!important}
+  body:is(.lx-joueur,.lx-apercu) :is(#t-dice,#dicetray,#tod,#atmomenu,.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu){display:none!important}
   body:is(.lx-joueur,.lx-apercu) #name{pointer-events:none}
-  body.lx-restreint :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu,#startscr,#lx-vue,#lx-vue-lbl){display:none!important}
+  body.lx-restreint :is(#t-dice,#dicetray,#tod,#atmomenu,.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu,#startscr,#lx-vue,#lx-vue-lbl){display:none!important}
   body.lx-restreint #name{pointer-events:none}
   #lx-recus{display:none}body.lx-restreint #lx-recus{display:inline-flex}
   html.lx-wait body{visibility:hidden}
@@ -241,7 +241,9 @@
     liveBar();
   }
   function apply(next, first) {
-    const hour = L?.hour; L = next; if (hour != null && !first) L.hour = hour;
+    // l'heure, la lune et l'atmosphère sont celles du MJ : le joueur n'a pas ces réglages
+    const was = JSON.stringify([L?.moon, L?.atmo]); L = next;
+    if (window.V3?.on && JSON.stringify([L.moon, L.atmo]) !== was) { V3.setMoon?.(L.moon !== false); V3.setAtmo?.(); }
     if (SEL && !L.items.some(i => i.id === SEL)) SEL = null;
     if (typeof SHEET !== "undefined" && SHEET && !L.items.some(i => i.id === SHEET.id)) closeSheet();
     $("#name").value = L.name || "";
@@ -297,7 +299,7 @@
       } else if (JSON.stringify(it) !== JSON.stringify(a)) { L.items[k] = clone(a); fixed = true; }
     }
     for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
-    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo", "tour"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
+    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo", "hour", "moon", "tour"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
     if (fixed && drag && drag.move && !myUnit(D.auth.items.find(i => i.id === drag.move.id))) drag = null;
     return fixed;
   }
@@ -316,7 +318,7 @@
       if (XYZ.some(q => it[q] !== a[q])) { XYZ.forEach(q => { if (a[q] === undefined) delete it[q]; else it[q] = a[q]; }); fixed = true; }
     }
     for (const a of D.auth.items) if (!L.items.some(i => i.id === a.id)) { L.items.push(clone(a)); fixed = true; }
-    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
+    for (const k of ["w", "h", "ground", "dabs", "lv", "ramp", "atmo", "hour", "moon"]) if (JSON.stringify(L[k]) !== JSON.stringify(D.auth[k])) { if (D.auth[k] === undefined) delete L[k]; else L[k] = clone(D.auth[k]); fixed = true; }
     if (fixed && drag && drag.move && !canMove(auth.get(drag.move.id))) drag = null;
     D.auth = clone(L);   // ce qui reste est le jeu : c'est le nouvel état de référence
     return fixed;
@@ -376,6 +378,12 @@
     }
     return _render.apply(this, a);
   };
+  // le MJ en direct : l'heure, la lune et l'atmosphère partent aux joueurs (le temps qui passe, au plus toutes les 2 s)
+  let hourT = null;
+  const pubHour = () => { if (D.role !== "mj" || hourT) return; hourT = setTimeout(() => { hourT = null; publishSoon(); }, 2000); };
+  window.addEventListener("v3hour", pubHour);
+  document.addEventListener("input", e => { if (e.target.id === "t-hour" && D.role === "mj") publishSoon(); });
+  document.addEventListener("click", e => { if (D.role === "mj" && e.target.closest("#t-moon,#atmomenu [data-atmo]")) setTimeout(publishSoon); });
   saveDraft = function (...a) { if (D.role === "joueur" || D.restreint) return; if (D.preview) { D.dirty = true; return; } return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien ; celui du MJ attend la fin de la vue joueur
   // une carte du MJ arrivée pendant un geste du joueur attend la fin du geste
   document.addEventListener("pointerup", () => { if (D.later && D.role === "joueur") setTimeout(() => { if (!drag && D.later) { const n = D.later; D.later = null; apply(n); } }, 0); }, true);
