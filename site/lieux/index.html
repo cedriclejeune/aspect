@@ -680,6 +680,8 @@ const htFt = it => it.zft ?? HEIGHT_FT[it.kind];
 const climbFt = it => (it.elev || 0) + (it.zft ?? CLIMB_FT[it.kind] ?? HEIGHT_FT[it.kind]);
 // climbable: tagged so, or a kind that is climbable by default and that nobody retagged by hand (rocks on older maps)
 const canClimb = it => it.tags.includes("climb") || (!it.manual && KINDS[it.kind].tags.includes("climb"));
+// a floor you stand on whatever its tags: a figure on a wooden quay stands on its planks, not on the water beneath
+const FLOORS = new Set(["quay"]);
 
 /* ---------- cells and moves ---------- */
 function cellNear(x, y) {
@@ -714,7 +716,7 @@ function terrain(c) {
   for (const it of L.items) {
     if (isUnit(it) || !inside(it, c.cx, c.cy)) continue;
     if (it.kind === "stairs" || it.kind === "ladder") easy = easy || it.kind;
-    if (htFt(it) && canClimb(it)) { const h = itemGround(it) + climbFt(it); if (h > z) { z = h; top = it; } }
+    if (htFt(it) && (canClimb(it) || FLOORS.has(it.kind))) { const h = itemGround(it) + climbFt(it); if (h > z) { z = h; top = it; } }
     else if (it.tags.includes("blocks") && !block) block = it;
   }
   if (top) block = null;
@@ -1888,6 +1890,7 @@ function wireItemBox(root) {
 }
 /* changed(rebuildLists, mapOnly): redraw what depends on the location */
 function changed(lists = true, mapOnly = false) {
+  if (!MOVE) for (const u of L.items) if (isUnit(u) && !u.hidden) { const z = terrain(cellNear(u.x, u.y)).z; if (z !== (u.z || 0)) u.z = z; }   // a figure stands on what is under it now (a quay dropped or moved under it, an older map)
   render();
   if (SHEET) renderSheet();
   if (!mapOnly) { renderSel(); if (lists) renderItems(); else $$("#items .item").forEach(n => n.classList.toggle("sel", n.dataset.id === SEL)); }
