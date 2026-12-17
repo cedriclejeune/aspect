@@ -175,7 +175,7 @@
       R.rr = rerolls(p, o, R); J.res = R; J.use = { ...J.use, visee: false, pointFaible: false };
       if (J.tgt) { window.LieuxCombat?.attacked(u, o, R, J); if (R.hit === false) J.step = "done"; }
       J.hitRes = null;
-      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; J.hitRes = R; }   // les dégâts attendent : le MJ dit d'abord si ça touche
+      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; J.hitRes = R; renderSheet(); return go(u); }   // touché : les dégâts partent tout de suite après le d20
       renderSheet(); return;
     }
     // dégâts ou effet
@@ -224,7 +224,7 @@
     const N = d20Result(p, o, { ...R, nat, vals: nv, notes: [...R.notes, `${note} : ${onlyKept ? `1 → ${r.vals[0]}` : `${R.vals.join(", ")} → ${nv.join(", ")}`}`], [{ chance: "usedChance", expertise: "usedExpertise", twist: "usedTwist" }[k]]: true });
     N.rr = rerolls(p, o, N); J.res = N;
     if (J.tgt) window.LieuxCombat?.attacked(u, o, N, J);
-    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; J.hitRes = N; } }
+    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; J.hitRes = N; renderSheet(); return go(u); } }
     renderSheet();
   }
 

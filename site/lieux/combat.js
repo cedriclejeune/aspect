@@ -169,7 +169,6 @@
     if (!res?.hit || !a.dmg) { TGT = null; renderSheet(); toast(res?.hit ? T("Touché !", "Hit!") : T("Raté.", "Miss.")); return; }
     const crit = r.nat === 20;
     // un joueur attend le MJ : ses dégâts partent du bouton Dégâts de la carte, une fois le coup confirmé
-    if (player()) { PEND = { by: u.id, on: t.id, i, crit }; renderSheet(); toast(T("Le MJ dit si ça touche ; si oui, lance les Dégâts sur ta carte.", "The DM says whether it hits; if so, roll Damage on your sheet.")); return; }
     return basicDmg(u, o, a, crit);
   }
   let PEND = null;          // { by, on, i, crit } : des dégâts en attente du verdict du MJ
