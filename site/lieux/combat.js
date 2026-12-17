@@ -133,6 +133,7 @@
       else TR.spend(u, 1);
     }
     const txt = T(`${u.label} attaque ${t.label} (${o.n}) : ${hit ? (R.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${o.n}): ${hit ? (R.nat === 20 ? "critical!" : "hit") : "miss"}`);
+    castFx(u, t, o);
     if (!hit) pop(t, "miss");
     shout(txt, R.total, R.nat);
     if (!player()) { note(txt); changed(false); }
@@ -234,6 +235,7 @@
     const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return true;
     const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v);
     if (inCombat()) TR.spend(u, 1);
+    castFx(u, t, { n: a.name });
     if (!hit) pop(t, "miss");
     const txt = T(`${u.label} attaque ${t.label} (${a.name}) : ${hit ? (r.nat === 20 ? "critique !" : "touché") : "raté"}`, `${u.label} attacks ${t.label} (${a.name}): ${hit ? (r.nat === 20 ? "critical!" : "hit") : "miss"}`);
     shout(txt, hid ? null : r.total, hid ? null : r.nat); note(txt); changed(false);
@@ -273,12 +275,21 @@
     }
     return h;
   };
+  let PLAIN = null;         // { u, t, a } : une attaque lancée hors du combat, animée quand son jet de toucher est tombé
+  const oRoll = rollSpec;
+  rollSpec = async function (spec) {
+    const r = await oRoll.apply(this, arguments);
+    if (PLAIN && r && spec?.kind === "attack" && spec.who === PLAIN.u) { const P = PLAIN; PLAIN = null; castFx(P.u, P.t, { n: P.a.name, kw: P.a.kw || "" }); }
+    return r;
+  };
   const oClick = diceClick;
   diceClick = function (e, u) {
     const zj = e.target.closest("[data-jopen]");
     if (zj && sideOf(u) === "hero" && zoneOf(PJ()?.pjOf(u)?.des?.opts.find(x => x.key === zj.dataset.jopen)) && zoneStart(u, zj.dataset.jopen)) return true;
     const hr = e.target.closest("[data-roll=hit]");
-    if (hr && !player() && inCombat() && (sideOf(u) === "enemy" || !PJ()?.pjOf(u)?.des) && etgt(u)) { mjAttack(u, +hr.dataset.i); return true; }
+    if (hr && !player() && inCombat() && (sideOf(u) === "enemy" || !PJ()?.pjOf(u)?.des) && etgt(u)) { PLAIN = null; mjAttack(u, +hr.dataset.i); return true; }
+    // un « Toucher » hors du combat (pas de round lancé) : l'animation part quand le d20 est tombé, vers la cible la plus proche
+    if (hr && !player()) { const a = attacksOf(u)[+hr.dataset.i], t = sideOf(u) === "hero" ? foesNear(u)[0] : etgt(u); PLAIN = a && t ? { u, t, a } : null; }
     const b = e.target.closest("[data-aim]");
     if (b) { aim(b.dataset.aim, b.dataset.on, b.dataset.key); return true; }
     if (e.target.closest("[data-untarget]")) { const t = target(u); TGT = null; if (t) { SEL = t.id; openSheet(t, SHEET?.x, SHEET?.y); } else renderSheet(); return true; }
@@ -393,6 +404,7 @@
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
     if (g.k === "ao") aoAnswer(u.id);
     if (g.k === "death" && u.state === "down" && !u.stable) { const nat = Math.max(1, Math.min(20, Math.round(+g.nat || 0))); if (nat) oDeath(u, nat); }
+    if (g.k === "sfx") castFx(u, g.on ? byId(g.on) : null, { n: g.s, key: g.s === "*" ? "s-" : "" }, g.z, g.id);
     if (g.k === "fx") { const t = byId(g.on); if (t && isUnit(t) && g.n === "miss") { pop(t, "miss"); changed(false); } }
     if (g.k === "zone" && Array.isArray(g.hits)) { for (const h of g.hits.slice(0, 40)) { const t = byId(h.on); if (t && isUnit(t)) hurtQuiet(t, Math.max(0, Math.min(999, +h.n || 0))); } note(String(g.txt || "").slice(0, 300)); changed(false); }
     if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
@@ -432,6 +444,44 @@
   function playFx() {
     for (const f of tour()?.fx || []) if (!FXSEEN.has(f.id)) { FXSEEN.add(f.id); if (Math.abs(Date.now() - f.at) < 10000) play(f); }
   }
+  /* ---------- les sorts et les coups d'armes animés (sorts-fx.js), vus par tous : rangés dans L.tour.fx comme les dégâts ----------
+     s : le nom du sort (ou « * » pour un sort de livre inconnu), by : le lanceur, on : la cible, z : le gabarit d'une zone (en pieds) */
+  const WAIT = {};          // pion → l'heure où le sort qui vole vers lui arrive
+  function castFx(u, t, o, z, id) {
+    try { castFx0(u, t, o, z, id); } catch (e) { console.warn("sorts-fx", e); }   // une animation ne doit jamais bloquer une attaque
+  }
+  function castFx0(u, t, o, z, id) {
+    const X = window.SortsFX; if (!X || !u) { console.info("sorts-fx : pas d'animation", { charge: !!X, lanceur: !!u }); return; }
+    // un sort connu, un sort de livre inconnu (« * »), sinon une arme : flèche, javelot, pierre… de loin, un coup sur la cible de près
+    const s = X.find(o?.n) ? o.n : /^s-/.test(o?.key || "") ? "*" : t && X.weapon ? X.weapon(o?.n, o?.kw, gap(u, t) > 7.5) : null; if (!s) return;
+    const zz = z && ["sphere", "cube", "cone", "line", "aura"].includes(z.shape) && [z.x, z.y, z.size].every(Number.isFinite) ? { shape: z.shape, x: +z.x, y: +z.y, size: Math.min(400, Math.max(0, +z.size)) } : null;
+    const f = { id: id || Math.random().toString(36).slice(2, 9), s: String(s).slice(0, 80), by: u.id, on: t?.id || null, z: zz, at: Date.now() };
+    if (FXSEEN.has(f.id)) return;
+    FXSEEN.add(f.id); playSpell(f);
+    if (player()) { send({ k: "sfx", by: u.id, on: f.on, s: f.s, z: zz, id: f.id }); return; }
+    if (L.tour) { L.tour.fx = [...(L.tour.fx || []), f].slice(-16); if (id) changed(false); }
+  }
+  // un point de la carte (en pieds) à l'écran
+  function scr(x, y) {
+    if (window.V3?.on && V3.screen) return V3.screen(x, y, .5) || null;
+    const g = document.getElementById("mapg"), m = g?.getScreenCTM?.(); if (!m) return null;
+    const c = new DOMPoint(x * S, y * S).matrixTransform(m); return { x: c.x, y: c.y };
+  }
+  function playSpell(f) {
+    const u = byId(f.by), t = f.on ? byId(f.on) : null; if (!u || !window.SortsFX) return;
+    if (t && player() && t.hidden) return;
+    const from = player() && u.hidden && !D().mineUnit?.(u) ? null : spot(u), to = t ? spot(t) : null;
+    let zone = null;
+    if (f.z) {
+      const c = scr(f.z.x, f.z.y), e = scr(f.z.x + 10, f.z.y); if (!c || !e) return;
+      const ppf = Math.hypot(e.x - c.x, e.y - c.y) / 10, sh = f.z.shape;
+      zone = sh === "aura" ? { shape: "sphere", c: from || spot(u), o: from, R: (f.z.size + R0(u)) * ppf }
+        : { shape: sh, c, o: from || spot(u), R: f.z.size * ppf, W: 5 * ppf };
+    }
+    if (!to && !zone && !from) return;
+    if (t && from) WAIT[t.id] = Date.now() + SortsFX.travel(f.s, from, to);
+    SortsFX.cast(f.s, { from, to, zone });
+  }
   // où est le pion à l'écran (carte plate ou 2.5D) : son centre et son rayon en pixels
   function spot(u) {
     if (window.V3?.on && V3.screen) { const c = V3.screen(u.x, u.y, (u.z || 0) * .6 + 3.5); return c && { x: c.x, y: c.y, r: 26 }; }
@@ -440,6 +490,9 @@
     return { x: c.x, y: c.y, r: Math.max(10, Math.hypot(e.x - c.x, e.y - c.y)) };
   }
   function play(f) {
+    if (f.s) return playSpell(f);
+    // un « Bloqué » attend que le sort lancé sur la cible arrive (projectile, rayon…)
+    if (f.n === "miss" && !f.w && (WAIT[f.on] || 0) > Date.now()) { setTimeout(() => play({ ...f, w: 1 }), WAIT[f.on] - Date.now()); return; }
     const u = byId(f.on); if (!u || (player() && u.hidden)) return;
     const miss = f.n === "miss", hit = !miss && +f.n > 0;
     const bits = [];
@@ -713,6 +766,7 @@
     const you = clamp((u.hidden ? 1 : 0) - (u.state === "prone" ? 1 : 0), -1, 1), n = 1 + Math.abs(you), keep = you > 0 ? "high" : you < 0 ? "low" : null;
     const r = await rollSpec({ label: o.n + T(" : zone", ": area"), who: u, groups: [{ sides: 20, n, keep }], mod: o.hit, kind: "attack" }); if (!r) return;
     if (inCombat()) { if (player()) send({ k: "act", by: u.id, n: 1 }); else TR.spend(u, 1); }
+    castFx(u, null, o, { shape: Z.z.shape, x: (Z.pt || u).x, y: (Z.pt || u).y, size: Z.z.size });
     let dmg = null;
     if (o.dmg?.length) { const g = o.dmg[0], crit = r.nat === 20; const r2 = await rollSpec({ label: o.n + T(" : dégâts", ": damage"), who: u, groups: [{ sides: g.f, n: g.n * (crit ? 2 : 1) }], mod: o.dmod || 0, kind: "damage" }); dmg = r2 ? Math.max(0, r2.total) : null; }
     Z.res = Z.hits.map(t => { const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v); return { u: t, hit, n: dmg == null ? null : hit ? dmg : Math.floor(dmg / 2) }; });

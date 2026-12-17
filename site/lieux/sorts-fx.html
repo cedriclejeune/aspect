@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lieux · animations des sorts et des armes</title>
+<style>
+  body{margin:0;background:#1d2a22;color:#e8e2d0;font:15px/1.4 Georgia,serif;display:grid;grid-template-columns:340px 1fr;height:100vh;overflow:hidden}
+  aside{overflow:auto;padding:12px 14px;background:#141c17;border-right:1px solid #2c3a31}
+  h1{font-size:1.1rem;margin:0 0 4px}
+  p.n{font-size:.8rem;color:#9fb0a2;margin:0 0 10px}
+  h2{font-size:.85rem;color:#d9a441;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.5px}
+  button{display:block;width:100%;text-align:left;background:#22302a;color:#e8e2d0;border:1px solid #33463b;border-radius:6px;padding:5px 9px;margin:3px 0;font:inherit;font-size:.9rem;cursor:pointer}
+  button:hover{background:#2d3f35}
+  button small{color:#8ea395;float:right}
+  #all{background:#5a3d12;border-color:#8a6420}
+  main{position:relative;background:repeating-linear-gradient(0deg,#22362a 0 39px,#1b2b21 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,#1b2b21 39px 40px);background-blend-mode:normal}
+  .tok{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;border:3px solid #e8e2d0;display:grid;place-items:center;font-weight:700;box-shadow:0 3px 8px #0008;cursor:grab;user-select:none}
+  #a{background:#2f5d8a}#b{background:#8a2f2f}
+  .lab{position:absolute;bottom:10px;left:12px;font-size:.8rem;color:#9fb0a2}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Animations des sorts et des armes</h1>
+  <p class="n">Un clic joue le sort, du pion bleu (le lanceur) vers le pion rouge (la cible). Les pions se déplacent à la souris.</p>
+  <button id="all">▶ Tout jouer, un sort après l'autre</button>
+  <div id="list"></div>
+</aside>
+<main id="m">
+  <div class="tok" id="a">L</div>
+  <div class="tok" id="b">C</div>
+  <span class="lab">Les sorts de zone se jouent ici en sphère autour de la cible ; sur la carte, ils prennent la forme du gabarit. Les coups de mêlée se jouent sur la cible, orientés depuis le lanceur.</span>
+</main>
+<script src="sorts-fx.js"></script>
+<script>
+  const m = document.getElementById("m"), A = document.getElementById("a"), B = document.getElementById("b");
+  const place = (e, x, y) => { e.style.left = x + "px"; e.style.top = y + "px"; };
+  place(A, 200, 330); place(B, 560, 230);
+  for (const e of [A, B]) e.onpointerdown = ev => {
+    e.setPointerCapture(ev.pointerId);
+    e.onpointermove = mv => { const r = m.getBoundingClientRect(); place(e, mv.clientX - r.left, mv.clientY - r.top); };
+    e.onpointerup = () => { e.onpointermove = null; };
+  };
+  const spot = e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; };
+  const KIND = { bolt: "trait", darts: "fléchettes", ray: "rayon", rays: "rayons", touch: "contact", drain: "drain", curse: "malédiction", mind: "emprise", song: "chant", heal: "soin", ward: "protection", aura: "aura", blink: "clignement", conjure: "conjuration", shift: "métamorphose", zone: "zone", arrow: "flèche", xbow: "carreau", javelin: "javelot", stone: "pierre", knife: "lame lancée", sand: "sable", slash: "taille", thrust: "estoc", blunt: "contondant", whip: "fouet", bite: "morsure", strike: "coup de taille", stab: "coup d'estoc" };
+  const play = en => SortsFX.cast(en, { from: spot(A), to: spot(B) });
+  const list = document.getElementById("list"), order = [];
+  for (const [book, sorts] of SortsFX.BOOKS) {
+    list.insertAdjacentHTML("beforeend", `<h2>${book}</h2>`);
+    for (const [fr, en] of sorts) {
+      const b = document.createElement("button"), k = SortsFX.SORTS[en];
+      b.innerHTML = `${fr} <small>${KIND[k[0]]} · ${k[1]}</small>`; b.onclick = () => play(en);
+      list.append(b); order.push(en);
+    }
+  }
+  document.getElementById("all").onclick = async () => { for (const en of order) { const ms = play(en); await new Promise(r => setTimeout(r, Math.max(1200, ms + 300))); } };
+</script>
+</body>
+</html>
