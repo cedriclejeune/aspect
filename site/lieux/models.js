@@ -63,17 +63,21 @@ function blobGeo(i) {
 
 /* a bag of parts: each one a unit shape with a place, a size, a turn and a colour; merged at the end */
 function kit() {
-  const parts = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  const parts = [], lime = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
   const put = (geo, x, y, z, sx, sy, sz, col, rx = 0, ry = 0, rz = 0) => {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
     m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
     g.applyMatrix4(m);
     c.set(col);
-    const n = g.attributes.position.count, cols = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
-    g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    parts.push(g);
+    const n = g.attributes.position.count, cols = new Float32Array(n * 3), uvs = new Float32Array(n * 2), P = g.attributes.position, N = g.attributes.normal;
+    for (let i = 0; i < n; i++) {
+      cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+      const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);   // box projection, in feet
+      uvs[i * 2] = (ay >= ax && ay >= az ? x : ax >= az ? z : x) / STUCCO_FT; uvs[i * 2 + 1] = (ay >= ax && ay >= az ? z : y) / STUCCO_FT;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(cols, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    (STUCCO_COLS.has(typeof col === "string" ? col.toLowerCase() : "") ? lime : parts).push(g);
   };
   const rod = (ax, ay, az, bx, by, bz, t, col, n = 5) => {
     const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), len = a.distanceTo(b); if (len < .01) return;
@@ -90,13 +94,41 @@ function kit() {
     blob: (i, sx, sy, sz, x, y, z, col, ry = 0) => put(blobGeo(i), x, y, z, sx, sy, sz, col, 0, ry, 0),
     geo: (g, x, y, z, sx, sy, sz, col, rx = 0, ry = 0, rz = 0) => put(g, x, y, z, sx, sy, sz, col, rx, ry, rz),
     mesh(hit) {
-      const g = mergeGeometries(parts, false); g.userData.custom = 1; g.computeBoundingBox();
-      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+      // plastered and limewashed walls get a faint stucco texture: a second material group in the same mesh (the dice still hit the walls)
+      const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+      let g, mat = plain;
+      if (lime.length && parts.length) { g = mergeGeometries([mergeGeometries(parts, false), mergeGeometries(lime, false)], true); mat = [plain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, map: stuccoTex() })]; }
+      else if (lime.length) { g = mergeGeometries(lime, false); mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, map: stuccoTex() }); }
+      else g = mergeGeometries(parts, false);
+      g.userData.custom = 1; g.computeBoundingBox();
+      const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = true; mesh.receiveShadow = true; if (hit) mesh.userData.hit = hit;
       return mesh;
     },
-    get n() { return parts.length; },
+    get n() { return parts.length + lime.length; },
   };
+}
+/* stucco / limewash: near white, faint blotches of uneven wash, fine grit, a few brush sweeps; tiles seamlessly */
+const STUCCO_FT = 7, STUCCO_COLS = new Set(["#dccfb2", "#ece7da", "#e3d3a8", "#e9e3d6"]);
+let STUCCO = null;
+function stuccoTex() {
+  if (STUCCO) return STUCCO;
+  const S = 256, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), r = seeded("stucco");
+  x.fillStyle = "rgb(236,236,236)"; x.fillRect(0, 0, S, S);
+  const wrap = f => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) f(ox, oy); };
+  for (let i = 0; i < 90; i++) {                                      // uneven wash
+    const px = r() * S, py = r() * S, rad = 14 + r() * 50, dark = r() < .5, a = .012 + r() * .022;
+    wrap((ox, oy) => { const gr = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, rad); gr.addColorStop(0, `rgba(${dark ? "90,80,60" : "255,255,255"},${a})`); gr.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = gr; x.fillRect(px + ox - rad, py + oy - rad, rad * 2, rad * 2); });
+  }
+  for (let i = 0; i < 26; i++) {                                      // brush sweeps
+    const px = r() * S, py = r() * S, len = 30 + r() * 60, a0 = (r() - .5) * .8;
+    wrap((ox, oy) => { x.strokeStyle = `rgba(${r() < .5 ? "100,90,70" : "255,255,255"},.035)`; x.lineWidth = 3 + r() * 5; x.beginPath(); x.moveTo(px + ox, py + oy); x.quadraticCurveTo(px + ox + len / 2, py + oy + Math.sin(a0) * 12, px + ox + len * Math.cos(a0), py + oy + len * Math.sin(a0)); x.stroke(); });
+  }
+  const im = x.getImageData(0, 0, S, S), d = im.data;                // grit
+  for (let i = 0; i < d.length; i += 4) { const n = (r() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  x.putImageData(im, 0, 0);
+  STUCCO = new THREE.CanvasTexture(c); STUCCO.colorSpace = THREE.SRGBColorSpace; STUCCO.wrapS = STUCCO.wrapT = THREE.RepeatWrapping; STUCCO.anisotropy = 4;
+  return STUCCO;
 }
 
 /* ---------- the models ---------- */

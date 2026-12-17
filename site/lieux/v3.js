@@ -1132,7 +1132,7 @@ function release(res) {
   const p = POOL.get(key); if (!p) return;
   if (--p.n <= 0) { POOL.delete(key); res.dispose(); }
 }
-function dispose(g) { g.traverse(o => { if (o.geometry) release(o.geometry); if (o.material) release(o.material); if (o.customDepthMaterial) release(o.customDepthMaterial); }); }
+function dispose(g) { g.traverse(o => { if (o.geometry) release(o.geometry); if (o.material) [].concat(o.material).forEach(release); if (o.customDepthMaterial) release(o.customDepthMaterial); }); }
 
 /* ---------- pointer: left edits, right turns the view, wheel zooms ---------- */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
