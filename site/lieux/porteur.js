@@ -405,6 +405,6 @@
   renderSheet = function (place) {
     oRender(place);
     const box = document.getElementById("sheet"), u = SHEET && L.items.find(i => i.id === SHEET.id);
-    if (box && !box.hidden) box.classList.toggle("pj", !!pjOf(u));
+    if (box && !box.hidden) { box.classList.toggle("pj", !!pjOf(u)); fitSheet(); }      // la fiche est plus large : on la recale à droite
   };
 })();
