@@ -27,6 +27,7 @@ const unit = (k, f) => U[k] || (U[k] = f());
 const BOX = () => unit("box", () => new THREE.BoxGeometry(1, 1, 1));
 const CYL = n => unit("cyl" + n, () => new THREE.CylinderGeometry(.5, .5, 1, n));
 const CONE = n => unit("cone" + n, () => new THREE.ConeGeometry(.5, 1, n));
+const BALL = () => unit("ball", () => new THREE.IcosahedronGeometry(.5, 1));
 // faceted rocks: a few jittered variants, flat underneath, about 1 wide and 1 tall
 const ROCKS = [];
 function rockGeo(i) {
@@ -92,6 +93,7 @@ function kit() {
     cone: (d, len, x, y, z, col, n = 7, ry = 0) => put(CONE(n), x, y, z, d, len, d, col, 0, ry, 0),
     rock: (i, sx, sy, sz, x, y, z, col, ry = 0) => put(rockGeo(i), x, y, z, sx, sy, sz, col, 0, ry, 0),
     blob: (i, sx, sy, sz, x, y, z, col, ry = 0) => put(blobGeo(i), x, y, z, sx, sy, sz, col, 0, ry, 0),
+    ball: (d, x, y, z, col) => put(BALL(), x, y, z, d, d, d, col),
     geo: (g, x, y, z, sx, sy, sz, col, rx = 0, ry = 0, rz = 0) => put(g, x, y, z, sx, sy, sz, col, rx, ry, rz),
     mesh(hit) {
       // plastered and limewashed walls get a faint stucco texture: a second material group in the same mesh (the dice still hit the walls)
@@ -1162,6 +1164,7 @@ export function buildModel(k, it, w, h, H) {
   }
   return mesh;
 }
+Object.assign(MODELS, window.PROPS?.models);   // the interior props (props.js): level-1 models
 export const MODELLED = new Set([...Object.keys(MODELS), "ladder"]);
 // heights for things that lie flat on the rules map but stand up a little in 3D (diorama feet)
 export const EXTRA_HGT = { bridge: 1.4, stairs: 2.6, ladder: 5.2, door: 4.4, pit: .3 };

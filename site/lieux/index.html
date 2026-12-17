@@ -10,6 +10,7 @@
 <script src="../porteurs-firebase.js"></script>
 <script src="../porte.js"></script>
 <script src="../des-jeux.js"></script>
+<script src="props.js"></script>
 
 <meta name="claude:search" content="A battle-map maker for a French tabletop RPG. Describe a place or pick a template, then place trees, walls, towers and boats from a sidebar onto a hex or square grid. The map can be seen as a tilted 2.5D diorama in three.js, with ink-drawn pieces standing on the ground and shadows, or as a flat plan. Similar to a dungeon map editor or a virtual tabletop terrain tool.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -641,6 +642,7 @@ const KINDS = {
   road:     { fr: "Chemin", en: "Road", w: 70, h: 10, shape: "rect", tags: [], z: 0, fixed: 1, words: "route chemin sentier piste voie road path trail track lane" },
   floor:    { fr: "Sol dallé", en: "Paved floor", w: 30, h: 25, shape: "rect", tags: [], z: 0, fixed: 1, words: "dallage dalles plancher parquet pave place cour sol floor paving flagstones yard courtyard square" },
 };
+Object.assign(KINDS, window.PROPS?.kinds);   // the interior props (props.js)
 const kindName = k => T(KINDS[k].fr, KINDS[k].en);
 
 /* ============ Figures: paper cut-outs of the heroes and the foes, one to a cell ============ */
@@ -685,6 +687,7 @@ const HEIGHT_FT = {
   c_wtower: 22, c_wtowersq: 22, c_wfort: 10, c_palisade: 12, c_walkway: 10, c_wcurve: 10, c_brokenpal: 5,
   c_stower: 26, c_stowersq: 26, c_swall: 16, c_scorner: 16, c_scurve: 16, c_gate: 18, c_rubble: 5, c_ruinwall: 6,
 };
+Object.assign(HEIGHT_FT, window.PROPS?.heights);
 const CLIMB_FT = { tree: 8, pine: 8, ship: 6, carrack: 10, drakkar: 4 };
 /* an element can carry its own height (zft) and be raised off the ground (elev), both in feet */
 const htFt = it => it.zft ?? HEIGHT_FT[it.kind];
@@ -1691,7 +1694,7 @@ function drawItem(it) {
     case "pit": g = ell("#3b3027") + ell("url(#p-hatch-l)", `stroke-width="0"`); break;
     case "road": g = `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="#d9c49c"/><line x1="${-w / 2}" y1="${-h / 2}" x2="${w / 2}" y2="${-h / 2}" stroke="${ink}" stroke-width="1" stroke-dasharray="10 7"/><line x1="${-w / 2}" y1="${h / 2}" x2="${w / 2}" y2="${h / 2}" stroke="${ink}" stroke-width="1" stroke-dasharray="10 7"/><line x1="${-w / 2}" y1="-12" x2="${w / 2}" y2="-12" stroke="${ink}" stroke-width=".7" opacity=".4"/><line x1="${-w / 2}" y1="12" x2="${w / 2}" y2="12" stroke="${ink}" stroke-width=".7" opacity=".4"/>`; break;
     case "floor": g = `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="#d4cdbd"/><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="url(#p-flags)" stroke="${ink}" stroke-width="1.4"/>`; break;
-    default: g = rect("#ccc");
+    default: g = window.PROPS?.models[k] ? PROPS.plan(k, it, S, ink) : rect("#ccc");
   }
   const cov = it.tags.includes("full") ? "full" : it.tags.includes("cover") ? "cover" : null;
   return { body: g, cov };
@@ -2210,6 +2213,7 @@ function thumb(k) {
 const LOD = { drakkar: 3, carrack: 2, tent: 2, turfhouse: 1, halftimber: 1, farmhouse: 1, shop: 1, forge: 1, tavern: 1, warehouse: 1, church: 1, jarlhall: 1, guardtower: 1, hut: 1, townhouse: 1, cabin: 1, watermill: 1, markethall: 1, granary: 1, boathouse: 1, quay: 1, lighthouse: 1, stavechurch: 1, shrine: 1, gatehouse: 1, castlekeep: 1, palisadewalk: 1,
   ship: 2, bigrock: 2, bush: 2, pine: 2, tree: 2, fire: 2, torch: 2, wall: 2, lowwall: 2, fence: 2, building: 2, pillar: 2, door: 2, stairs: 2, bridge: 2,
   table: 2, crate: 2, barrel: 2, hay: 2, cart: 2, log: 2, boat: 2, rock: 2, rubble: 2, cliff: 2, pit: 2, ladder: 2 };
+Object.assign(LOD, window.PROPS?.lod);
 const lodBadge = k => LOD[k] ? `<b class="lod l${LOD[k]}" title="${T("Modèle 3D, niveau de détail ", "3D model, level of detail ")}${LOD[k]}">3D·${LOD[k]}</b>` : "";
 function libRow(k) {
   const fav = FAVS.includes(k);
