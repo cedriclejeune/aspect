@@ -1504,12 +1504,7 @@ async function roll(sides, who, aim, keep) {
   // throw towards the middle of the board, landing a few cells from the figure
   let dx = L.w / 2 - ox, dz = L.h / 2 - oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   const jit = () => Math.random() - .5;
-  sides.forEach((s, i) => {
-    const sh = dieShape(s), mats = dieMats(s, sh, col);
-    const mesh = new THREE.Mesh(sh.geo, mats); mesh.scale.setScalar(DIE_R); mesh.castShadow = true; mesh.receiveShadow = true; diceRoot.add(mesh);
-    const shape = s === 6 ? new PHYS.Box(new PHYS.Vec3(.6 * DIE_R, .6 * DIE_R, .6 * DIE_R))
-      : new PHYS.ConvexPolyhedron({ vertices: sh.corners.map(q => new PHYS.Vec3(q.x * DIE_R, q.y * DIE_R, q.z * DIE_R)), faces: sh.hullFaces });
-    const body = new PHYS.Body({ mass: 1, shape, collisionFilterGroup: 2, sleepSpeedLimit: .25, sleepTimeLimit: .35, linearDamping: .05, angularDamping: .08 });
+  const spawn = (body, i) => {
     const side = (i - (sides.length - 1) / 2) * 3.6;
     body.position.set(clamp(ox - dx * 2 + -dz * side + jit(), 3, L.w - 3), 12 + i * .6, clamp(oz - dz * 2 + dx * side + jit(), 3, L.h - 3));
     body.quaternion.setFromEuler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3);
@@ -1526,19 +1521,39 @@ async function roll(sides, who, aim, keep) {
       body.angularVelocity.set(jit() * 30 + vz * .4, jit() * 30, jit() * 30 - vx * .4);
     }
     { const top = topAtXZ(body.position.x, body.position.z); if (body.position.y < top + DIE_R * 1.8) body.position.y = top + DIE_R * 1.8 + i * .6; }
-    for (const v of [body.previousPosition, body.interpolatedPosition]) v.copy(body.position);
-    for (const q of [body.previousQuaternion, body.interpolatedQuaternion]) q.copy(body.quaternion);   // drawn from where it is thrown, not from the corner
+    body.linearDamping = .05; body.angularDamping = .08; body.wakeUp();
+  };
+  const fresh = [];
+  sides.forEach((s, i) => {
+    const sh = dieShape(s), mats = dieMats(s, sh, col);
+    const mesh = new THREE.Mesh(sh.geo, mats); mesh.scale.setScalar(DIE_R); mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false; diceRoot.add(mesh);
+    const shape = s === 6 ? new PHYS.Box(new PHYS.Vec3(.6 * DIE_R, .6 * DIE_R, .6 * DIE_R))
+      : new PHYS.ConvexPolyhedron({ vertices: sh.corners.map(q => new PHYS.Vec3(q.x * DIE_R, q.y * DIE_R, q.z * DIE_R)), faces: sh.hullFaces });
+    const body = new PHYS.Body({ mass: 1, shape, collisionFilterGroup: 2, sleepSpeedLimit: .25, sleepTimeLimit: .35 });
     pworld.addBody(body);
-    mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);   // no first frame at the origin
-    dice.push({ sides: s, mesh, body, sh });
+    const d = { sides: s, mesh, body, sh }; dice.push(d); fresh.push(d);
   });
-  diceT = 0; diceNudges = 0;
+  // like the manual's tray: the whole throw is worked out now, in a few milliseconds, then played back frame by frame.
+  // A throw that ends leaning on a tree or a figure, or takes too long, is thrown again (unseen) — the first clean one is kept.
+  let best = null;
+  for (let a = 0; a < 5; a++) {
+    fresh.forEach((d, i) => spawn(d.body, i));
+    const rec = simulateThrow();
+    if (!best || rec.score < best.score) best = rec;
+    if (rec.score < 3) break;
+  }
+  for (const d of dice) { const f = best.final.get(d); if (f) setPose(d, f.p, f.q); d.body.sleep(); }
+  diceT = 0; diceNudges = 0; DICE_PLAY = { rec: best, t: 0 };
+  for (const d of fresh) d.mesh.visible = true;
+  stepPlay(0);
   return new Promise(res => { diceDone = res; kick(); });
 }
 // a roll that cannot finish on the table (view hidden, physics error, a new throw, too long): its caller gets the faces showing now
 function abandonRoll() {
-  if (diceGlide) { for (const m of diceGlide.moves) setPose(m.d, m.p1, m.q1); diceGlide = null; }
+  const play = DICE_PLAY; DICE_PLAY = null;
+  if (play) for (const d of dice) { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }   // played to the end at once: the dice already lie where the throw ends
   const done = diceDone; diceDone = null; if (!done) return;
+  if (play) { kick(); done(play.rec.vals); return; }
   let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(d => readDie(d).value); kick(); } } catch (e) { }
   done(vals);
 }
@@ -1548,66 +1563,77 @@ function readDie(d) {
   for (const f of d.sh.faces) { const n = f.n.clone().applyQuaternion(q), s = d.sides === 4 ? -n.y : n.y; if (s > bd) { bd = s; best = f; } }
   return { value: best.value, flat: bd };
 }
-let diceGlide = null;
+// the throw, run ahead of time: a frame every 1/60 s for each die, then the face each one shows
+const SIM_DT = 1 / 60;
+let DICE_PLAY = null;
+function simulateThrow() {
+  const live = dice.filter(d => !d.kept), frames = [];
+  const snap = () => { const f = new Float32Array(dice.length * 7); dice.forEach((d, i) => { const p = d.body.position, q = d.body.quaternion; f.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w], i * 7); }); frames.push(f); };
+  snap();
+  let t = 0, nudges = 0;
+  for (const d of live) d.rest = null;
+  for (let n = 0; n < 60 * 7; n++) {
+    pworld.step(SIM_DT); t += SIM_DT;
+    if (t > .8) for (const d of live) { d.body.linearDamping = Math.min(.85, .05 + (t - .8) * .9); d.body.angularDamping = Math.min(.9, .08 + (t - .8) * 1.1); }   // the table's felt: past the first bounces, they slow down for good
+    for (const d of live) if (d.body.position.y < -2 || d.body.position.x < -6 || d.body.position.x > L.w + 6 || d.body.position.z < -6 || d.body.position.z > L.h + 6) { d.body.position.set(clamp(d.body.position.x, 3, L.w - 3), 14, clamp(d.body.position.z, 3, L.h - 3)); d.body.velocity.set(0, -5, 0); }
+    snap();
+    // a die that has hardly moved for a quarter of a second has stopped, even if the contacts keep it trembling
+    for (const d of live) {
+      const b = d.body, r = d.rest, qd = r ? Math.abs(r.q.x * b.quaternion.x + r.q.y * b.quaternion.y + r.q.z * b.quaternion.z + r.q.w * b.quaternion.w) : 0;
+      if (!r || b.position.distanceTo(r.p) > .12 || qd < .9996) d.rest = { p: b.position.clone(), q: b.quaternion.clone(), t };
+    }
+    if (t > .5 && live.every(d => d.body.sleepState === PHYS.Body.SLEEPING || t - d.rest.t > .25)) {
+      const cocked = live.filter(d => readDie(d).flat < .9);
+      if (cocked.length && nudges < 1 && t < 4) {          // leaning on something: tip it over towards the face it nearly shows
+        nudges++;
+        for (const d of cocked) {
+          const b = d.body, q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), f = d.sh.faces.find(f => f.value === readDie(d).value);
+          const nn = f.n.clone().applyQuaternion(q); if (d.sides === 4) nn.negate();
+          const ax = new THREE.Vector3().crossVectors(nn, new THREE.Vector3(0, 1, 0)); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0); ax.normalize();
+          b.wakeUp(); b.velocity.set(nn.x * 3, 3, nn.z * 3); b.angularVelocity.set(ax.x * 7, ax.y * 7, ax.z * 7); d.rest = null;
+        }
+        continue;
+      }
+      break;
+    }
+  }
+  // the end: whatever still leans turns flat in a short ease (as the manual's dice do); a die tilted on a slope stays as it lies
+  const reads = live.map(readDie), final = new Map(), ease = [];
+  for (const d of dice) final.set(d, { p: new THREE.Vector3(d.body.position.x, d.body.position.y, d.body.position.z), q: new THREE.Quaternion(d.body.quaternion.x, d.body.quaternion.y, d.body.quaternion.z, d.body.quaternion.w) });
+  live.forEach((d, i) => { if (reads[i].flat < .9) { const to = flatPose(d), from = final.get(d); ease.push({ i: dice.indexOf(d), from: { p: from.p.clone(), q: from.q.clone() }, to }); final.set(d, to); } });
+  const cocked = ease.length;
+  if (ease.length) {
+    const last = frames[frames.length - 1], P = new THREE.Vector3(), Q = new THREE.Quaternion();
+    for (let k = 1; k <= 18; k++) {
+      const e = 1 - Math.pow(1 - k / 18, 3), f = last.slice();
+      for (const m of ease) { P.lerpVectors(m.from.p, m.to.p, e); Q.slerpQuaternions(m.from.q, m.to.q, e); f.set([P.x, P.y, P.z, Q.x, Q.y, Q.z, Q.w], m.i * 7); }
+      frames.push(f);
+    }
+  }
+  return { frames, dur: (frames.length - 1) * SIM_DT, final, vals: reads.map(r => r.value), score: cocked * 10 + nudges * 3 + Math.max(0, t - 2) * 2 };
+}
+// playback, at the screen's own pace: between two recorded frames, the pose is blended, so 60, 120 or 144 Hz all glide
+function stepPlay(dt) {
+  const P = DICE_PLAY, fr = P.rec.frames; P.t = Math.min(P.t + Math.min(dt, .1), P.rec.dur);
+  const x = P.t / SIM_DT, i0 = Math.min(Math.floor(x), fr.length - 1), i1 = Math.min(i0 + 1, fr.length - 1), k = x - i0, a = fr[i0], b = fr[i1];
+  const Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion();
+  dice.forEach((d, i) => {
+    const o = i * 7; if (o + 6 >= a.length) return;
+    d.mesh.position.set(a[o] + (b[o] - a[o]) * k, a[o + 1] + (b[o + 1] - a[o + 1]) * k, a[o + 2] + (b[o + 2] - a[o + 2]) * k);
+    Q0.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]); Q1.set(b[o + 3], b[o + 4], b[o + 5], b[o + 6]); d.mesh.quaternion.slerpQuaternions(Q0, Q1, k);
+  });
+  shadowsDirty = true;
+  return P.t >= P.rec.dur;
+}
 function stepDice(dt) {
   if (diceDone && !dice.length) { abandonRoll(); return false; }
-  if (!dice.length || !diceDone) return false;
-  if (diceGlide) return stepGlide(dt);
-  const sim = Math.min(dt, .25);                     // keep real time even at a few frames a second: more physics sub-steps, not slow motion
-  const n0 = pworld.stepnumber;
-  pworld.step(1 / 60, sim, 16);
-  const ran = (pworld.stepnumber - n0) / 60;         // the time the dice really lived through this frame
-  // drawn between the last two physics steps: the dice glide at any screen rate (60, 120, 144 Hz) instead of moving on some frames only
-  for (const d of dice) { const b = d.body, live = !d.kept && b.sleepState !== PHYS.Body.SLEEPING; d.mesh.position.copy(live ? b.interpolatedPosition : b.position); d.mesh.quaternion.copy(live ? b.interpolatedQuaternion : b.quaternion); }
-  shadowsDirty = true;
-  diceT += ran;
-  for (const d of dice) if (d.body.position.y < -2 || d.body.position.x < -6 || d.body.position.x > L.w + 6 || d.body.position.z < -6 || d.body.position.z > L.h + 6) {   // escaped the box: back on the table
-    d.body.position.set(clamp(d.body.position.x, 3, L.w - 3), 14, clamp(d.body.position.z, 3, L.h - 3)); d.body.velocity.set(0, -5, 0); }
-  // a die that has hardly moved for a third of a second has stopped, even if the contacts keep it trembling and it never falls asleep
-  for (const d of dice) {
-    if (d.kept) continue;
-    const b = d.body, r = d.rest, qd = r ? Math.abs(r.q.x * b.quaternion.x + r.q.y * b.quaternion.y + r.q.z * b.quaternion.z + r.q.w * b.quaternion.w) : 0;
-    if (!r || b.position.distanceTo(r.p) > .15 || qd < .9995) d.rest = { p: b.position.clone(), q: b.quaternion.clone(), t: diceT };
-  }
-  const resting = d => d.kept || d.body.sleepState === PHYS.Body.SLEEPING || diceT - d.rest.t > .33;
-  const live = dice.filter(d => !d.kept);
-  if ((dice.every(resting) && diceT > .5) || diceT > 9) {
-    const reads = live.map(readDie), cocked = live.filter((d, i) => reads[i].flat < .9);
-    if (cocked.length && diceNudges < 2 && diceT < 7) {      // leaning on something: tip it over towards the face it nearly shows
-      diceNudges++;
-      for (const d of cocked) {
-        const b = d.body, q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), f = d.sh.faces.find(f => f.value === readDie(d).value);
-        const n = f.n.clone().applyQuaternion(q); if (d.sides === 4) n.negate();
-        const ax = new THREE.Vector3().crossVectors(n, new THREE.Vector3(0, 1, 0)); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0); ax.normalize();
-        b.wakeUp(); b.velocity.set(n.x * 3 + (Math.random() - .5), 3.5, n.z * 3 + (Math.random() - .5)); b.angularVelocity.set(ax.x * 7, ax.y * 7, ax.z * 7); d.rest = null;
-      }
-      return true;
-    }
-    // a die that lies where it fell stays there, even a little tilted on a slope; one still leaning on something after two tips turns onto the face that counts in a short glide, never a jump
-    const moves = live.filter((d, i) => reads[i].flat < .9).map(d => {
-      const to = flatPose(d); d.body.sleep();
-      return { d, p0: d.mesh.position.clone(), q0: d.mesh.quaternion.clone(), p1: to.p, q1: to.q, dur: Math.min(.45, .15 + d.mesh.position.distanceTo(to.p) * .04 + d.mesh.quaternion.angleTo(to.q) * .12) };
-    });
-    diceGlide = { t: 0, moves, vals: reads.map(r => r.value) };
-    return stepGlide(0);
-  }
-  return true;
-}
-function stepGlide(dt) {
-  const G = diceGlide; G.t += Math.min(dt, .05);
-  let going = false;
-  for (const m of G.moves) {
-    const k = Math.min(G.t / m.dur, 1), e = 1 - Math.pow(1 - k, 3);
-    if (k < 1) { going = true; m.d.mesh.position.lerpVectors(m.p0, m.p1, e); m.d.mesh.quaternion.slerpQuaternions(m.q0, m.q1, e); }
-    else setPose(m.d, m.p1, m.q1);
-  }
-  shadowsDirty = true;
-  if (going) return true;
-  diceGlide = null;
-  for (const d of dice) { d.body.sleep(); d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
+  if (!dice.length || !diceDone || !DICE_PLAY) return false;
+  if (!stepPlay(dt)) return true;
+  const vals = DICE_PLAY.rec.vals; DICE_PLAY = null;
+  for (const d of dice) { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
   const done = diceDone; diceDone = null;
   showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
-  done(G.vals);
+  done(vals);
   return false;
 }
 function showDiceTotal(vals) {
