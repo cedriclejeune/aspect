@@ -11,6 +11,7 @@
 <script src="../porte.js"></script>
 <script src="../des-jeux.js"></script>
 <script src="props.js"></script>
+<script src="recettes.js"></script>
 
 <meta name="claude:search" content="A battle-map maker for a French tabletop RPG. Describe a place or pick a template, then place trees, walls, towers and boats from a sidebar onto a hex or square grid. The map can be seen as a tilted 2.5D diorama in three.js, with ink-drawn pieces standing on the ground and shadows, or as a flat plan. Similar to a dungeon map editor or a virtual tabletop terrain tool.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2139,9 +2140,16 @@ function fromWords(desc, w, h) {
   spread.forEach((it, i) => { it.x = w * (.25 + .5 * ((i * .618) % 1)); it.y = h * (.3 + .4 * ((i * .38) % 1)); if (it.kind === "river" || it.kind === "road") { it.x = w / 2; it.y = h / 2; it.w = w + 10; } });
   scatter(loc, loc.seed); return loc;
 }
+function fromRecipe(key, desc, w, h, brief = BRIEF, seed = newSeed()) {
+  const m = RECETTES.build(key, desc, w, h, brief, seed);
+  return { name: m.name, w: m.w, h: m.h, ground: GROUND[m.ground] ? m.ground : "grass", seed, dabs: [], items: m.items, source: "recipe:" + key, recipe: { key, desc, brief: { ...brief } } };
+}
 async function build() {
   const desc = $("#desc").value.trim(), w = clamp(Math.round(toFt(Number($("#mw").value) || 60) / 5) * 5, 20, 200), h = clamp(Math.round(toFt(Number($("#mh").value) || 40) / 5) * 5, 20, 200);
   if (!desc && !IMG) { aiMsg(T("Écrivez quelques mots ou choisissez une image.", "Write a few words or choose an image."), true); return; }
+  // a place the recipes know (monastery, tavern, village, camp, cave, crypt): built like a real place, from the GM's answers
+  const rk = !IMG && window.RECETTES?.match(desc);
+  if (rk && !SAMPLE) { L = fromRecipe(rk, desc, BRIEF.size ? w : null, BRIEF.size ? h : null); SEL = null; $("#name").value = L.name; aiMsg(T(`${L.items.length} éléments, posés comme un vrai lieu. « Autre disposition » en propose une autre.`, `${L.items.length} items, laid out like a real place. “Reroll layout” gives another.`)); changed(); return; }
   if (!SAMPLE) { L = fromWords(desc, w, h); SEL = null; $("#name").value = L.name; aiMsg(T("Fait sans Claude, à partir des mots. Vérifiez la liste.", "Built without Claude, from the words. Check the list."), false); changed(); showTab("items"); return; }
   CTL = new AbortController(); $("#go").disabled = true; $("#stop").hidden = false;
   aiMsg(IMG ? T("Claude regarde l'image…", "Claude is reading the image…") : T("Claude lit la description…", "Claude is reading the description…"));
@@ -2314,7 +2322,10 @@ function start() {
   $$("[data-grid]").forEach(b => b.onclick = () => { GRID = b.dataset.grid; L.items.filter(isUnit).forEach(snapUnit); $$("[data-grid]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(); });
   $("#t-tac").onclick = e => { TAC = !TAC; e.currentTarget.setAttribute("aria-pressed", TAC); render(); };
   $("#t-art").onclick = e => { ART = !ART; e.currentTarget.setAttribute("aria-pressed", ART); render(); };
-  $("#t-reroll").onclick = () => { L.seed = newSeed(); scatter(L, L.seed); changed(false); toast(T("Nouvelle disposition. Les éléments fixés restent en place.", "New layout. Pinned items stay put.")); };
+  $("#t-reroll").onclick = () => {
+    if (L.recipe && window.RECETTES) { const { key, desc, brief } = L.recipe, units = L.items.filter(i => KINDS[i.kind]?.unit), hour = L.hour, name = L.name;
+      L = { ...fromRecipe(key, desc, L.w, L.h, brief), hour, name }; L.items.push(...units); SEL = null; changed(); toast(T("Nouvelle disposition du lieu.", "New layout for the place.")); return; }
+    L.seed = newSeed(); scatter(L, L.seed); changed(false); toast(T("Nouvelle disposition. Les éléments fixés restent en place.", "New layout. Pinned items stay put.")); };
   $$("[role=tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   $$("[data-lang]").forEach(b => b.onclick = () => { LANG = b.dataset.lang; try { localStorage.setItem("porteurs.lang", LANG); } catch (e) { } applyLang(); });
   $("#name").oninput = e => { L.name = e.target.value; saveDraft(); };
