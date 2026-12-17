@@ -1121,16 +1121,24 @@ function renderSheet(place) {
   const open = box.querySelector("details.sh-edit")?.open;
   box.innerHTML = sheetHTML(u); box.className = "sheet " + sideOf(u); box.hidden = false;
   if (open) box.querySelector("details.sh-edit").open = true;
-  if (place) {
-    const r = box.getBoundingClientRect();
-    let x = SHEET.x + 28; if (x + r.width > innerWidth - 8) x = SHEET.x - r.width - 28;
-    SHEET.left = clamp(x, 8, innerWidth - r.width - 8); SHEET.top = clamp(SHEET.y - 80, 8, innerHeight - r.height - 8);
-  }
+  if (place) SHEET.dock = true;
+  if (SHEET.dock) dockSheet(box);
   box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px";
+}
+// the card sits on the right of the map, a little off the edge, centred top to bottom and wholly on screen
+function dockSheet(box) {
+  const GAP = 16, m = document.querySelector(".mapbox").getBoundingClientRect(), tb = document.querySelector(".mapcol .toolbar")?.getBoundingClientRect();
+  let top = Math.max(m.top, 0), bot = Math.min(m.bottom, innerHeight);
+  if (tb && tb.height && tb.top > (top + bot) / 2 && tb.top < bot) bot = tb.top;      // the tool bar floats over the bottom of the map
+  if (bot - top < 240) { top = 0; bot = innerHeight; }
+  box.style.maxHeight = (bot - top - 2 * GAP) + "px";
+  const r = box.getBoundingClientRect(), right = Math.min(m.right, innerWidth);
+  SHEET.left = Math.max(8, right - r.width - GAP); SHEET.top = Math.round(top + (bot - top - r.height) / 2);
 }
 // the card grew (editor opened, attack added): slide it up so its bottom stays on screen
 function fitSheet() {
   const box = document.getElementById("sheet"); if (!SHEET || box.hidden) return;
+  if (SHEET.dock) { dockSheet(box); box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px"; return; }
   SHEET.top = Math.max(8, Math.min(SHEET.top, innerHeight - box.getBoundingClientRect().height - 8));
   box.style.top = SHEET.top + "px";
 }
@@ -1148,7 +1156,7 @@ function wireSheet() {
   let drag0 = null;      // the header moves the card
   box.addEventListener("pointerdown", e => {
     if (!e.target.closest("[data-drag]") || e.target.closest("button")) return;
-    drag0 = { x: e.clientX - SHEET.left, y: e.clientY - SHEET.top }; box.setPointerCapture(e.pointerId);
+    SHEET.dock = false; drag0 = { x: e.clientX - SHEET.left, y: e.clientY - SHEET.top }; box.setPointerCapture(e.pointerId);
   });
   box.addEventListener("pointermove", e => {
     if (!drag0) return;
@@ -1156,6 +1164,7 @@ function wireSheet() {
     box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px";
   });
   box.addEventListener("pointerup", () => { drag0 = null; });
+  addEventListener("resize", () => { if (SHEET?.dock) fitSheet(); });
 }
 function saveHero(u) {
   if (FOE_DATA[u.kind]) return;
