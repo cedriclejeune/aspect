@@ -81,7 +81,7 @@ function init() {
   controls.touches = { ONE: null, TWO: null };      // fingers are handled by the touch layer in index.html: one finger moves things, two move, turn and zoom the map
   controls.minPolarAngle = .12; controls.maxPolarAngle = 1.2;
   controls.addEventListener("change", kick);
-  // while the view turns: lower resolution, no parallax; full quality once it stops
+  // while the view turns: lower resolution; full quality once it stops
   controls.addEventListener("start", () => { orbiting = true; if (PR > 1) { renderer.setPixelRatio(1); size(); } });
   controls.addEventListener("end", () => { orbiting = false; shadowsDirty = true; kick(); if (PR > 1) { renderer.setPixelRatio(PR); size(); } });
 
@@ -1184,8 +1184,6 @@ function down(e) {
 }
 function move(e) {
   if (orbiting) return;                      // turning the view: nothing else to do
-  const r = renderer.domElement.getBoundingClientRect();
-  if (e.pointerType !== "touch") { sway.tx = ((e.clientX - r.left) / r.width - .5); sway.ty = ((e.clientY - r.top) / r.height - .5); kick(); }
   if (!drag) { if (e.pointerType === "mouse" && TOOL === "select" && !e.buttons) renderer.domElement.style.cursor = (id => id && editable(L.items.find(i => i.id === id)))(pick(e)) ? "grab" : "default"; return; }
   const pt = groundPt(e); if (!pt) return;
   if (drag.pan) {
@@ -1222,7 +1220,7 @@ function frame(t) {
   if (!running) return;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches || drag || orbiting;
   if (!still) { sway.x += (sway.tx - sway.x) * .08; sway.y += (sway.ty - sway.y) * .08; }
-  pivot.rotation.y = -sway.x * .07; pivot.rotation.x = sway.y * .035;      // parallax: the board leans after the pointer
+  pivot.rotation.y = -sway.x * .07; pivot.rotation.x = sway.y * .035;      // the board no longer leans after the pointer: sway stays at rest
   if (playing) { light(HOUR + Math.min(dt, .1) * .5); window.dispatchEvent(new CustomEvent("v3hour", { detail: HOUR })); }     // an hour every two seconds
   if (ATM.root && atmoOn()) stepAtmo(dt, t);
   if (sea && seaShader && !matchMedia("(prefers-reduced-motion: reduce)").matches) { seaShader.uniforms.uT.value = t / 1000; if (L.ground === "roughsea") bobShips(t / 1000); }
