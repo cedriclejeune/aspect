@@ -273,6 +273,9 @@
         const ban = `<div class="cb-ban"><label class="cb-sel">🎯 <select data-tgtsel="${esc(u.id)}">${foesNear(u).map(f => `<option value="${esc(f.id)}"${f === t ? " selected" : ""}>${esc(f.label)} · ${len(gap(u, f))}</option>`).join("")}</select></label> <span class="cb-pill ${health(t)[1]}">${health(t)[0]}</span><small>${esc([!rg.ok ? "⚠ " + rg.why + T(" Tu peux quand même lancer.", " You can still roll.") : rg.d != null ? T(`À ${len(rg.d)}.`, `${len(rg.d)} away.`) : "", ad.why.length ? T("Avantage proposé : ", "Suggested: ") + ad.why.join(", ") + "." : ""].filter(Boolean).join(" "))}</small></div>`;
         h = h.includes('class="pj-roll"') ? h.replace('<div class="pj-roll">', ban + '<div class="pj-roll">') : h.replace(/(<div class="sh-body">|<div class="pj-body">)/, `$1${ban}`); }
     }
+    // le combat n'est pas lancé : les attaques sont cachées (le MJ le lance avec le bouton en bas au centre)
+    if (!inCombat() && isUnit(u)) h = h.replace(/(<h4[^>]*>(?:Attaques|Attacks)[^<]*<\/h4>)(<div class="(?:pj|sh)-atk)/,
+      `$1<p class="cb-wait">⚔ ${T("Les attaques s'ouvrent quand le MJ lance le combat.", "Attacks open once the GM starts the fight.")}</p>$2 cb-off`);
     return h;
   };
   let PLAIN = null;         // { u, t, a } : une attaque lancée hors du combat, animée quand son jet de toucher est tombé
@@ -284,6 +287,11 @@
   };
   const oClick = diceClick;
   diceClick = function (e, u) {
+    // pas d'attaque tant que le MJ n'a pas lancé le combat
+    if (!inCombat() && isUnit(u)) {
+      const zo = e.target.closest("[data-jopen]"), o0 = zo && PJ()?.pjOf(u)?.des?.opts.find(x => x.key === zo.dataset.jopen);
+      if (e.target.closest("[data-roll=hit],[data-aim]") || o0?.kind === "atk") { toast(T("Le combat n'est pas lancé : le MJ le lance avec le bouton en bas.", "The fight hasn't started: the GM starts it with the button at the bottom.")); return true; }
+    }
     const zj = e.target.closest("[data-jopen]");
     if (zj && sideOf(u) === "hero" && zoneOf(PJ()?.pjOf(u)?.des?.opts.find(x => x.key === zj.dataset.jopen)) && zoneStart(u, zj.dataset.jopen)) return true;
     const hr = e.target.closest("[data-roll=hit]");
@@ -542,6 +550,7 @@
   const oRender = render;
   render = function (...a) {
     const r = oRender.apply(this, a);
+    document.body.classList.toggle("lx-nocb", !inCombat());
     const g = !RENDER_QUICK && document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());     // a quick redraw keeps the map and what was added to it
     if (g && ZONE) g.insertAdjacentHTML("beforeend", zoneSVG());
     if (inCombat()) showNew();
@@ -672,6 +681,9 @@
   .cb-tgt h4{margin:10px 0 5px}.cb-hl{margin:0 0 6px;display:flex;gap:5px;flex-wrap:wrap}
   .cb-pill{font:.7rem Cinzel,serif;letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;border-radius:999px;padding:1px 8px;opacity:.85}
   .cb-pill.ok{color:#3f7a5a}.cb-pill.on{color:#b0702a}.cb-pill.ko{color:#a13a2c}
+  .cb-off{display:none!important}
+  body.lx-nocb [data-aim],body.lx-nocb .sheet [data-roll="hit"]{display:none!important}
+  .cb-wait{margin:4px 0 8px;font-size:.85rem;font-style:italic;opacity:.75}
   #fxlayer{position:fixed;inset:0;pointer-events:none;z-index:55;overflow:hidden}
   #fxlayer>*{position:absolute;left:-999px;top:-999px;white-space:nowrap}
   .fxn{font:900 32px/1 Georgia,"Times New Roman",serif;color:#e0241c;letter-spacing:.5px;-webkit-text-stroke:1.2px #3d0705;text-shadow:0 2px 0 #3d0705,0 0 14px rgba(224,36,28,.55),0 0 3px #fff8}

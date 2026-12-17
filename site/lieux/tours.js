@@ -95,14 +95,22 @@
   #tours .pip:disabled,#tours .zap:disabled{cursor:default}
   #tours label{display:flex;gap:7px;align-items:center}
   body:is(.lx-joueur,.lx-apercu) #t-tours{display:none!important}
-  body.play .toast{bottom:84px;z-index:75}
-  @media (max-width:700px){body.play #tours:not([hidden]){top:auto;bottom:74px;left:8px;max-width:calc(100vw - 16px);padding:7px 10px;gap:5px}#tours .nt{display:none}body.play .toast{bottom:auto;top:130px}}
+  #t-go{display:none}
+  body.play:not(.lx-joueur):not(.lx-apercu) #t-go:not([hidden]){display:block;position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:36;font:700 1.15rem/1 var(--f-display,Georgia),serif;letter-spacing:.04em;color:#fff;background:#8a1c1c;border:2px solid var(--parchemin,#fbf6e9);border-radius:999px;padding:12px 30px;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer}
+  body.play #t-go:hover{background:#a52424}
+  body.play.lx-nocb #t-go{background:#b07d2b}body.play.lx-nocb #t-go:hover{background:#c58f35}
+  body.play .toast{bottom:140px;z-index:75}
+  @media (max-width:700px){body.play #tours:not([hidden]){top:auto;bottom:130px;left:8px;max-width:calc(100vw - 16px);padding:7px 10px;gap:5px}#tours .nt{display:none}body.play .toast{bottom:auto;top:130px}}
   </style>`);
   const box = document.createElement("div");
   box.id = "tours"; box.hidden = true; box.setAttribute("role", "region"); document.body.append(box);
   const btn = document.createElement("button");
   btn.className = "tb"; btn.id = "t-tours"; btn.setAttribute("aria-controls", "tours"); $("#t-dice").after(btn);
+  // le grand bouton du MJ, en bas au centre : « Lancer le combat », puis le moment suivant (« Prochain round » quand un round commence)
+  const go = document.createElement("button");
+  go.id = "t-go"; go.hidden = true; document.body.append(go);
   let FORM = false, HIDE = false, sure = 0, shown = "";
+  go.onclick = () => { if (player()) return; HIDE = false; if (L?.tour?.log?.length) next(); else { FORM = true; draw(); } };
 
   function formHTML() {
     const boss = L.items.some(i => BOSSES.has(i.kind) && i.state !== "dead");
@@ -129,6 +137,8 @@
   function draw() {
     const t = L?.tour?.log?.length ? L.tour : null;
     btn.textContent = "⏳ Rounds"; btn.setAttribute("aria-pressed", !!(t ? !HIDE : FORM));
+    go.hidden = player() || (!t && FORM);
+    go.textContent = !t ? T("⚔ Lancer le combat", "⚔ Start the fight") : (n => n.round ? T("Prochain round ▸", "Next round ▸") : name(n.p) + " ▸")(nextPhase(t));
     const on = t ? !HIDE || player() : FORM && !player();
     const html = !on ? "" : t ? panelHTML(t) : formHTML();
     box.hidden = !on;
