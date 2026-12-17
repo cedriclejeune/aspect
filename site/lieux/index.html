@@ -1761,6 +1761,7 @@ function render() {
   const dragged = drag?.move && drag.moved && !isUnit(drag.move) ? drag.move : null;
   RENDER_QUICK = !!(window.V3?.on ? MOVE?.plan || dragged : dragged && quickFlat(dragged));
   if (RENDER_QUICK) { if (window.V3?.on) V3.figures(dragged); return; }
+  if (!MOVE) for (const u of L.items) if (isUnit(u) && !u.hidden) { const z = terrain(cellNear(u.x, u.y)).z; if (z !== (u.z || 0)) u.z = z; }   // a figure stands on what is under it now: a quay dropped or moved under it, a map saved or shared before quays held figures up
   keepSizes(); sizeUI();
   const svg = $("#map"), W = L.w * S, H = L.h * S;
   if (FV.key !== W + "x" + H) Object.assign(FV, { key: W + "x" + H, s: 1, x: -12, y: -12, r: 0 });
@@ -1892,7 +1893,6 @@ function wireItemBox(root) {
 }
 /* changed(rebuildLists, mapOnly): redraw what depends on the location */
 function changed(lists = true, mapOnly = false) {
-  if (!MOVE) for (const u of L.items) if (isUnit(u) && !u.hidden) { const z = terrain(cellNear(u.x, u.y)).z; if (z !== (u.z || 0)) u.z = z; }   // a figure stands on what is under it now (a quay dropped or moved under it, an older map)
   render();
   if (SHEET) renderSheet();
   if (!mapOnly) { renderSel(); if (lists) renderItems(); else $$("#items .item").forEach(n => n.classList.toggle("sel", n.dataset.id === SEL)); }
