@@ -1078,9 +1078,10 @@ function sheetHTML(u) {
   o += `<h4>${T("Tests", "Checks")}</h4><div class="sh-abil">` + Object.keys(ABIL).map(k => `<button class="sbtn" data-roll="check" data-ab="${k}"><img src="symbols/${SYM[k]}.svg" alt=""><b>${abilName(k)}</b><span>${sgn(st[k])}</span></button>`).join("") + `</div>`;
   if (atks.length) {
     o += `<h4>${T("Attaques", "Attacks")}</h4><div class="sh-atk">` + atks.map((a, i) => `<div class="sh-arow"><span class="nm">${esc(a.name)}</span>` +
-      // le toucher d'abord ; les dégâts ensuite, quand le MJ a dit si ça touche
+      // un ennemi (le MJ) : toucher et dégâts d'un clic ; un héros : le toucher d'abord, les dégâts quand le MJ a dit si ça touche
+      (sideOf(u) !== "hero" && a.hit != null && a.dmg && !a.heal ? `<button class="sbtn both" data-roll="hit" data-i="${i}">${T("Toucher", "To hit")} <span>${sgn(a.hit)}</span> · ${T("dégâts", "damage")} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` :
       (a.hit != null ? `<button class="sbtn" data-roll="hit" data-i="${i}">${T("Toucher", "To hit")} <span>${sgn(a.hit)}</span></button>` : "<i></i>") +
-      (a.dmg ? `<button class="sbtn" data-roll="dmg" data-i="${i}">${a.heal ? T("Soin", "Heal") : T("Dégâts", "Damage")} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` : "<i></i>") + `</div>`).join("") + `</div>`;
+      (a.dmg ? `<button class="sbtn" data-roll="dmg" data-i="${i}">${a.heal ? T("Soin", "Heal") : T("Dégâts", "Damage")} <span>${esc(a.dmg.replace(/\+/g, " + ").replace(/-/g, " − "))}</span></button>` : "<i></i>")) + `</div>`).join("") + `</div>`;
   }
   if (u.state === "down") {
     const s = u.saves || { ok: 0, ko: 0 };
@@ -1154,7 +1155,10 @@ function diceClick(e, u) {
   if (r) {
     const st = statsOf(u), a = attacksOf(u)[+r.dataset.i], k = r.dataset.roll;
     if (k === "check") rollSpec(d20(T("test de ", "") + abilName(r.dataset.ab) + T("", " check"), st[r.dataset.ab], u, "check")).then(() => renderSheet());
-    if (k === "hit") rollSpec(d20(a.name + T(" : toucher", ": to hit"), a.hit, u, "attack")).then(() => renderSheet());   // les dégâts attendent le verdict du MJ
+    if (k === "hit") rollSpec(d20(a.name + T(" : toucher", ": to hit"), a.hit, u, "attack")).then(async r => {
+      // un ennemi : les dégâts suivent le toucher (rien sur un 1, dés doublés sur un 20) ; un héros attend le verdict du MJ
+      if (r && sideOf(u) !== "hero" && a.dmg && !a.heal && r.nat !== 1) { const p = parseDice(a.dmg), c = r.nat === 20 ? 2 : 1; await rollSpec({ label: a.name + T(" : dégâts", ": damage") + (c > 1 ? T(" · critique", " · critical") : ""), who: u, groups: p.groups.map(g => ({ ...g, n: g.n * c })), mod: p.mod, kind: "damage" }); }
+      renderSheet(); });
     if (k === "dmg" && window.LieuxCombat?.pendingDmg?.(u, +r.dataset.i)) return true;
     if (k === "dmg") { const p = parseDice(a.dmg); rollSpec({ label: a.name + (a.heal ? T(" : soin", ": healing") : T(" : dégâts", ": damage")), who: u, groups: p.groups, mod: p.mod, kind: "damage" }); }
     if (k === "death") { ADV = 0; rollSpec({ label: T("jet contre la mort", "death save"), who: u, groups: [{ sides: 20, n: 1, keep: null }], mod: 0, kind: "death" }); }
