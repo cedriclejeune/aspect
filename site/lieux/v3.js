@@ -1371,7 +1371,7 @@ async function physics() {
   PHYS = await import("cannon-es");
   pworld = new PHYS.World({ gravity: new PHYS.Vec3(0, -70, 0) });
   pworld.allowSleep = true; pworld.broadphase = new PHYS.SAPBroadphase(pworld);
-  pworld.defaultContactMaterial.friction = .35; pworld.defaultContactMaterial.restitution = .32;
+  pworld.defaultContactMaterial.friction = .6; pworld.defaultContactMaterial.restitution = .3;   // felt, not ice: the dice grip and tumble instead of sliding
   const floor = new PHYS.Body({ mass: 0, shape: new PHYS.Plane() }); floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); pworld.addBody(floor); floorBody = floor;
   diceRoot = new THREE.Group(); world.add(diceRoot);
   return PHYS;
@@ -1386,9 +1386,12 @@ function tableColliders() {
   box(L.w / 2 + 8, 30, 4, L.w / 2, 30, -4); box(L.w / 2 + 8, 30, 4, L.w / 2, 30, L.h + 4);
   box(L.w / 2 + 8, 1, L.h / 2 + 8, L.w / 2, 61, L.h / 2);                                         // and a lid, so nothing leaves the box
   if (floorBody) floorBody.position.y = terraBase;
-  if (terra) for (const h of reliefHexes(L)) {                                                    // the relief: a column per hexagon, ramps at their middle height
-    const top = heightFn(h.q, h.r)(h.cx, h.cy), ht = top - terraBase; if (ht < .05) continue;
-    const b = new PHYS.Body({ mass: 0, shape: new PHYS.Cylinder(HEX_R, HEX_R, ht, 6) }); b.position.set(h.cx, terraBase + ht / 2, h.cy); pworld.addBody(b); tableBodies.push(b);
+  if (terra) {
+    // the relief: one height grid over the whole board (a column per hexagon made thousands of bodies: a throw then took seconds to work out)
+    const es = 1.25, nx = Math.ceil(L.w / es) + 1, nz = Math.ceil(L.h / es) + 1, data = [];
+    for (let i = 0; i < nx; i++) { const col = []; for (let j = 0; j < nz; j++) { const x = Math.min(i * es, L.w), z = Math.max(L.h - j * es, 0), [q, r] = hexQR(x, z); col.push(Math.max(heightFn(q, r)(x, z), terraBase)); } data.push(col); }
+    const b = new PHYS.Body({ mass: 0, shape: new PHYS.Heightfield(data, { elementSize: es }) });
+    b.quaternion.setFromEuler(-Math.PI / 2, 0, 0); b.position.set(0, 0, L.h); pworld.addBody(b); tableBodies.push(b);   // its rows run along x, its columns from the far edge back to the near one
   }
   // everything standing on the board, shaped close to what is drawn: one collider per solid part
   world.updateMatrixWorld(true);
