@@ -151,11 +151,11 @@
   function hurt(t, n, txt) {
     // un Porteur : ses PV temporaires d'abord, puis sa fiche suit (6.x, 7.x)
     const pj = sideOf(t) === "hero" && PJ()?.pjOf(t), tmp = pj ? +pj.pv.temp || 0 : 0, soak = Math.min(tmp, n);
-    const hp = Math.max(0, hpOf(t) - (n - soak));
+    const was = hpOf(t), hp = Math.max(0, was - (n - soak));
     t.hp = hp;
     if (pj) PJ().setHP(t, hp, tmp - soak);
     pop(t, n - soak, soak, /critique|critical/i.test(txt || ""));
-    if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
+    atZero(t, was, n - soak, /critique|critical/i.test(txt || ""));
     note(txt); changed(false);
   }
 
@@ -259,11 +259,11 @@
     if (player() && isUnit(u) && sideOf(u) === "enemy") return targetHTML(u);
     let h = oSheet(u);
     if (!player() && isUnit(u) && sideOf(u) === "enemy" && inCombat() && u.state !== "dead") {
-      if (attackers(u).length) h = h.replace(/(<div class="sh-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
-      h = h.replace(/(<h4>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
+      if (attackers(u).length) h = h.replace(/(<div class="(?:sh|pj)-body">)/, `$1<details class="cb-mj"><summary>${T("Un Porteur l'attaque", "A Bearer attacks it")}</summary>${targetHTML(u, true)}</details>`);
+      h = h.replace(/(<h4[^>]*>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
     }
     // un Porteur sans fiche du manuel : la même ligne de cible, pour le MJ
-    if (!player() && isUnit(u) && sideOf(u) === "hero" && !PJ()?.pjOf(u)?.des && inCombat() && !fallen(u)) h = h.replace(/(<h4>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
+    if (!player() && isUnit(u) && sideOf(u) === "hero" && !PJ()?.pjOf(u)?.des && inCombat() && !fallen(u)) h = h.replace(/(<h4[^>]*>(?:Attaques|Attacks)<\/h4>)/, `$1${mjRow(u)}`);
     // la carte d'un Porteur qui vise : la cible, la portée et l'avantage proposé
     const t = target(u);
     if (t && TGT.key) {
@@ -393,6 +393,7 @@
     if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
     if (g.k === "ao") aoAnswer(u.id);
+    if (g.k === "death" && u.state === "down" && !u.stable) { const nat = Math.max(1, Math.min(20, Math.round(+g.nat || 0))); if (nat) oDeath(u, nat); }
     if (g.k === "fx") { const t = byId(g.on); if (t && isUnit(t) && g.n === "miss") { pop(t, "miss"); changed(false); } }
     if (g.k === "zone" && Array.isArray(g.hits)) { for (const h of g.hits.slice(0, 40)) { const t = byId(h.on); if (t && isUnit(t)) hurtQuiet(t, Math.max(0, Math.min(999, +h.n || 0))); } note(String(g.txt || "").slice(0, 300)); changed(false); }
     if (g.k === "say" && L.tour) shout(String(g.txt || "").slice(0, 200), g.total, g.nat, true);
@@ -498,7 +499,7 @@
       if (AUTHHP[a.id] !== undefined && AUTHHP[a.id] !== a.hp) PJ()?.setHP(byId(a.id) || a, a.hp);   // le MJ a changé ses PV : la fiche suit
       AUTHHP[a.id] = a.hp;
     }
-    drawAO(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
+    drawAO(); drawDeath(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
     return r;
   };
 
@@ -638,6 +639,10 @@
   .cb-ban{display:grid;gap:3px;margin:10px 0 0;padding:7px 9px;border:1px solid #b5564a;border-radius:10px;background:rgba(181,86,74,.12)}
   .cb-sel{display:flex;gap:6px;align-items:center}.cb-sel select{flex:1;font:inherit;font-weight:700;max-width:100%;color:#2b1d12;background:#fbf6e9;border:1px solid #b5564a;border-radius:8px;padding:3px 6px}
   .cb-ban small{font-size:.78rem;opacity:.85}.cb-ban .cb-x{justify-self:start;font:inherit;font-size:.72rem;background:none;border:1px solid currentColor;border-radius:999px;padding:1px 9px;color:inherit;opacity:.8;cursor:pointer}
+  #deathbox{position:fixed;right:16px;top:70px;z-index:58;width:min(330px,calc(100vw - 24px));background:#141d23;color:#e8e2d4;border:1px solid #b5564a;border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:.85rem}
+  #deathbox p{margin:4px 0 8px;opacity:.8;font-size:.78rem}#deathbox .db-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px}
+  #deathbox .db-row small{color:#7fa889;margin-left:6px}#deathbox .db-row em{color:#b5564a;font-style:normal}
+  #deathbox button{font:inherit;font-weight:700;background:#8a1c1c;color:#fbf6e9;border:0;border-radius:999px;padding:4px 12px;cursor:pointer}#deathbox button:disabled{opacity:.5}
   #aobox{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:60;width:min(460px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #8a1c1c;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.9rem}
   #aobox p{margin:4px 0}#aobox .ao-by{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}#aobox .ao-by>span{font-weight:700}
   #aobox button{font:inherit;font-size:.82rem;border:1px solid #8a1c1c;background:none;border-radius:999px;padding:2px 10px;cursor:pointer;color:inherit}#aobox .ao-w{font-size:.82rem;opacity:.85}
@@ -718,11 +723,27 @@
     else { for (const x of Z.res) if (x.n) { const t = x.u; const hp = Math.max(0, hpOf(t) - x.n); hurtQuiet(t, x.n); } note(txt); changed(false); }
     shout(txt, r.total, r.nat); drawZ(); render();
   }
+  // 7.4 : tomber à 0 PV. Un ennemi meurt ; un Porteur tombe Inconscient, sauf si ce qui reste ≥ ses PV max.
+  // Déjà à terre : des dégâts comptent pour un échec (deux sur un critique) ; des dégâts ≥ PV max le tuent.
+  function atZero(t, was, n, crit) {
+    if (t.state === "dead" || n <= 0) return;
+    if (FOE_DATA[t.kind]) { if (t.hp === 0) { t.state = "dead"; t.hidden = false; } return; }
+    const max = hpMax(t);
+    if (t.state === "down") {
+      if (n >= max) { t.state = "dead"; note(T(`${t.label} meurt.`, `${t.label} dies.`)); return; }
+      t.saves = t.saves || { ok: 0, ko: 0 }; t.stable = false; t.saves.ko = Math.min(3, t.saves.ko + (crit ? 2 : 1));
+      if (t.saves.ko >= 3) t.state = "dead";
+      return;
+    }
+    if (t.hp > 0) return;
+    if (n - was >= max) { t.state = "dead"; t.hidden = false; return; }
+    t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; t.hidden = false;
+  }
   function hurtQuiet(t, n) {
     const pj = sideOf(t) === "hero" && PJ()?.pjOf(t), tmp = pj ? +pj.pv.temp || 0 : 0, soak = Math.min(tmp, n), hp = Math.max(0, hpOf(t) - (n - soak));
-    t.hp = hp; if (pj) PJ().setHP(t, hp, tmp - soak);
+    const was = hpOf(t); t.hp = hp; if (pj) PJ().setHP(t, hp, tmp - soak);
     pop(t, n - soak, soak);
-    if (hp === 0 && !fallen(t)) { if (FOE_DATA[t.kind]) t.state = "dead"; else { t.state = "down"; t.saves = { ok: 0, ko: 0 }; t.stable = false; } t.hidden = false; }
+    atZero(t, was, n - soak, false);
   }
   zbox.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || !ZONE) return;
@@ -736,6 +757,37 @@
     map.addEventListener("pointermove", e => { if (!ZONE || ZONE.placed) return; ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); render(); });
     map.addEventListener("pointerdown", e => { if (!ZONE || ZONE.placed || ZONE.res) return; e.stopPropagation(); e.preventDefault(); ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); ZONE.placed = true; drawZ(); render(); }, true);
   }
+
+  /* ---------- jets contre la mort (7.4) : au début du tour de la Compagnie, chaque Porteur Inconscient lance un d20 ---------- */
+  const oDeath = function (u, nat) {
+    _death(u, nat);
+    const s = u.saves || {}, txt = T(`${u.label} · jet contre la mort : ${nat}${nat === 20 ? " — se relève avec 1 PV !" : u.state === "dead" ? " — meurt." : u.stable ? " — stabilisé." : ` (${s.ok || 0} réussite${s.ok > 1 ? "s" : ""}, ${s.ko || 0} échec${s.ko > 1 ? "s" : ""})`}`,
+      `${u.label} · death save: ${nat}${nat === 20 ? " — back up with 1 HP!" : u.state === "dead" ? " — dies." : u.stable ? " — stable." : ` (${s.ok || 0} success, ${s.ko || 0} fail)`}`);
+    if (L.tour) L.tour.ds = { ...(L.tour.ds || {}), [u.id]: TR.key(L.tour) };
+    shout(txt, nat, nat); note(txt); changed(false);
+  };
+  const _death = deathSave;
+  deathSave = function (u, nat) {
+    if (player()) { send({ k: "death", by: u.id, nat }); shout(T(`${u.label} · jet contre la mort : ${nat}`, `${u.label} · death save: ${nat}`), nat, nat); return; }
+    oDeath(u, nat);
+  };
+  const dbox = document.createElement("div"); dbox.id = "deathbox"; dbox.hidden = true; document.body.append(dbox);
+  const DSENT = {};
+  function drawDeath() {
+    const t = tour(), k = t && TR.key(t);
+    const due = !t?.log?.length || TR.phase(t) !== "c" ? [] : L.items.filter(u => isUnit(u) && sideOf(u) === "hero" && u.state === "down" && !u.stable && t.ds?.[u.id] !== k && DSENT[u.id] !== k && (!player() || D().mineUnit?.(u)));
+    if (!due.length) { dbox.hidden = true; dbox.innerHTML = ""; return; }
+    const h = `<b>💀 ${T("Jets contre la mort", "Death saves")}</b><p>${T("Début du tour de la Compagnie : chaque Porteur Inconscient lance un d20. 10+ réussite, 20 : se relève avec 1 PV, 1 : deux échecs.", "Start of the Company's turn: each unconscious Bearer rolls a d20. 10+ succeeds, 20: back up with 1 HP, 1: two failures.")}</p>` +
+      due.map(u => { const s = u.saves || { ok: 0, ko: 0 }; return `<div class="db-row"><span>${esc(u.label)} <small>${"●".repeat(s.ok)}${"○".repeat(3 - s.ok)} · <em>${"●".repeat(s.ko)}${"○".repeat(3 - s.ko)}</em></small></span><button data-dsave="${esc(u.id)}">🎲 d20</button></div>`; }).join("");
+    if (dbox.innerHTML !== h) dbox.innerHTML = h;
+    dbox.hidden = false;
+  }
+  dbox.addEventListener("click", e => {
+    const b = e.target.closest("[data-dsave]"); if (!b) return;
+    const u = byId(b.dataset.dsave); if (!u) return;
+    b.disabled = true; DSENT[u.id] = TR.key(tour());
+    rollSpec({ label: T("jet contre la mort", "death save"), who: u, groups: [{ sides: 20, n: 1, keep: null }], mod: 0, kind: "death" }).then(() => drawDeath());
+  });
 
   window.LieuxCombat = { pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();

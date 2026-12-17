@@ -253,8 +253,37 @@
   };
 
   /* la carte, aux couleurs du manuel */
+  /* la fiche d'un ennemi (ou d'un pion sans fiche du manuel), au format de celle des Porteurs */
+  function foeHTML(u) {
+    const st = statsOf(u), atks = attacksOf(u), foe = !!FOE_DATA[u.kind], cur = hpOf(u), max = hpMax(u);
+    const pill = (txt, c) => `<span class="pj-pill ${c}">${txt}</span>`;
+    const cond = u.state === "dead" ? [T("Mort", "Dead"), "ko"] : cur <= 0 || u.state === "down" ? [T("À terre", "Down"), "ko"] : cur >= max ? [T("Indemne", "Unhurt"), "ok"] : cur > max / 2 ? [T("Blessé", "Hurt"), "on"] : [T("Gravement blessé", "Badly hurt"), "on"];
+    let o = `<div class="pj-head" data-drag="1"><img class="pj-ph" src="figs/${esc(u.kind)}.webp" alt=""><div class="pj-id"><span class="pj-ey">${foe ? T("Ennemi", "Foe") : T("Porteur", "Bearer")}</span><b class="pj-nm">${esc(u.label)}</b>${u.state && u.state !== "up" ? `<span class="pj-sub">${T(...STATES[u.state])}</span>` : ""}</div><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="pj-body">`;
+    o += `<div class="pj-hp"><div class="pj-hpn"><img src="symbols/hp.svg" alt=""><label><span class="sr">${T("Points de vie", "Hit points")}</span><input id="sel-hp" type="number" min="0" value="${cur}"></label><small>/ ${max}</small>${pill(...cond)}</div>
+      <div class="pj-spd" title="${T("Vitesse", "Speed")}"><img src="symbols/spd.svg" alt="${T("Vitesse", "Speed")}">${len(speedOf(u))}</div></div>
+      <div class="pj-bar"><i style="width:${max ? Math.max(0, Math.min(100, 100 * cur / max)) : 0}%${cur <= max / 4 ? ";background:#b5564a" : ""}"></i></div>`;
+    const advLbl = ADV === 0 ? T("Normal · 1 d20", "Normal · 1 d20") : ADV > 0 ? T(`Avantage ×${ADV} · ${1 + ADV} d20`, `Advantage ×${ADV} · ${1 + ADV} d20`) : T(`Désavantage ×${-ADV} · ${1 - ADV} d20`, `Disadvantage ×${-ADV} · ${1 - ADV} d20`);
+    o += `<div class="pj-advs ${ADV > 0 ? "adv" : ADV < 0 ? "dis" : ""}"><button data-adv="${Math.max(-3, ADV - 1)}"${ADV <= -3 ? " disabled" : ""} aria-label="${T("Vers le désavantage", "Toward disadvantage")}">−</button><span>${advLbl}</span><button data-adv="${Math.min(3, ADV + 1)}"${ADV >= 3 ? " disabled" : ""} aria-label="${T("Vers l'avantage", "Toward advantage")}">+</button></div>`;
+    o += `<h4 class="pj-sec">${T("Tests", "Checks")}</h4><div class="pj-grid">` + Object.keys(ABIL).map(k => `<button class="pj-rr" data-roll="check" data-ab="${k}"><img src="symbols/${SYM[k]}.svg" alt=""><span>${abilName(k)}</span><b>${sgn(st[k])}</b></button>`).join("") + `</div>`;
+    if (foe) o += `<h4 class="pj-sec">${T("Défenses", "Defenses")}</h4><div class="pj-grid">` + Object.keys(ABIL).map(k => `<div class="pj-rr off"><img src="symbols/${SYM[k]}.svg" alt=""><span>${abilName(k)}</span><b>${st[k + "d"] ?? "—"}</b></div>`).join("") + `</div>`;
+    o += `<h4 class="pj-sec">${T("Attaques", "Attacks")}</h4>`;
+    const dm = a => esc(String(a.dmg || "").replace(/\+/g, " + ").replace(/-/g, " − "));
+    o += atks.length ? `<div class="pj-atk">` + atks.map((a, i) => `<div class="pj-arow"><span class="nm">${esc(a.name)}</span>` +
+      (a.hit != null ? `<button class="pj-btn" data-roll="hit" data-i="${i}">${T("Toucher", "Hit")} <b>${sgn(a.hit)}</b>${a.dmg && !a.heal ? ` · ${T("Dégâts", "Damage")} <b>${dm(a)}</b>` : ""}</button>` + (a.dmg && a.heal ? `<button class="pj-btn" data-roll="dmg" data-i="${i}">${T("Soins", "Healing")} <b>${dm(a)}</b></button>` : "")
+        : a.dmg ? `<button class="pj-btn" data-roll="dmg" data-i="${i}">${a.heal ? T("Soins", "Healing") : T("Dégâts", "Damage")} <b>${dm(a)}</b></button>` : "") + `</div>`).join("") + `</div>`
+      : `<p class="pj-none">${T("Aucune attaque.", "No attack.")}</p>`;
+    if (u.state === "down") {
+      const sv = u.saves || { ok: 0, ko: 0 };
+      o += `<h4 class="pj-sec">${T("Jets contre la mort", "Death saves")}</h4><div class="pj-death">${u.stable ? `<p>${T("Stable.", "Stable.")}</p>` : `<button class="pj-btn wide" data-roll="death">d20 <b>10+</b></button>`}<span class="pips">${[0, 1, 2].map(i => `<i class="ok${i < sv.ok ? " on" : ""}"></i>`).join("")}<em>·</em>${[0, 1, 2].map(i => `<i class="ko${i < sv.ko ? " on" : ""}"></i>`).join("")}</span></div>`;
+    }
+    o += `<h4 class="pj-sec">${T("Dés libres", "Free dice")}</h4><div class="pj-dice">${[4, 6, 8, 10, 12, 20].map(s => `<button data-roll="free" data-s="${s}" aria-label="d${s}">${dieIcon(s)}</button>`).join("")}</div>`;
+    // ce que l'outil ajoute sous la fiche (modifier les capacités d'un pion sans fiche)
+    const ed = oSheet(u).match(/<details class="sh-edit">[\s\S]*<\/details>/);
+    return o + (ed ? ed[0] : "") + `</div>`;
+  }
+  window.LieuxFoeSheet = foeHTML;
   sheetHTML = function (u) {
-    const p = sync(u); if (!p) return oSheet(u);
+    const p = sync(u); if (!p) return isUnit(u) ? foeHTML(u) : oSheet(u);
     if (J && J.uid !== u.id && SHEET?.id === u.id) J = null;      // une autre fiche ouverte à côté garde son jet
     const st = statsOf(u), cur = hpOf(u), max = p.pv.max;
     const COND = { indemne: ["Indemne", "Unhurt", "ok"], blesse: ["Blessé", "Hurt", "on"], grave: ["Gravement blessé", "Badly hurt", "on"], aterre: ["À terre", "Down", "ko"] };
@@ -326,6 +355,8 @@
   .sheet.pj .pj-head{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:center;background:#0e1519;padding:10px 44px 10px 12px;border-bottom:1px solid #24333d;border-radius:13px 13px 0 0;cursor:move;user-select:none;touch-action:none}
   .sheet.pj .pj-ph{width:52px;height:52px;border-radius:10px;object-fit:cover;flex:none;border:1px solid #24333d;background:#efe5cc}
   .sheet.pj .pj-ph.voc{mix-blend-mode:normal}
+  .sheet.pj .pj-rr.off{cursor:default}.sheet.pj .pj-rr.off:hover{background:none}
+  .sheet.pj .cb-mjat,.sheet.pj .cb-mj{border-color:rgba(227,149,63,.45);color:#cfd6d2}.sheet.pj .cb-mjat select{color:#2b1d12;background:#fbf6e9;border-radius:6px}
   .sheet.pj .pj-ph.none{display:grid;place-items:center;font:700 1.4rem Cinzel,serif;color:#e3953f;background:#17222a}
   .sheet.pj .pj-id{display:flex;flex-direction:column;min-width:0}
   .sheet.pj .pj-ey{font:500 .66rem Cinzel,serif;letter-spacing:.18em;text-transform:uppercase;color:#e3953f}
@@ -418,7 +449,7 @@
     const two = typeof CARDS !== "undefined";
     for (const side of two ? ["R", "L"] : ["R"]) {
       const box = document.getElementById(side === "L" ? "sheetL" : "sheet"), id = two ? CARDS[side]?.id : SHEET?.id, u = id && L.items.find(i => i.id === id);
-      if (box && !box.hidden) box.classList.toggle("pj", !!pjOf(u));
+      if (box && !box.hidden) box.classList.toggle("pj", !!u && isUnit(u));
     }
     fitSheet();      // la fiche est plus large : on la recale à sa place
   };
