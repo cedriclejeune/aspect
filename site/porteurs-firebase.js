@@ -370,10 +370,13 @@
          campagnes/{cid}/direct/combat                le combat ouvert aux joueurs : la carte vue par les joueurs (sans ce qui est caché),
                                                       pions : { id du pion -> id du Porteur } pour savoir qui bouge quoi
          campagnes/{cid}/direct/combat/pions/{iid}    la position d'un pion de Porteur, écrite par son joueur (ou par le MJ)
+         campagnes/{cid}/partages/{lid}               un lieu envoyé aux joueurs (sans ce qui est caché) : les seuls lieux qu'ils peuvent ouvrir
          campagnes/{cid}/direct/combat/gestes/{id}    un geste d'un joueur (attaque, dégâts, résultat à montrer), que l'outil du MJ applique puis efface */
     const now = () => new Date().toISOString();
     const lid0 = () => "l" + Date.now().toString(36) + token().slice(0, 5);
     const combatRef = cid => d("campagnes", cid, "direct", "combat");
+    // la copie d'un lieu pour les joueurs : sans les éléments cachés
+    const sharedDoc = (lid, lieu) => { const v = { ...lieu, lid: undefined, items: (lieu.items || []).filter(i => !i.hidden) }; return { lid, nom: lieu.name || "", w: lieu.w || 0, h: lieu.h || 0, n: v.items.length, par: ME, maj: now(), data: JSON.stringify(v) }; };
     Auth.lieux = {
       // ma bibliothèque : les lieux que je peux modifier, sans leurs données (liste légère)
       onMine(cb) {
@@ -389,6 +392,11 @@
         const prev = lid ? await F.getDoc(ref).catch(() => null) : null, pv = prev?.exists() ? prev.data() : null;
         const cids = pv?.campagnes || [];
         await F.setDoc(ref, { owner: pv?.owner || ME, mjs: mjsFor(cids, pv?.mjs || [ME]), campagnes: cids, nom: lieu.name || "", w: lieu.w || 0, h: lieu.h || 0, n: (lieu.items || []).length, maj: now(), fav: !!pv?.fav, data: JSON.stringify(lieu) });
+        // les copies envoyées aux joueurs suivent le lieu
+        for (const cid of cids) if (MJ.has(cid)) {
+          const sh = await F.getDoc(d("campagnes", cid, "partages", id)).catch(() => null);
+          if (sh?.exists()) await F.setDoc(sh.ref, sharedDoc(id, lieu)).catch(e => console.warn("Porteurs: lieu envoyé", e?.code));
+        }
         return id;
       },
       // ★ favori : les lieux que le MJ veut retrouver vite dans 📂 Charger
@@ -413,6 +421,20 @@
       onLinked(cid, cb) {
         return F.onSnapshot(c("campagnes", cid, "lieux"), s => cb(s.docs.map(x => ({ id: x.id, ...x.data() }))), e => { console.warn("Porteurs: lieux de la campagne", e?.code); cb([]); });
       },
+      /* ---- les lieux envoyés aux joueurs ---- */
+      async share(cid, lid) {
+        const v = await Auth.lieux.get(lid); if (!v?.lieu) throw new Error("introuvable");
+        await F.setDoc(d("campagnes", cid, "partages", lid), sharedDoc(lid, v.lieu));
+      },
+      async unshare(cid, lid) { await F.deleteDoc(d("campagnes", cid, "partages", lid)); },
+      // les lieux envoyés dans une campagne, sans leurs données : [{ id, nom, maj, n }]
+      onShared(cid, cb) {
+        return F.onSnapshot(c("campagnes", cid, "partages"), s => cb(s.docs.map(x => { const v = x.data(); return { id: x.id, nom: v.nom || "", maj: v.maj || "", n: v.n || 0, w: v.w, h: v.h }; })),
+          e => { console.warn("Porteurs: lieux envoyés", e?.code); cb([]); });
+      },
+      async getShared(cid, lid) { const s = await F.getDoc(d("campagnes", cid, "partages", lid)); if (!s.exists()) return null; const v = s.data(); return { id: lid, cid, ...v, lieu: JSON.parse(v.data || "null") }; },
+      // joueur seulement : membre d'au moins une campagne et MJ d'aucune ; il n'ouvre alors que ce que ses MJ lui envoient
+      restricted: () => MJ.size === 0 && MEMBER.size > 0,
       /* ---- le combat en direct ---- */
       // MJ : ouvrir (ou mettre à jour) le combat ; vue = la carte sans ce qui est caché ; pions = { iid: pid }
       // depuis : quand le combat a été ouvert (l'annonce aux joueurs ne revient pas à chaque mise à jour)

@@ -94,6 +94,13 @@ await t("MJ bouge n'importe quel pion", assertSucceeds(setDoc(doc(mj, "campagnes
 await t("MJ ferme le combat", assertSucceeds(setDoc(doc(mj, "campagnes/arch/direct/combat"), { ouvert: false, pions: {}, data: "" })));
 await t("combat fermé : A n'envoie plus de geste", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/gestes/g6"), G("a", "u1", "ka"))));
 await t("combat fermé : A ne bouge plus son pion", assertFails(setDoc(doc(a, "campagnes/arch/direct/combat/pions/u1"), { pid: "ka", uid: "a", x: 5, y: 5, t: 3 })));
+await t("A n'envoie pas de lieu", assertFails(setDoc(doc(a, "campagnes/arch/partages/l1"), { nom: "x", data: "{}" })));
+await t("MJ envoie un lieu aux joueurs", assertSucceeds(setDoc(doc(mj, "campagnes/arch/partages/l1"), { lid: "l1", nom: "Gué", data: "{}" })));
+await t("A voit les lieux envoyés", assertSucceeds(getDocs(collection(a, "campagnes/arch/partages"))));
+await t("C (non-membre) ne voit pas les lieux envoyés", assertFails(getDoc(doc(c, "campagnes/arch/partages/l1"))));
+await t("A ne lit toujours pas l'original du MJ", assertFails(getDoc(doc(a, "lieux/l1"))));
+await t("A ne retire pas un lieu envoyé", assertFails(deleteDoc(doc(a, "campagnes/arch/partages/l1"))));
+await t("MJ retire le lieu envoyé", assertSucceeds(deleteDoc(doc(mj, "campagnes/arch/partages/l1"))));
 await t("A ne supprime pas le lieu du MJ", assertFails(deleteDoc(doc(a, "lieux/l1"))));
 await t("MJ supprime son lieu", assertSucceeds(deleteDoc(doc(mj, "lieux/l1"))));
 

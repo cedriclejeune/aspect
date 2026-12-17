@@ -11,10 +11,10 @@ const LieuxCamp = (() => {
   const seanceKey = s => { const n = parseFloat(String(s.seance || "").replace(",", ".")); return isNaN(n) ? 1e9 : n; };
 
   function tab(c, body) {
-    if (!on()) { body.innerHTML = `<p class="empty">Les lieux partagés demandent la version en ligne du manuel.</p>`; return; }
+    if (!on()) { body.innerHTML = `<p class="empty">Les lieux demandent la version en ligne du manuel.</p>`; return; }
     const mj = !!A.camp?.isMJ(c.id), cid = c.id;
-    const S = { combat: undefined, linked: null, lib: null };
-    body.innerHTML = `<div class="lx-camp" style="margin-top:16px"><div data-combat></div>${mj ? `<h2 class="sec">Lieux de la campagne</h2><div data-linked><p class="muted">Chargement…</p></div>
+    const S = { combat: undefined, linked: null, lib: null, shared: null };
+    body.innerHTML = `<div class="lx-camp" style="margin-top:16px"><div data-combat></div>${mj ? "" : `<h2 class="sec">Lieux envoyés par le MJ</h2><div data-shared><p class="muted">Chargement…</p></div>`}${mj ? `<h2 class="sec">Lieux de la campagne</h2><div data-linked><p class="muted">Chargement…</p></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><a class="btn small" href="${tool("nouveau/" + cid)}">✦ Créer un lieu pour cette campagne</a><a class="btn ghost small" href="lieux/">Ouvrir l'outil Lieux</a></div>
       <h2 class="sec">Ma bibliothèque</h2><p class="muted" style="font-size:.9rem;margin:0 0 8px">Les lieux gardés en ligne depuis l'outil Lieux (☁ Bibliothèque). Associe-les à cette campagne, à une épingle de la carte et à une séance.</p><div data-lib><p class="muted">Chargement…</p></div>` : ""}</div>`;
     const tok = body.__lx = {};
@@ -30,12 +30,20 @@ const LieuxCamp = (() => {
           <a class="btn small" href="${tool("direct/" + cid)}">${mj ? "Reprendre le combat" : "Rejoindre le combat"}</a>${mj ? `<button class="btn ghost small" data-close>Fermer le combat</button>` : ""}</div>`
         : (mj ? "" : `<p class="empty">Aucun combat en cours. Quand le MJ ouvre un lieu aux joueurs, la carte s'ouvre ici pour tout le monde.</p>`);
     };
+    const drawShared = () => {
+      if (mj || !S.shared) return;
+      const list = [...S.shared].sort((a, b) => (b.maj || "").localeCompare(a.maj || ""));
+      body.querySelector("[data-shared]").innerHTML = list.length ? list.map(s => `<div class="row" style="gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#3335)"><span style="flex:1;min-width:0">${esc(s.nom || "Lieu")} <span class="muted" style="font-size:.85em">· ${s.n} éléments</span></span>
+          <a class="btn small" href="${tool("vu/" + cid + "/" + s.id)}">Ouvrir</a></div>`).join("")
+        : `<p class="empty">Le MJ ne t'a encore envoyé aucun lieu. Ceux qu'il t'envoie, et ses combats, s'ouvriront ici.</p>`;
+    };
     const drawLinked = () => {
       if (!mj || !S.linked) return;
+      const sent = new Set((S.shared || []).map(x => x.id));
       const list = [...S.linked].sort((a, b) => seanceKey(a) - seanceKey(b) || (a.nom || "").localeCompare(b.nom || ""));
       body.querySelector("[data-linked]").innerHTML = list.length ? `<div class="list">${list.map(s => `<article class="item" style="margin:0 0 8px"><div class="item-h"><h3>${esc(s.nom || "Lieu")}</h3>
-          <span class="row" style="gap:6px;flex-wrap:wrap">${s.seance ? `<span class="pill">Séance ${esc(s.seance)}</span>` : ""}${s.epingleNom ? `<span class="pill">📍 ${esc(s.epingleNom)}</span>` : ""}</span></div>
-          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><a class="btn small" href="${tool("lieu/" + s.id + "/direct/" + cid)}">📡 Ouvrir aux joueurs</a><a class="btn ghost small" href="${tool("lieu/" + s.id)}">Préparer dans Lieux</a>
+          <span class="row" style="gap:6px;flex-wrap:wrap">${s.seance ? `<span class="pill">Séance ${esc(s.seance)}</span>` : ""}${s.epingleNom ? `<span class="pill">📍 ${esc(s.epingleNom)}</span>` : ""}${sent.has(s.id) ? `<span class="pill on">📜 Envoyé aux joueurs</span>` : ""}</span></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><a class="btn small" href="${tool("lieu/" + s.id + "/direct/" + cid)}">📡 Ouvrir aux joueurs</a>${sent.has(s.id) ? `<button class="btn ghost small" data-unshare="${esc(s.id)}">Reprendre aux joueurs</button>` : `<button class="btn small" data-share="${esc(s.id)}">📜 Envoyer aux joueurs</button>`}<a class="btn ghost small" href="${tool("lieu/" + s.id)}">Préparer dans Lieux</a>
           <button class="btn ghost small" data-edit="${esc(s.id)}">Épingle, séance</button><button class="btn ghost small" data-unlink="${esc(s.id)}">Retirer</button></div></article>`).join("")}</div>`
         : `<p class="empty">Aucun lieu associé. Prends-en un dans ta bibliothèque, ou crée-le.</p>`;
     };
@@ -60,11 +68,14 @@ const LieuxCamp = (() => {
       if (b.dataset.close != null) { b.disabled = true; try { await A.lieux.close(cid); toast("Combat fermé."); } catch (er) { toast("Le combat n'a pas pu être fermé."); b.disabled = false; } }
       if (b.dataset.add) form(b.dataset.add);
       if (b.dataset.edit) form(b.dataset.edit, S.linked.find(s => s.id === b.dataset.edit));
-      if (b.dataset.unlink) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Retirer?"; return; } await A.lieux.unlink(cid, b.dataset.unlink).catch(() => toast("Le lieu n'a pas pu être retiré.")); }
+      if (b.dataset.unlink) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Retirer?"; return; } await A.lieux.unshare(cid, b.dataset.unlink).catch(() => { }); await A.lieux.unlink(cid, b.dataset.unlink).catch(() => toast("Le lieu n'a pas pu être retiré.")); }
+      if (b.dataset.share) { b.disabled = true; try { await A.lieux.share(cid, b.dataset.share); toast("Lieu envoyé : les joueurs peuvent l'ouvrir (sans ce qui est caché)."); } catch (er) { toast("Le lieu n'a pas pu être envoyé."); b.disabled = false; } }
+      if (b.dataset.unshare) { b.disabled = true; try { await A.lieux.unshare(cid, b.dataset.unshare); toast("Les joueurs n'ont plus accès à ce lieu."); } catch (er) { toast("Le lieu n'a pas pu être repris."); b.disabled = false; } }
     });
     A.ready.then(api => {
       if (!api || !A.lieux || !alive()) return;
       subs.push(A.lieux.onCombat(cid, guard(v => { S.combat = v; drawCombat(); })));
+      subs.push(A.lieux.onShared(cid, guard(l => { S.shared = l; drawShared(); drawLinked(); })));
       if (mj) {
         subs.push(A.lieux.onLinked(cid, guard(l => { S.linked = l; drawLinked(); drawLib(); })));
         subs.push(A.lieux.onMine(guard(l => { S.lib = l; drawLib(); })));

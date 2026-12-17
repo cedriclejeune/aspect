@@ -47,6 +47,9 @@ service cloud.firestore {
       // les lieux associés à la campagne (épingle, séance) : la préparation du MJ
       match /lieux/{lid} { allow read, write: if isMJ(cid); }
 
+      // les lieux que le MJ envoie aux joueurs (sans ce qui est caché) : les seuls qu'ils peuvent ouvrir
+      match /partages/{lid} { allow read: if canSee(cid); allow write: if isMJ(cid); }
+
       // le combat en direct : la carte ouverte aux joueurs (sans ce qui est caché), écrite par le MJ
       match /direct/{id} {
         allow read: if canSee(cid);

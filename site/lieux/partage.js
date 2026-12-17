@@ -42,6 +42,10 @@
   .lx-who{margin-top:8px;display:grid;gap:4px;font-size:.85rem}
   body:is(.lx-joueur,.lx-apercu) :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu){display:none!important}
   body:is(.lx-joueur,.lx-apercu) #name{pointer-events:none}
+  body.lx-restreint :is(.modes,#m-prep,.filebtns,#t-edit,#drawer,#t-new,#t-save,#t-reroll,#t-undo,#t-redo,#r-undo,#r-redo,#readybar,#t-more,#moremenu,#startscr,#lx-vue,#lx-vue-lbl){display:none!important}
+  body.lx-restreint #name{pointer-events:none}
+  #lx-recus{display:none}body.lx-restreint #lx-recus{display:inline-flex}
+  html.lx-wait body{visibility:hidden}
   body.lx-joueur #lx-vue,body.lx-joueur #lx-vue-lbl{display:none}
   #lx-vue{display:flex;width:100%;margin-bottom:4px}#lx-vue button{flex:1;padding:6px 8px;font:inherit}
   </style>`);
@@ -324,6 +328,7 @@
   }
   function ended() {
     D.closed = true; const cid = D.cid; stopDirect();
+    if (D.restreint) showBlank();
     dialog(`<h2>${T("COMBAT TERMINÉ", "BATTLE OVER")}</h2><p>${T("Le MJ a fermé le combat.", "The GM closed the battle.")}</p>
       <div class="lx-act"><button data-x>${T("Rester ici", "Stay here")}</button><button class="pri" data-back>${T("Retour à la campagne", "Back to the campaign")}</button></div>`, box => {
       box.querySelector("[data-back]").onclick = () => { location.href = `../#c-${encodeURIComponent(cid)}--lieux`; };
@@ -371,10 +376,10 @@
     }
     return _render.apply(this, a);
   };
-  saveDraft = function (...a) { if (D.role === "joueur") return; if (D.preview) { D.dirty = true; return; } return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien ; celui du MJ attend la fin de la vue joueur
+  saveDraft = function (...a) { if (D.role === "joueur" || D.restreint) return; if (D.preview) { D.dirty = true; return; } return _saveDraft.apply(this, a); };   // le brouillon d'un joueur reste le sien ; celui du MJ attend la fin de la vue joueur
   // une carte du MJ arrivée pendant un geste du joueur attend la fin du geste
   document.addEventListener("pointerup", () => { if (D.later && D.role === "joueur") setTimeout(() => { if (!drag && D.later) { const n = D.later; D.later = null; apply(n); } }, 0); }, true);
-  window.addEventListener("beforeunload", () => { const was = D.preview; setView("mj"); if (was || D.role === "mj") flushDraft(); });
+  window.addEventListener("beforeunload", () => { if (D.restreint) return; const was = D.preview; setView("mj"); if (was || D.role === "mj") flushDraft(); });
 
   /* ---------- vue MJ / vue joueur (⚙ Réglages) ----------
      Vue joueur : la carte comme les joueurs la voient (sans les éléments cachés) et ce qu'ils peuvent y faire :
@@ -479,11 +484,85 @@
   new MutationObserver(() => { const b = $("#lx-open"); if (b) b.textContent = D.role === "mj" ? "⏹ " + T("Fermer le combat", "Close the battle") : "📡 " + T("Ouvrir aux joueurs", "Open to players"); })
     .observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
 
+  /* ---------- joueur seulement : rien d'autre que ce que le MJ envoie ----------
+     Membre d'une campagne et MJ d'aucune : l'outil n'ouvre que les lieux envoyés par ses MJ (campagnes/{cid}/partages)
+     et leurs combats. Pas de nouveau lieu, de modèle, de lieu gardé ni de bibliothèque ; la carte reste en vue joueur. */
+  const restricted = () => !!(A.user && LX()?.restricted?.());
+  function lockView() {   // la carte ouverte devient la référence : seuls les héros bougent, rien n'est gardé
+    clearTimeout(draftT); draftT = null;
+    if (D.preview) { D.auth = clone(L); D.ownAny = ownAny(); changed(false); } else setView("joueur");
+  }
+  function unlockForLive() { if (D.preview) { D.dirty = false; clearTimeout(draftT); draftT = null; setView("mj"); } }
+  function showBlank() {
+    L = blank(); L.name = T("Lieux envoyés par le MJ", "Locations sent by the GM"); SEL = null; $("#name").value = L.name;
+    histReset(); lockView();
+  }
+  async function openShared(cid, lid) {
+    const v = await LX().getShared(cid, lid).catch(() => null);
+    if (!v?.lieu) { toast(T("Ce lieu n'est pas (ou plus) envoyé aux joueurs.", "This location isn't (or is no longer) shared with the players.")); if (D.restreint) received(); return false; }
+    if (D.role === "joueur") stopDirect(true);
+    L = clone(v.lieu); L.dabs = L.dabs || []; SEL = null; $("#name").value = L.name || "";
+    $$("[data-mode=play]").forEach(b => b.click());
+    histReset(); lockView();
+    setTimeout(() => { window.dispatchEvent(new Event("resize")); window.V3?.on && V3.recenter?.(); }, 80);
+    return true;
+  }
+  // 📜 la liste de ce que les MJ ont envoyé, campagne par campagne, avec les combats ouverts
+  function received() {
+    if (document.querySelector(".lx-dlg [data-recus]")) return;
+    const camps = LX().camps().filter(c => !c.mj), subs = [], S = {};
+    dialog(`<h2 data-recus>📜 ${T("LIEUX ENVOYÉS PAR LE MJ", "LOCATIONS SENT BY THE GM")}</h2>
+      <p class="lx-hint">${T("Dans une campagne, tu ouvres seulement les lieux que ton MJ t'envoie, et ses combats.", "In a campaign, you only open the locations your GM sends you, and their battles.")}</p>
+      <div data-list><p class="lx-hint">${T("Chargement…", "Loading…")}</p></div><div class="lx-act"><button data-x>${T("Fermer", "Close")}</button></div>`, (box, cl) => {
+      const draw = () => {
+        box.querySelector("[data-list]").innerHTML = camps.map(c => { const v = S[c.cid] || {};
+          return `<h3>${esc(c.nom)}</h3>${v.combat ? `<div class="lx-row"><span class="nm">⚔ ${T("Combat en cours", "Battle under way")} : ${esc(v.combat.nom || "…")}</span><button data-go="direct/${esc(c.cid)}">${T("Rejoindre", "Join")}</button></div>` : ""}` +
+            (v.shared ? (v.shared.length ? v.shared.map(s => `<div class="lx-row"><span class="nm">${esc(s.nom || "…")}<small>${len(s.w)} × ${len(s.h)}, ${s.n} ${T("éléments", "items")} · ${fmt(s.maj)}</small></span><button data-go="vu/${esc(c.cid)}/${esc(s.id)}">${T("Ouvrir", "Open")}</button></div>`).join("")
+              : (v.combat ? "" : `<p class="lx-hint">${T("Aucun lieu envoyé pour l'instant.", "No location sent yet.")}</p>`)) : `<p class="lx-hint">${T("Chargement…", "Loading…")}</p>`);
+        }).join("") || `<p class="lx-hint">${T("Aucune campagne.", "No campaign.")}</p>`;
+      };
+      for (const c of camps) {
+        S[c.cid] = {};
+        subs.push(LX().onShared(c.cid, l => { S[c.cid].shared = l; if (box.isConnected) draw(); }));
+        subs.push(LX().onCombat(c.cid, v => { S[c.cid].combat = v; if (box.isConnected) draw(); }));
+      }
+      draw();
+      box.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return; cl(); location.hash = b.dataset.go; });
+    });
+    const obs = new MutationObserver(() => { if (!document.querySelector(".lx-dlg [data-recus]")) { subs.forEach(u => u()); obs.disconnect(); } });
+    obs.observe(document.body, { childList: true });
+  }
+  function enterRestricted() {
+    D.restreint = true;
+    document.body.classList.add("lx-restreint");
+    $$("[data-mode=play]").forEach(b => b.click());
+    const fbx = document.querySelector(".filebtns");
+    if (fbx && !$("#lx-recus")) { fbx.before(el(`<button class="tb" id="lx-recus" title="${T("Les lieux que ton MJ t'a envoyés", "The locations your GM sent you")}">📜 ${T("Lieux reçus", "Received")}</button>`)); $("#lx-recus").onclick = received; }
+    showBlank();
+    // un combat qui s'ouvre pendant qu'on est dans l'outil : un bandeau pour le rejoindre
+    LX().onOpen(open => {
+      document.querySelectorAll(".lx-appel").forEach(n => { if (!open[n.dataset.cid] || D.cid === n.dataset.cid) n.remove(); });
+      for (const [cid, v] of Object.entries(open)) {
+        if (D.cid === cid || document.querySelector(`.lx-appel[data-cid="${CSS.escape(cid)}"]`)) continue;
+        const n = el(`<div class="lx-live lx-appel" role="alert" style="top:auto;bottom:18px;z-index:90" data-cid="${esc(cid)}"><span class="dot"></span><span>⚔ ${esc(v.camp || "")} : ${T("le MJ ouvre le combat", "the GM opens the battle")}${v.nom ? " · " + esc(v.nom) : ""}</span><button data-j>${T("Rejoindre", "Join")}</button><button data-l>✕</button></div>`);
+        n.onclick = e => { if (e.target.closest("[data-j]")) { n.remove(); document.querySelectorAll(".lx-dlg").forEach(d => d.remove()); location.hash = "direct/" + cid; } if (e.target.closest("[data-l]")) n.remove(); };
+        document.body.append(n);
+      }
+    });
+  }
+
   /* ---------- adresses ---------- */
   async function route() {
     const h = decodeURIComponent(location.hash.slice(1)).split("/");
-    if (!h[0]) return;
     await ready();
+    if (D.restreint) {   // joueur seulement : les lieux envoyés et les combats, rien d'autre
+      if (h[0] === "vu" && h[1] && h[2]) await openShared(h[1], h[2]);
+      else if (h[0] === "direct" && h[1]) { unlockForLive(); await startJoueur(h[1]); }
+      else { if (h[0]) toast(T("Ce lieu ne t'a pas été envoyé par le MJ.", "Your GM hasn't sent you this location.")); received(); }
+      return;
+    }
+    if (h[0] === "vu" && h[1] && h[2]) { await openShared(h[1], h[2]); return; }
+    if (!h[0]) return;
     if (h[0] === "lieu" && h[1]) {
       if (!(await loadAndOpen(h[1]))) return;
       $$("[data-mode=play]").forEach(b => b.click());
@@ -498,5 +577,9 @@
     }
   }
   window.addEventListener("hashchange", route);
-  route();
+  // tant qu'on ne sait pas si c'est un joueur seulement, la page reste cachée (le brouillon de l'appareil ne s'affiche pas)
+  document.documentElement.classList.add("lx-wait");
+  const unwait = () => document.documentElement.classList.remove("lx-wait");
+  setTimeout(unwait, 8000);
+  ready().then(() => { if (restricted()) enterRestricted(); unwait(); route(); }, () => { unwait(); route(); });
 })();
