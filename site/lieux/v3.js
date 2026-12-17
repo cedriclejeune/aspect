@@ -1447,6 +1447,7 @@ function ellipsoid(ex, ey, ez) {
   if (!ICO) { const g = mergeVertices(new THREE.IcosahedronGeometry(1, 1).deleteAttribute("normal").deleteAttribute("uv")), a = g.attributes.position, ix = g.index; ICO = { v: [], f: [] }; for (let i = 0; i < a.count; i++) ICO.v.push([a.getX(i), a.getY(i), a.getZ(i)]); for (let i = 0; i < ix.count; i += 3) ICO.f.push([ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]); }
   return new PHYS.ConvexPolyhedron({ vertices: ICO.v.map(([x, y, z]) => new PHYS.Vec3(x * ex, y * ey, z * ez)), faces: ICO.f });
 }
+const DICE_STAY = 7000;      // the dice stay on the table this long after they land (ms), then go
 function clearDice() {
   clearTimeout(diceClear); endCelebration();
   for (const d of dice) { diceRoot.remove(d.mesh); pworld.removeBody(d.body); for (const m of d.mesh.material) m.dispose(); }
@@ -1562,6 +1563,7 @@ function abandonRoll() {
   const done = diceDone; diceDone = null; if (!done) return;
   if (play) { kick(); done(play.rec.vals); return; }
   let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(d => readDie(d).value); kick(); } } catch (e) { }
+  clearTimeout(diceClear); diceClear = setTimeout(clearDice, DICE_STAY);   // a cut-short throw leaves its dice too: they go like the others, not at the next throw
   done(vals);
 }
 function readDie(d) {
@@ -1650,7 +1652,7 @@ function showDiceTotal(vals) {
   const { t, a } = labelTex(vals.join(" · "), "#8a1c1c");
   diceLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
   diceLabel.scale.set(3 * a, 3, 1); diceLabel.position.set(c.x, 8, c.z); diceLabel.renderOrder = 9; diceRoot.add(diceLabel);
-  clearTimeout(diceClear); diceClear = setTimeout(clearDice, 15000);
+  clearTimeout(diceClear); diceClear = setTimeout(clearDice, DICE_STAY);
   kick();
 }
 
@@ -1687,7 +1689,7 @@ function celebrate() {
     label: diceLabel && { s: diceLabel, y: diceLabel.position.y, sc: diceLabel.scale.clone() },
   };
   if (!calm) for (const c of CEL.dice) { ring(c.base, 0); ring(c.base, .18); burst(c.base.clone().setY(c.base.y + 4), 140, Math.random()); }
-  clearTimeout(diceClear); diceClear = setTimeout(clearDice, 20000);
+  clearTimeout(diceClear); diceClear = setTimeout(clearDice, DICE_STAY + 3000);
   kick(); return true;
 }
 function ring(at, delay) {                          // a golden shock wave on the table
