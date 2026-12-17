@@ -798,24 +798,32 @@ function planMove(u, from, x, y) {
 
 /* ---------- cover against the other side (P 6.7) ---------- */
 function onTopOf(u) { return u.z ? terrain({ cx: u.x, cy: u.y }).top : null; }
+/* worked out once per change of the board and kept: every redraw asks it for every figure (the token, the 3D standee, the panel) */
+const COVER = { key: null, of: new Map() };
 function coverOf(u) {
+  const key = JSON.stringify(L.items, (k, v) => k === "label" || k === "last" || k === "saves" ? undefined : v) + (RELIEF_ON() ? JSON.stringify([L.lv, L.ramp]) : "");
+  if (key !== COVER.key) { COVER.key = key; COVER.of.clear(); }
+  if (!COVER.of.has(u.id)) COVER.of.set(u.id, coverNow(u));
+  return COVER.of.get(u.id);
+}
+function coverNow(u) {
   const foes = L.items.filter(o => isUnit(o) && sideOf(o) !== sideOf(u) && fighting(o));
   if (!foes.length) return null;
-  const mine = onTopOf(u);
+  const mine = onTopOf(u), relief = RELIEF_ON();
+  const covers = L.items.filter(it => !isUnit(it) && it !== mine && (it.tags.includes("full") || it.tags.includes("cover") || it.tags.includes("blocks")));
   let worst = 2;
   for (const e of foes) {
-    const theirs = onTopOf(e), n = Math.ceil(Math.hypot(e.x - u.x, e.y - u.y) * 2);
+    const theirs = onTopOf(e), n = Math.ceil(Math.hypot(e.x - u.x, e.y - u.y) * 2), eye = Math.max(u.z || 0, e.z || 0);
     let best = 0;
     for (let i = 1; i < n && best < 2; i++) {
       const t = i / n, x = e.x + (u.x - e.x) * t, y = e.y + (u.y - e.y) * t;
       if (Math.hypot(x - e.x, y - e.y) < 1.2) continue;
-      if (RELIEF_ON() && groundFt(x, y) >= Math.max(u.z || 0, e.z || 0) + LV_FT) { best = 2; break; }   // a rise of the ground in between: out of sight
-      for (const it of L.items) {
-        if (isUnit(it) || it === mine || it === theirs) continue;
-        const full = it.tags.includes("full"), cov = full || it.tags.includes("cover") || it.tags.includes("blocks");
-        if (!cov || !inside(it, x, y)) continue;
+      if (relief && groundFt(x, y) >= eye + LV_FT) { best = 2; break; }   // a rise of the ground in between: out of sight
+      for (const it of covers) {
+        if (it === theirs || !inside(it, x, y)) continue;
+        const full = it.tags.includes("full");
         const h = htFt(it) ? itemGround(it) + (it.elev || 0) + htFt(it) : 0;
-        if (h && h <= Math.max(u.z || 0, e.z || 0)) continue;     // looking over it
+        if (h && h <= eye) continue;     // looking over it
         best = Math.max(best, full ? 2 : 1);
       }
     }
@@ -1441,7 +1449,9 @@ function drawnWaves(W, H) {
   return o;
 }
 function inside(it, x, y) {
-  const a = -it.rot * Math.PI / 180, dx = x - it.x, dy = y - it.y;
+  const dx = x - it.x, dy = y - it.y, reach = (it.w + it.h) / 2;     // nothing of it lies further than this from its centre, however it is turned
+  if (dx > reach || dx < -reach || dy > reach || dy < -reach) return false;
+  const a = -it.rot * Math.PI / 180;
   const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
   if (it.shape === "ellipse" || KINDS[it.kind].shape === "ellipse") return (lx / (it.w / 2)) ** 2 + (ly / (it.h / 2)) ** 2 <= 1;
   return Math.abs(lx) <= it.w / 2 && Math.abs(ly) <= it.h / 2;
@@ -1449,11 +1459,25 @@ function inside(it, x, y) {
 const DECKS = new Set(["boat", "ship", "carrack", "drakkar", "bridge", "ford", "quay"]);
 function cellInfo(loc, x, y) {
   const f = new Set(loc.ground === "water" || loc.ground === "roughsea" || loc.ground === "drawnsea" ? ["swim"] : []);
-  for (const d of loc.dabs) if (Math.hypot(d.x - x, d.y - y) <= d.r) { if (d.t === "clear") f.clear(); else f.add(d.t); }
+  for (const d of loc.dabs) if (Math.abs(d.x - x) <= d.r && Math.abs(d.y - y) <= d.r && Math.hypot(d.x - x, d.y - y) <= d.r) { if (d.t === "clear") f.clear(); else f.add(d.t); }
   let deck = false;
   for (const it of loc.items) if (inside(it, x, y)) { if (DECKS.has(it.kind)) deck = true; for (const t of it.tags) if (["blocks", "difficult", "climb", "swim", "hazard"].includes(t)) f.add(t); }
   if (deck && !loc.items.some(it => DECKS.has(it.kind) && inside(it, x, y) && it.tags.includes("swim"))) f.delete("swim");   // a hull, bridge or ford over water: its own terrain wins
   return f;
+}
+/* the flags of every cell of the map, worked out once and shared by the flat map, the status line and the 3D overlay:
+   worked out again only when the grid, the size, the ground, the paint or an element that changes a cell has changed */
+const RULE_TAGS = ["blocks", "difficult", "climb", "swim", "hazard"];
+const CF = { key: null };
+function cellFlags() {
+  let key = `${GRID}|${L.w}x${L.h}|${L.ground}|`;
+  for (const d of L.dabs) key += d.x + "," + d.y + "," + d.r + d.t + ";";
+  key += "|";
+  for (const it of L.items) if (DECKS.has(it.kind) || it.tags.some(t => RULE_TAGS.includes(t))) key += `${it.kind},${it.shape || ""},${it.x},${it.y},${it.w},${it.h},${it.rot},${it.tags};`;
+  if (key === CF.key) return CF;
+  const cs = cells(L, GRID), flags = cs.map(c => cellInfo(L, c.cx, c.cy)), counts = { difficult: 0, blocks: 0, climb: 0, swim: 0, hazard: 0 };
+  for (const f of flags) for (const k in counts) if (f.has(k)) counts[k]++;
+  return Object.assign(CF, { key, cs, flags, counts });
 }
 
 /* ============ Drawing ============ */
@@ -1654,6 +1678,7 @@ function hexPath(cx, cy) {
   for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; d += (i ? "L" : "M") + ((cx + HEX_R * Math.cos(a)) * S).toFixed(1) + "," + ((cy + HEX_R * Math.sin(a)) * S).toFixed(1); }
   return d + "Z";
 }
+function dabSVG(d) { return `<circle cx="${d.x * S}" cy="${d.y * S}" r="${d.r * S}" fill="${d.t === "clear" ? (GROUND[L.ground] || GROUND.grass).c : BRUSH[d.t].col}"/>`; }
 /* buildMap(tex): the flat map as SVG. tex = the 2.5D view's ground: without what stands up, its marks or the selection. */
 function buildMap(tex, noRules) {
   const W = L.w * S, H = L.h * S;
@@ -1662,8 +1687,7 @@ function buildMap(tex, noRules) {
   o += `<clipPath id="clip"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#clip)">`;
   if (gr.tile) o += `<pattern id="g-tile" patternUnits="userSpaceOnUse" width="${gr.ft[0] * S}" height="${gr.ft[1] * S}"><image href="${gr.tile}" width="${gr.ft[0] * S}" height="${gr.ft[1] * S}" preserveAspectRatio="none"/></pattern>`;
   o += `<rect width="${W}" height="${H}" fill="${gr.tile ? "url(#g-tile)" : gr.c}"/>` + (L.ground === "grass" ? `<rect width="${W}" height="${H}" fill="url(#p-grass)"/>` : "") + (L.ground === "stone" ? `<rect width="${W}" height="${H}" fill="url(#p-flags)"/>` : "") + (L.ground === "water" ? `<rect width="${W}" height="${H}" fill="url(#p-waves)"/>` : "") + (L.ground === "roughsea" ? `<rect width="${W}" height="${H}" fill="url(#p-sea)"/>` : "") + (L.ground === "drawnsea" && !tex ? drawnWaves(W, H) : "");
-  if (!noRules) for (const d of L.dabs) if (d.t !== "clear") o += `<circle cx="${d.x * S}" cy="${d.y * S}" r="${d.r * S}" fill="${BRUSH[d.t].col}"/>`;
-  else o += `<circle cx="${d.x * S}" cy="${d.y * S}" r="${d.r * S}" fill="${gr.c}"/>`;
+  if (!noRules) o += `<g id="dabsg">${L.dabs.map(dabSVG).join("")}</g>`;     // its own group: a brush stroke adds its dabs there without redrawing the map
   if (!tex) o += reliefSVG();
   const marks = [];
   for (const it of [...L.items].sort((a, b) => KINDS[a.kind].z - KINDS[b.kind].z)) {
@@ -1674,14 +1698,12 @@ function buildMap(tex, noRules) {
     if (cov && TAC && !tex && nearFig(it)) marks.push(shieldMark(it.x * S + it.w * S / 2 - 4, it.y * S - it.h * S / 2 + 4, cov === "full"));
   }
   // the grid and the rules overlay, cell by cell
-  const cs = cells(L, GRID);
+  const { cs, flags, counts } = cellFlags();
   let ov = "", grid = "";
-  const counts = { difficult: 0, blocks: 0, climb: 0, swim: 0, hazard: 0 };
-  for (const c of cs) {
-    const f = cellInfo(L, c.cx, c.cy);
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i], f = flags[i];
     const shape = GRID === "hex" ? `d="${hexPath(c.cx, c.cy)}"` : null;
     const el = (fill, op = 1) => shape ? `<path ${shape} fill="${fill}" opacity="${op}"/>` : `<rect x="${(c.cx - 2.5) * S}" y="${(c.cy - 2.5) * S}" width="${5 * S}" height="${5 * S}" fill="${fill}" opacity="${op}"/>`;
-    for (const k in counts) if (f.has(k)) counts[k]++;
     if (TAC && !noRules) {
       if (f.has("blocks")) ov += el("#2b1d12", ART ? .14 : .28);
       else {
@@ -1707,7 +1729,7 @@ function buildMap(tex, noRules) {
    changing a tag or painting then costs a quick redraw, not a new picture of the whole map */
 function rulesKey() {
   let k = `${GRID}|${TAC}|${ART}|${L.w}x${L.h}|${L.ground}|` + L.dabs.map(d => d.x + "," + d.y + "," + d.r + d.t).join(";") + "|";
-  if (TAC) for (const c of cells(L, GRID)) { const f = cellInfo(L, c.cx, c.cy); if (f.size) k += c.cx + "," + c.cy + ":" + [...f].join("") + ";"; }
+  if (TAC) { const { cs, flags } = cellFlags(); cs.forEach((c, i) => { const f = flags[i]; if (f.size) k += c.cx + "," + c.cy + ":" + [...f].join("") + ";"; }); }
   return k;
 }
 const RPAT = {};
@@ -1737,14 +1759,14 @@ function drawRules(ctx, k) {
     x.globalCompositeOperation = "source-over";
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(lay, 0, 0); ctx.setTransform(k, 0, 0, k, 12 * k, 12 * k);
   }
-  if (TAC) for (const c of cells(L, GRID)) {
-    const f = cellInfo(L, c.cx, c.cy); if (!f.size) continue;
+  if (TAC) { const { cs, flags } = cellFlags(); for (let i = 0; i < cs.length; i++) {
+    const c = cs[i], f = flags[i]; if (!f.size) continue;
     const path = GRID === "hex" ? new Path2D(hexPath(c.cx, c.cy)) : (() => { const p = new Path2D(); p.rect((c.cx - 2.5) * S, (c.cy - 2.5) * S, 5 * S, 5 * S); return p; })();
     const fill = st => { ctx.fillStyle = st; ctx.fill(path); };
     if (f.has("blocks")) { ctx.globalAlpha = ART ? .14 : .28; fill("#2b1d12"); ctx.globalAlpha = 1; }
     else { if (f.has("difficult")) fill(rulePattern(ctx, "diff", k)); if (f.has("swim")) fill(rulePattern(ctx, "swim", k)); if (f.has("climb")) fill(rulePattern(ctx, "climb", k)); }
     if (f.has("hazard")) fill(rulePattern(ctx, "haz", k));
-  }
+  } }
   ctx.restore();
 }
 /* boats and ships keep their true size: a hull stretched by hand makes no sense */
@@ -1759,17 +1781,26 @@ function quickFlat(it) {
   g.setAttribute("transform", tr); document.querySelectorAll("#mapg .selg").forEach(n => n.setAttribute("transform", tr));
   return true;
 }
+/* resized by its handle: only it and its frame are drawn again */
+function quickResize(it) {
+  const g = document.querySelector(`#mapg g[data-id="${it.id}"]`); if (!g) return false;
+  g.innerHTML = drawItem(it).body;
+  const sel = document.querySelectorAll("#mapg .selg");
+  if (sel.length) { sel[0].insertAdjacentHTML("beforebegin", selBox(it)); sel.forEach(n => n.remove()); }
+  return true;
+}
 function render() {
   const dragged = drag?.move && drag.moved && !isUnit(drag.move) ? drag.move : null;
-  RENDER_QUICK = !!(window.V3?.on ? MOVE?.plan || dragged : dragged && quickFlat(dragged));
+  RENDER_QUICK = !!(window.V3?.on ? MOVE?.plan || dragged : (dragged && quickFlat(dragged)) || (drag?.resize && quickResize(drag.resize)));
   if (RENDER_QUICK) { if (window.V3?.on) V3.figures(dragged); return; }
   if (!MOVE) for (const u of L.items) if (isUnit(u) && !u.hidden) { const z = terrain(cellNear(u.x, u.y)).z; if (z !== (u.z || 0)) u.z = z; }   // a figure stands on what is under it now: a quay dropped or moved under it, a map saved or shared before quays held figures up
   keepSizes(); sizeUI();
   const svg = $("#map"), W = L.w * S, H = L.h * S;
   if (FV.key !== W + "x" + H) Object.assign(FV, { key: W + "x" + H, s: 1, x: -12, y: -12, r: 0 });
   svg.setAttribute("viewBox", `${FV.x} ${FV.y} ${(W + 24) / FV.s} ${(H + 24) / FV.s}`);
-  const { o, cs, counts } = buildMap(false);
-  svg.innerHTML = `<g id="mapg"${FV.r ? ` transform="rotate(${FV.r.toFixed(2)} ${W / 2} ${H / 2})"` : ""}>${o}</g>`;
+  // the 3D view is up: the flat map is hidden, so it is not drawn (it is drawn again when the flat view comes back)
+  const { o, cs, counts } = window.V3?.on ? { o: null, ...cellFlags() } : buildMap(false);
+  svg.innerHTML = o == null ? "" : `<g id="mapg"${FV.r ? ` transform="rotate(${FV.r.toFixed(2)} ${W / 2} ${H / 2})"` : ""}>${o}</g>`;
   const tot = cs.length;
   $("#status").innerHTML = `<span><b>${len(L.w)} × ${len(L.h)}</b></span><span>${tot} ${GRID === "hex" ? T("hexagones", "hexes") : T("cases", "squares")} ${T("de", "of")} ${len(5)}</span>` +
     Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `<span>${tagName(k)} <b>${n}</b></span>`).join("") + `<span>${T("Graine", "Seed")} ${L.seed}</span>`;
@@ -1787,15 +1818,17 @@ function selBox(it) {
 function tagChips(it) {
   return Object.keys(TAGS).map(k => `<button class="chip" data-tag="${k}" aria-pressed="${it.tags.includes(k)}" style="${it.tags.includes(k) ? `background:${TAGS[k].col}` : ""}">${esc(tagName(k))}</button>`).join("");
 }
-function kindSelect(it, id) {
-  return `<select id="${id}" aria-label="${T("Type", "Type")}">${Object.keys(KINDS).filter(k => isUnit(it) ? KINDS[k].unit === sideOf(it) : !KINDS[k].unit).map(k => `<option value="${k}" ${k === it.kind ? "selected" : ""}>${esc(kindName(k))}</option>`).join("")}</select>`;
+const kindOptions = it => Object.keys(KINDS).filter(k => isUnit(it) ? KINDS[k].unit === sideOf(it) : !KINDS[k].unit).map(k => `<option value="${k}" ${k === it.kind ? "selected" : ""}>${esc(kindName(k))}</option>`).join("");
+/* lazy: only its own type until it is touched or focused (the list of elements would otherwise hold a hundred options per row) */
+function kindSelect(it, id, lazy) {
+  return `<select id="${id}" aria-label="${T("Type", "Type")}"${lazy ? ` data-lazy="${it.id}"` : ""}>${lazy ? `<option value="${it.kind}" selected>${esc(kindName(it.kind))}</option>` : kindOptions(it)}</select>`;
 }
 function renderItems() {
   const box = $("#items");
   if (!L.items.length) { box.innerHTML = `<p class="hint">${T("Aucun élément. Décrivez le lieu, prenez un modèle ou ajoutez des éléments sur la carte.", "No items yet. Describe the place, pick a template or add items on the map.")}</p>`; return; }
   box.innerHTML = L.items.map(it => `<div class="item ${it.id === SEL ? "sel" : ""}" data-id="${it.id}">
     <div class="top"><input type="text" id="lbl-${it.id}" value="${esc(it.label)}" aria-label="${T("Nom", "Name")}"><button class="x" data-del="${it.id}" aria-label="${T("Retirer", "Remove")}">×</button></div>
-    <div class="row">${kindSelect(it, "k-" + it.id)}</div>
+    <div class="row">${kindSelect(it, "k-" + it.id, true)}</div>
     <div class="chips">${tagChips(it)}</div></div>`).join("");
 }
 function renderSel() {
@@ -1840,6 +1873,8 @@ function relabel(it, label) {
   if (k && k !== it.kind) { it.kind = k; if (!it.manual) it.tags = [...KINDS[k].tags]; }
 }
 function wireItemBox(root) {
+  const fill = e => { const s = e.target.closest?.("select[data-lazy]"); if (!s) return; const it = L.items.find(i => i.id === s.dataset.lazy); s.removeAttribute("data-lazy"); if (it) s.innerHTML = kindOptions(it); };
+  root.addEventListener("pointerdown", fill, true); root.addEventListener("focusin", fill);
   root.addEventListener("click", e => {
     const del = e.target.closest("[data-del]");
     if (del) { L.items = L.items.filter(i => i.id !== del.dataset.del); if (SEL === del.dataset.del) SEL = null; changed(); return; }
@@ -1966,12 +2001,14 @@ function onMove(e) {
 function onUp(e) { if (MOVE?.raf) { cancelAnimationFrame(MOVE.raf); unitStep(MOVE); }     // the last cell reached counts, before the drop is judged
   if (drag?.unit) { unitUp(e); return; }
   const d = drag; drag = null; lastDab = null;     // the drag is over before the full redraw
-  if (d && ((d.move && d.moved) || d.resize)) { if (d.move) d.move.fixed = true; changed(false); } else if (d?.paint) saveDraft(); }
+  if (d && ((d.move && d.moved) || d.resize)) { if (d.move) d.move.fixed = true; changed(false); } else if (d?.paint) { render(); saveDraft(); } }
 function paint(pt) {
   const r = Number($("#bsize").value) * 2.5;
   if (lastDab && Math.hypot(lastDab.x - pt.x, lastDab.y - pt.y) < r * .5) return;
   if (BR === "ramp" || BR === "noramp" || BR.startsWith("lv:")) { lastDab = pt; paintRelief(pt, r); return; }
-  lastDab = pt; L.dabs.push({ x: +pt.x.toFixed(1), y: +pt.y.toFixed(1), r, t: BR }); render();
+  lastDab = pt; const d = { x: +pt.x.toFixed(1), y: +pt.y.toFixed(1), r, t: BR }; L.dabs.push(d);
+  const g = !window.V3?.on && document.getElementById("dabsg");      // flat map: the dab alone now, the cells' marks and the rest on release
+  if (g) g.insertAdjacentHTML("beforeend", dabSVG(d)); else render();
 }
 
 /* ============ Claude: description, photo or sketch → items ============ */
@@ -2532,6 +2569,7 @@ start();
     $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === (three ? "3d" : "flat")));
     $("#t-recenter").hidden = !three; $("#hint3d").hidden = !three; $("#tod").hidden = !three;
     if (window.V3) V3.show(three);
+    if (!three) render();                       // the flat map is not kept up to date while the 3D view is up
     try { localStorage.setItem("lieux.view", three ? "3d" : "flat"); } catch (e) {}
   };
   $$("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));

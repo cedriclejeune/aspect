@@ -216,6 +216,10 @@ const composeSoon = () => {
   const wait = Math.max(0, 120 - (performance.now() - composeLast));
   composeQ = setTimeout(() => requestAnimationFrame(() => { composeQ = 0; composeLast = performance.now(); composeGround(); }), wait);
 };
+/* what the ground picture is made of: its size, ground, grid, the drawings switch and every element that lies flat on it */
+function groundSig() {
+  return JSON.stringify([L.w, L.h, L.ground, GRID, ART, window.LIFTED, L.items.filter(it => !tall(it.kind))], (k, v) => k === "label" ? undefined : v);
+}
 async function groundLoop() {
   if (groundBusy) { groundAgain = true; return; }
   groundBusy = true;
@@ -1773,8 +1777,8 @@ window.V3 = {
     fit(false); syncTerrain(); syncItems(); { syncSea(); if (L.ground !== "roughsea") unbobShips(); const hadWind = ATM.wind; syncAtmo(); if (hadWind && !ATM.wind) calmTrees(); }
     if ((L.moon !== false) !== moonOn) { moonOn = L.moon !== false; light(HOUR, true); window.dispatchEvent(new CustomEvent("v3moon")); }
     if (!playing && L.hour != null && Math.abs(L.hour - HOUR) > .01) { light(L.hour); window.dispatchEvent(new CustomEvent("v3hour", { detail: HOUR })); }
-    const o = buildMap(true, true).o;
-    if (o !== groundKey) { groundKey = o; groundLoop(); }
+    const gk = groundSig();                     // a short note of what the ground picture shows, instead of drawing it to compare
+    if (gk !== groundKey) { groundKey = gk; groundLoop(); }
     composeSoon();
     kick();
   },
