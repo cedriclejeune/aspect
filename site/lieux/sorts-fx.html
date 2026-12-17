@@ -56,5 +56,6 @@
   }
   document.getElementById("all").onclick = async () => { for (const en of order) { const ms = play(en); await new Promise(r => setTimeout(r, Math.max(1200, ms + 300))); } };
 </script>
+<script src="../version-coin.js"></script>
 </body>
 </html>
