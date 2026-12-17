@@ -404,8 +404,10 @@
   const oRender = renderSheet;
   renderSheet = function (place) {
     oRender(place);
-    for (const side of ["R", "L"]) {
-      const box = sheetBox(side), u = CARDS[side] && L.items.find(i => i.id === CARDS[side].id);
+    // une page Lieux plus ancienne (une seule fiche, sans CARDS) : la fiche reste stylée quand même
+    const two = typeof CARDS !== "undefined";
+    for (const side of two ? ["R", "L"] : ["R"]) {
+      const box = document.getElementById(side === "L" ? "sheetL" : "sheet"), id = two ? CARDS[side]?.id : SHEET?.id, u = id && L.items.find(i => i.id === id);
       if (box && !box.hidden) box.classList.toggle("pj", !!pjOf(u));
     }
     fitSheet();      // la fiche est plus large : on la recale à sa place

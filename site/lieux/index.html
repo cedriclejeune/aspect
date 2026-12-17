@@ -1139,8 +1139,10 @@ function renderSheet() {
     const c = CARDS[side], box = sheetBox(side), u = c && L.items.find(i => i.id === c.id);
     if (!u || !isUnit(u)) { CARDS[side] = null; box.hidden = true; continue; }
     const open = box.querySelector("details.sh-edit")?.open;
-    box.innerHTML = sheetHTML(u); box.className = "sheet " + sideOf(u) + " side-" + side; box.hidden = false;
-    if (open) box.querySelector("details.sh-edit").open = true;
+    // the class first: a card of a Porteur keeps the manual's look even if drawing it fails half way
+    box.className = "sheet " + sideOf(u) + " side-" + side + (window.LieuxPJ?.pjOf(u) ? " pj" : ""); box.hidden = false;
+    try { box.innerHTML = sheetHTML(u); } catch (e) { console.error("fiche", e); }
+    if (open) box.querySelector("details.sh-edit")?.setAttribute("open", "");
     placeSheet(side);
   }
   if (!CARDS.R && !CARDS.L) closeSheet(); else if (!CARDS[SHEET.side]) SHEET = CARDS.R || CARDS.L;
