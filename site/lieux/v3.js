@@ -1448,22 +1448,27 @@ function clearDice() {
   shadowsDirty = true; kick();
 }
 // the height of whatever stands at (x, z), so a die is never born inside a wall, a roof or a tree
-function topAtXZ(x, z) {
+function topAtXZ(x, z, from = 58) {
   const res = new PHYS.RaycastResult();
-  pworld.raycastClosest(new PHYS.Vec3(x, 58, z), new PHYS.Vec3(x, -1, z), { skipBackfaces: true, collisionFilterMask: 1 }, res);
+  pworld.raycastClosest(new PHYS.Vec3(x, from, z), new PHYS.Vec3(x, -1, z), { skipBackfaces: true, collisionFilterMask: 1 | 4 }, res);
   return res.hasHit ? res.hitPointWorld.y : 0;
 }
 // turn a die so its best face lies flat (used when a die cannot come to rest on its own)
-function layFlat(d) {
+function flatPose(d) {
   const q = new THREE.Quaternion(d.body.quaternion.x, d.body.quaternion.y, d.body.quaternion.z, d.body.quaternion.w);
   const f = d.sh.faces.find(f => f.value === readDie(d).value), n = f.n.clone().applyQuaternion(q), up = new THREE.Vector3(0, d.sides === 4 ? -1 : 1, 0);
   const fix = new THREE.Quaternion().setFromUnitVectors(n, up).multiply(q);
-  d.body.quaternion.set(fix.x, fix.y, fix.z, fix.w); d.body.velocity.set(0, 0, 0); d.body.angularVelocity.set(0, 0, 0);
-  const low = Math.min(...d.sh.corners.map(c => c.clone().multiplyScalar(d.sides === 6 ? DIE_R * 1 : DIE_R).applyQuaternion(fix).y));
-  const ground = topAtXZ(d.body.position.x, d.body.position.z);
-  d.body.position.y = ground - low;                                                  // sit flat on what is under it, never left hanging in the air
-  d.mesh.quaternion.copy(fix); d.mesh.position.copy(d.body.position);
+  const low = Math.min(...d.sh.corners.map(c => c.clone().multiplyScalar(DIE_R).applyQuaternion(fix).y));
+  const p = new THREE.Vector3(d.body.position.x, 0, d.body.position.z);
+  p.y = topAtXZ(p.x, p.z, d.body.position.y) - low;                                  // sit flat on what is right under it, never left hanging in the air nor dropped through a tree
+  return { q: fix, p };
 }
+function setPose(d, p, q) {
+  d.body.position.set(p.x, p.y, p.z); d.body.quaternion.set(q.x, q.y, q.z, q.w); d.body.velocity.set(0, 0, 0); d.body.angularVelocity.set(0, 0, 0);
+  d.body.previousPosition.copy(d.body.position); d.body.interpolatedPosition.copy(d.body.position); d.body.previousQuaternion.copy(d.body.quaternion); d.body.interpolatedQuaternion.copy(d.body.quaternion);
+  d.mesh.position.copy(p); d.mesh.quaternion.copy(q);
+}
+function layFlat(d) { const { p, q } = flatPose(d); setPose(d, p, q); }
 // ready before the first throw: the physics loaded, the dice shaders compiled and their faces painted, so the first die does not stall the table
 let diceWarm = null, warmMats = [];
 function warmDice() {
@@ -1532,6 +1537,7 @@ async function roll(sides, who, aim, keep) {
 }
 // a roll that cannot finish on the table (view hidden, physics error, a new throw, too long): its caller gets the faces showing now
 function abandonRoll() {
+  if (diceGlide) { for (const m of diceGlide.moves) setPose(m.d, m.p1, m.q1); diceGlide = null; }
   const done = diceDone; diceDone = null; if (!done) return;
   let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(d => readDie(d).value); kick(); } } catch (e) { }
   done(vals);
@@ -1542,32 +1548,67 @@ function readDie(d) {
   for (const f of d.sh.faces) { const n = f.n.clone().applyQuaternion(q), s = d.sides === 4 ? -n.y : n.y; if (s > bd) { bd = s; best = f; } }
   return { value: best.value, flat: bd };
 }
+let diceGlide = null;
 function stepDice(dt) {
   if (diceDone && !dice.length) { abandonRoll(); return false; }
   if (!dice.length || !diceDone) return false;
+  if (diceGlide) return stepGlide(dt);
   const sim = Math.min(dt, .25);                     // keep real time even at a few frames a second: more physics sub-steps, not slow motion
+  const n0 = pworld.stepnumber;
   pworld.step(1 / 60, sim, 16);
+  const ran = (pworld.stepnumber - n0) / 60;         // the time the dice really lived through this frame
   // drawn between the last two physics steps: the dice glide at any screen rate (60, 120, 144 Hz) instead of moving on some frames only
   for (const d of dice) { const b = d.body, live = !d.kept && b.sleepState !== PHYS.Body.SLEEPING; d.mesh.position.copy(live ? b.interpolatedPosition : b.position); d.mesh.quaternion.copy(live ? b.interpolatedQuaternion : b.quaternion); }
   shadowsDirty = true;
-  diceT += sim;
-  const still = dice.every(d => d.body.sleepState === PHYS.Body.SLEEPING || (d.body.velocity.length() < .08 && d.body.angularVelocity.length() < .08));
+  diceT += ran;
   for (const d of dice) if (d.body.position.y < -2 || d.body.position.x < -6 || d.body.position.x > L.w + 6 || d.body.position.z < -6 || d.body.position.z > L.h + 6) {   // escaped the box: back on the table
     d.body.position.set(clamp(d.body.position.x, 3, L.w - 3), 14, clamp(d.body.position.z, 3, L.h - 3)); d.body.velocity.set(0, -5, 0); }
-  if ((still && diceT > .4) || diceT > 5) {
-    const live = dice.filter(d => !d.kept), reads = live.map(readDie), cocked = live.filter((d, i) => reads[i].flat < .9);
-    if (cocked.length && diceNudges < 2 && diceT <= 5) {      // leaning on something: give it a nudge
-      diceNudges++; for (const d of cocked) { d.body.wakeUp(); d.body.velocity.set(Math.random() - .5, 6, Math.random() - .5); d.body.angularVelocity.set(Math.random() * 8, Math.random() * 8, Math.random() * 8); }
+  // a die that has hardly moved for a third of a second has stopped, even if the contacts keep it trembling and it never falls asleep
+  for (const d of dice) {
+    if (d.kept) continue;
+    const b = d.body, r = d.rest, qd = r ? Math.abs(r.q.x * b.quaternion.x + r.q.y * b.quaternion.y + r.q.z * b.quaternion.z + r.q.w * b.quaternion.w) : 0;
+    if (!r || b.position.distanceTo(r.p) > .15 || qd < .9995) d.rest = { p: b.position.clone(), q: b.quaternion.clone(), t: diceT };
+  }
+  const resting = d => d.kept || d.body.sleepState === PHYS.Body.SLEEPING || diceT - d.rest.t > .33;
+  const live = dice.filter(d => !d.kept);
+  if ((dice.every(resting) && diceT > .5) || diceT > 9) {
+    const reads = live.map(readDie), cocked = live.filter((d, i) => reads[i].flat < .9);
+    if (cocked.length && diceNudges < 2 && diceT < 7) {      // leaning on something: tip it over towards the face it nearly shows
+      diceNudges++;
+      for (const d of cocked) {
+        const b = d.body, q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), f = d.sh.faces.find(f => f.value === readDie(d).value);
+        const n = f.n.clone().applyQuaternion(q); if (d.sides === 4) n.negate();
+        const ax = new THREE.Vector3().crossVectors(n, new THREE.Vector3(0, 1, 0)); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0); ax.normalize();
+        b.wakeUp(); b.velocity.set(n.x * 3 + (Math.random() - .5), 3.5, n.z * 3 + (Math.random() - .5)); b.angularVelocity.set(ax.x * 7, ax.y * 7, ax.z * 7); d.rest = null;
+      }
       return true;
     }
-    live.forEach((d, i) => { if (reads[i].flat < .9 || d.body.velocity.length() > .5) layFlat(d); });   // still leaning or rocking: show plainly the face that counts
-    for (const d of dice) { d.body.sleep(); d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
-    const vals = reads.map(r => r.value), done = diceDone; diceDone = null;
-    showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
-    done(vals);
-    return false;
+    // a die that lies where it fell stays there, even a little tilted on a slope; one still leaning on something after two tips turns onto the face that counts in a short glide, never a jump
+    const moves = live.filter((d, i) => reads[i].flat < .9).map(d => {
+      const to = flatPose(d); d.body.sleep();
+      return { d, p0: d.mesh.position.clone(), q0: d.mesh.quaternion.clone(), p1: to.p, q1: to.q, dur: Math.min(.45, .15 + d.mesh.position.distanceTo(to.p) * .04 + d.mesh.quaternion.angleTo(to.q) * .12) };
+    });
+    diceGlide = { t: 0, moves, vals: reads.map(r => r.value) };
+    return stepGlide(0);
   }
   return true;
+}
+function stepGlide(dt) {
+  const G = diceGlide; G.t += Math.min(dt, .05);
+  let going = false;
+  for (const m of G.moves) {
+    const k = Math.min(G.t / m.dur, 1), e = 1 - Math.pow(1 - k, 3);
+    if (k < 1) { going = true; m.d.mesh.position.lerpVectors(m.p0, m.p1, e); m.d.mesh.quaternion.slerpQuaternions(m.q0, m.q1, e); }
+    else setPose(m.d, m.p1, m.q1);
+  }
+  shadowsDirty = true;
+  if (going) return true;
+  diceGlide = null;
+  for (const d of dice) { d.body.sleep(); d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
+  const done = diceDone; diceDone = null;
+  showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
+  done(G.vals);
+  return false;
 }
 function showDiceTotal(vals) {
   const c = dice.reduce((s, d) => s.add(d.mesh.position), new THREE.Vector3()).divideScalar(dice.length);
