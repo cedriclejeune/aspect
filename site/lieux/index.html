@@ -319,6 +319,13 @@ body.startopen .wrap{display:none}
 .startscr #go{font-size:1.1rem;padding:10px 26px}
 .startscr #st-msg{grid-column:1/-1}
 .startscr #st-msg:empty{display:none}
+.startscr .brief{background:var(--ardoise);border:1px solid var(--roche);border-radius:10px;padding:14px 18px;margin:0 0 16px;display:grid;gap:8px}
+.startscr .brief h2{margin:0 0 2px;font-size:.8rem;letter-spacing:.12em}
+.startscr .brief .bq{display:grid;grid-template-columns:12em 1fr;align-items:baseline;gap:10px}
+.startscr .brief .bq>span{font-weight:600}
+@media (max-width:760px){.startscr .brief .bq{grid-template-columns:1fr;gap:4px}}
+.startscr .brief .chip{font-size:.9rem;padding:3px 11px}
+.startscr .brief .chip[aria-pressed="true"]{background:var(--braise);color:var(--nuit);border-color:var(--braise)}
 .startscr .more{margin-top:26px;display:grid;grid-template-columns:1.3fr 1fr;gap:26px}
 .startscr .card{background:var(--ardoise);border:1px solid var(--roche);border-radius:10px;padding:16px}
 .startscr .card h2{font-family:var(--f-display);font-size:.85rem;letter-spacing:.12em;color:var(--braise);margin:0 0 10px}
@@ -410,6 +417,7 @@ button,.tb,.chip,[role=tab]{touch-action:manipulation}
 <section id="startscr" class="startscr" hidden aria-labelledby="start-h">
   <h1 id="start-h" data-t="Quel lieu, ce soir ?|Which place tonight?">Quel lieu, ce soir ?</h1>
   <p class="sub" data-t="Décris-le en une phrase ou dépose une image. Tu retouches après.|Describe it in a sentence or drop an image. You can touch it up afterwards.">Décris-le en une phrase ou dépose une image. Tu retouches après.</p>
+  <div class="brief" id="st-brief" aria-label="Avant de construire"></div>
   <div class="gen" id="st-gen"><div id="st-desc"></div><div id="st-drop"></div><div class="genrow" id="st-row"></div><div id="st-msg"></div></div>
   <p class="back"><button class="tb" id="st-back"><span data-t="Retoucher la carte actuelle|Touch up the current map">Retoucher la carte actuelle</span> : <b id="st-name"></b> →</button></p>
   <div class="more">
@@ -2068,15 +2076,38 @@ function paint(pt) {
 
 /* ============ Claude: description, photo or sketch → items ============ */
 let SAMPLE = null, IMG = null, CAN_IMG = false, CTL = null;
+/* the GM's intentions, asked on the start screen before building (see CONCEPTION.md): each answer is [key, fr, en, extra] */
+const BRIEF_Q = [
+  { k: "use", fr: "À quoi sert ce lieu ?", en: "What is this place for?", a: [["combat", "Combat", "Combat"], ["talk", "PNJ et discussion", "NPCs and talk"], ["shop", "Commerce", "Shopping"], ["explore", "Exploration", "Exploration"], ["mix", "Un mélange", "A mix"]] },
+  { k: "size", fr: "Quelle taille ?", en: "How big?", a: [["room", "Pièce ou boutique", "Room or shop", [30, 25]], ["house", "Maison ou petite grotte", "House or small cave", [50, 40]], ["big", "Grand bâtiment ou donjon", "Large building or dungeon", [80, 60]], ["area", "Village, forêt, camp", "Village, forest, camp", [150, 100]]] },
+  { k: "foes", fr: "Combien de rencontres ?", en: "How many encounters?", a: [["0", "Aucune", "None"], ["1", "Une", "One"], ["2-3", "Deux ou trois", "Two or three"], ["waves", "Des vagues", "Waves"]] },
+  { k: "boss", fr: "Un Boss ?", en: "A Boss?", a: [["no", "Non", "No"], ["yes", "Oui", "Yes"]] },
+  { k: "light", fr: "Quelle lumière ?", en: "What light?", a: [["day", "Plein jour", "Daylight", 14], ["dim", "Pénombre", "Dim light", 19.5], ["dark", "Nuit ou noir", "Night or dark", 23]] },
+];
+let BRIEF = {};
+const briefAns = k => BRIEF_Q.find(q => q.k === k)?.a.find(a => a[0] === BRIEF[k]);
+function briefPrompt() {
+  const en = { use: { combat: "a combat location", talk: "a place to meet NPCs and talk", shop: "a place to shop", explore: "a place to explore and search", mix: "a mix of fighting, talking and exploring" },
+    foes: { 0: "no fight expected", 1: "one enemy encounter", "2-3": "two or three separate enemy encounters", waves: "a fight in successive waves" },
+    light: { day: "full daylight", dim: "dim light (dawn, dusk or an interior lit by windows)", dark: "night or darkness, lit only by torches, fires or the moon" } };
+  const parts = [];
+  if (BRIEF.use) parts.push(`It is ${en.use[BRIEF.use]}.`);
+  if (BRIEF.size) parts.push(`Scale: ${briefAns("size")[2].toLowerCase()}.`);
+  if (BRIEF.foes) parts.push(`Encounters: ${en.foes[BRIEF.foes]}.`);
+  if (BRIEF.boss === "yes") parts.push("There is a Boss fight: give it the largest open area, a raised spot or dais for the Boss, a hazard to exploit and two ways in for the party.");
+  if (BRIEF.light) parts.push(`Light: ${en.light[BRIEF.light]}; place the light sources and leave dark areas on purpose.`);
+  return parts.length ? `The GM's intentions: ${parts.join(" ")}\n` : "";
+}
 function aiPrompt(desc, w, h, hasImg) {
   const kinds = Object.entries(KINDS).filter(([, d]) => !d.unit).map(([k, d]) => `${k} (${d.en}; ${d.tags.join(", ") || "no rule effect"})`).join("; ");
   return `You lay out a tactical battle map for a tabletop RPG. ${hasImg ? "The image is the GM's sketch or photo of the place, seen from above unless it is obviously a picture of a scene; read where each thing is from it, with north at the top." : ""}
 The GM's description${hasImg ? " (may be empty)" : ""}: """${desc || ""}"""
 The map is ${w} ft wide (x, west to east) and ${h} ft tall (y, north to south); one grid cell is 5 ft.
 Pick each thing's kind from this list (key, meaning, default rule tags): ${kinds}.
+${briefPrompt()}Design it as a place players move through, not props thrown in: first a main route from the entrance to the exit at least 10 ft wide (a 5 ft squeeze only on purpose, as a choke point); a landmark visible from the entrance; for each fight an open area of at least 30 × 30 ft with cover on both sides, some higher ground, a hazard and two ways in; spots to talk or trade kept out of the fighting lanes; then zones of activity, with furniture against walls in sets that belong together (a counter with stools and kegs behind it, a hearth with benches and firewood), clutter in corners, paths between doors kept clear, and a few traces of life.
 Rule tags: blocks (can't enter), difficult (each foot costs 1 extra), climb, swim, cover (+2 STR and DEX Defense behind it), full (full cover), hazard. Use the kind's tags unless the description says otherwise (a waist-high wall is lowwall, not wall).
 Reply with only JSON: {"name": short place name in ${LANG === "en" ? "English" : "French"}, "ground": one of ${Object.keys(GROUND).join("|")}, "items": [{"label": short name in ${LANG === "en" ? "English" : "French"} as the GM would say it, "kind": key, "x": centre ft, "y": centre ft, "w": width ft, "h": depth ft, "rot": degrees, "tags": [...]}]}.
-List every distinct thing that matters in a fight (walls, cover, terrain, hazards, furniture), up to 40, each tree or rock separately. Keep everything inside the map. Walls and rivers are long thin rectangles; rotate them to follow the drawing.`;
+List every distinct thing that matters in a fight or gives the place life (walls, cover, terrain, hazards, furniture, light sources), up to 60, each tree or rock separately. Keep everything inside the map. Walls and rivers are long thin rectangles; rotate them to follow the drawing.`;
 }
 function aiMsg(s, err) { const m = $("#ai-msg"); m.hidden = !s; m.textContent = s || ""; m.classList.toggle("err", !!err); }
 const AI_ERR = c => ({
@@ -2517,7 +2548,7 @@ function start() {
   const startOpen = () => !$("#startscr").hidden;
   const setStart = on => {
     if (on === startOpen()) return;
-    if (on) { if (MODE !== "prep") setMode("prep"); ST.forEach(([q]) => park($(q))); ST.forEach(([q, to]) => $(to).append($(q))); renderSaved(); $("#st-name").textContent = L.name || "…"; $("#readybar").hidden = true; }
+    if (on) { if (MODE !== "prep") setMode("prep"); ST.forEach(([q]) => park($(q))); ST.forEach(([q, to]) => $(to).append($(q))); renderSaved(); briefUI(); $("#st-name").textContent = L.name || "…"; $("#readybar").hidden = true; }
     else [...ST].reverse().forEach(([q]) => unpark($(q)));
     $("#startscr").hidden = !on; document.body.classList.toggle("startopen", on);
     if (on) setTimeout(() => $("#desc").focus(), 30);
@@ -2526,7 +2557,17 @@ function start() {
   const setMode1 = m => setMode(m);
   // a new map from the start screen closes it
   const closeIfNew = before => { if (startOpen() && L !== before) { setStart(false); $("#readybar").hidden = false; } };
-  { const goB = $("#go"); goB.onclick = async () => { const before = L; await build(); closeIfNew(before); }; }
+  { const goB = $("#go"); goB.onclick = async () => { const before = L; await build();
+    if (L !== before) { if (Object.keys(BRIEF).length) { L.brief = { ...BRIEF }; saveDraft(); } const lt = briefAns("light"); if (lt) { $("#t-hour").value = lt[3]; $("#t-hour").dispatchEvent(new Event("input")); } }
+    closeIfNew(before); }; }
+  /* the GM's intentions, as buttons: the size sets the map, the light sets the hour, all of them go to Claude with the words */
+  const briefUI = () => {
+    $("#st-brief").innerHTML = `<h2>${T("AVANT DE CONSTRUIRE", "BEFORE BUILDING")}</h2>` + BRIEF_Q.map(q => `<div class="bq" role="group" aria-label="${esc(T(q.fr, q.en))}"><span>${esc(T(q.fr, q.en))}</span><div class="chips">${q.a.map(a => `<button type="button" class="chip" data-bq="${q.k}" data-ba="${a[0]}" aria-pressed="${BRIEF[q.k] === a[0]}">${esc(T(a[1], a[2]))}${q.k === "size" ? ` <small>(${fromFt(a[3][0])} × ${fromFt(a[3][1])} ${LANG === "en" ? "ft" : "m"})</small>` : ""}</button>`).join("")}</div></div>`).join("");
+  };
+  $("#st-brief").onclick = e => { const b = e.target.closest("[data-bq]"); if (!b) return; const k = b.dataset.bq, v = b.dataset.ba;
+    if (BRIEF[k] === v) delete BRIEF[k]; else BRIEF[k] = v;
+    const sz = briefAns("size"); if (k === "size" && sz) { $("#mw").value = fromFt(sz[3][0]); $("#mh").value = fromFt(sz[3][1]); }
+    briefUI(); };
   for (const q of ["#tpls", "#saved"]) $(q).addEventListener("click", () => { const before = L; setTimeout(() => closeIfNew(before), 0); }, true);
   $("#st-blank").onclick = () => { const before = L; $("#new").click(); closeIfNew(before); };
   $("#st-back").onclick = () => setStart(false);

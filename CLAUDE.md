@@ -17,3 +17,7 @@ Le workflow `.github/workflows/site.yml` reconstruit les données du manuel à p
 - `site/` : le manuel (Campagnes, Porteurs, Règles, Cartes) et `site/lieux/` (cartes de combat). Voir `site/README.md`.
 - `site/data/`, `site/art/`, `site/symbols/`, `site/fig/` et `site/version.json` sont **générés** par `site/outils/sync.py` : ne les modifiez pas à la main.
 - Base de données et sécurité : `firestore.rules`, testées par `tests/firestore/` (émulateur Firebase). Toute modification des règles doit garder ces tests verts.
+
+## Concevoir un lieu (cartes de Lieux)
+
+Avant de construire ou de remanier une carte, **posez au MJ 3 à 5 questions sur ses intentions** (à quoi sert le lieu, sa taille, le nombre de rencontres, un Boss ou non, la lumière), puis suivez la méthode de `site/lieux/CONCEPTION.md` : plan de jeu (trajet, espaces de combat, coins pour parler et acheter, lumière), zones, ensembles d'objets, traces de vie.
