@@ -7,7 +7,7 @@
 const LieuxCamp = (() => {
   const A = window.PorteursAuth;
   const on = () => !!A?.enabled;   // A.lieux arrive avec la connexion (A.ready)
-  const tool = h => "lieux/#" + h.split("/").map(encodeURIComponent).join("/");
+  const tool = h => "lieux/index.html#" + h.split("/").map(encodeURIComponent).join("/");
   const seanceKey = s => { const n = parseFloat(String(s.seance || "").replace(",", ".")); return isNaN(n) ? 1e9 : n; };
 
   function tab(c, body) {
@@ -15,7 +15,7 @@ const LieuxCamp = (() => {
     const mj = !!A.camp?.isMJ(c.id), cid = c.id;
     const S = { combat: undefined, linked: null, lib: null, shared: null };
     body.innerHTML = `<div class="lx-camp" style="margin-top:16px"><div data-combat></div>${mj ? "" : `<h2 class="sec">Lieux envoyés par le MJ</h2><div data-shared><p class="muted">Chargement…</p></div>`}${mj ? `<h2 class="sec">Lieux de la campagne</h2><div data-linked><p class="muted">Chargement…</p></div>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><a class="btn small" href="${tool("nouveau/" + cid)}">✦ Créer un lieu pour cette campagne</a><a class="btn ghost small" href="lieux/">Ouvrir l'outil Lieux</a></div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><a class="btn small" href="${tool("nouveau/" + cid)}">✦ Créer un lieu pour cette campagne</a><a class="btn ghost small" href="lieux/index.html">Ouvrir l'outil Lieux</a></div>
       <h2 class="sec">Ma bibliothèque</h2><p class="muted" style="font-size:.9rem;margin:0 0 8px">Les lieux gardés en ligne depuis l'outil Lieux (☁ Bibliothèque). Associe-les à cette campagne, à une épingle de la carte et à une séance.</p><div data-lib><p class="muted">Chargement…</p></div>` : ""}</div>`;
     const tok = body.__lx = {};
     const alive = () => body.isConnected && body.__lx === tok;

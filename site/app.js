@@ -193,7 +193,7 @@ async function renderHome() {
     <button class="tile" data-go="regles-mj"><span class="ico">ᛗ</span><b>Guide du MJ</b><span>Épreuves, adversaires, Boss, butin, rencontres.</span></button>
     <button class="tile" data-go="regles-glossaire"><span class="ico">ᚨ</span><b>Glossaire</b><span>${G.gloss.length || "Les"} termes du jeu, avec leur nom anglais.</span></button>
     <button class="tile" data-go="cartes"><span class="ico">ᛞ</span><b>Cartes de jeu</b><span>${G.cards.length + G.powers.length || ""} cartes : Vocations, matériel, Runes, sorts, Blessures.</span></button>
-    <a class="tile" href="lieux/" style="text-decoration:none;color:inherit"><span class="ico">ᛟ</span><b>Lieux</b><span>Cartes de combat : décrivez un lieu, placez arbres, murs et tours, en plan ou en 3D.</span></a>
+    <a class="tile" href="lieux/index.html" style="text-decoration:none;color:inherit"><span class="ico">ᛟ</span><b>Lieux</b><span>Cartes de combat : décrivez un lieu, placez arbres, murs et tours, en plan ou en 3D.</span></a>
     <button class="tile" data-go="porteurs"><span class="ico">ᛒ</span><b>Porteurs</b><span>Vos Porteurs, enregistrés dans votre compte : matériel, Runes, totaux, PV.</span></button>
     <button class="tile" data-go="bestiaire"><span class="ico">ᚦ</span><b>Bestiaire</b><span>${G.foes.length || ""} cartes d'Adversaire, du rat géant au chef ogre.</span></button>
   </div>

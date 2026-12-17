@@ -16,7 +16,7 @@
     roll.setAttribute("aria-label", T("Rouler la carte et revenir au manuel", "Roll up the map and go back to the manual")); roll.title = roll.getAttribute("aria-label");
     rl.querySelector(".rl-tip").textContent = T("Rouler", "Roll up"); rl.setAttribute("aria-label", T("Carte Lieux", "Places map")); fr.title = rl.getAttribute("aria-label");
   };
-  const load = () => { if (!fr.getAttribute("src")) fr.src = "lieux/"; };
+  const load = () => { if (!fr.getAttribute("src")) fr.src = "lieux/index.html"; };
   // un seul compteur --p (1 roulée, 0 déroulée) mène la feuille et le rouleau ensemble, pour que le bord de la carte suive le rouleau
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let p = 1, raf = 0;
