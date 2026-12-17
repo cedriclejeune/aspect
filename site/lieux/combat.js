@@ -854,5 +854,8 @@
     rollSpec({ label: T("jet contre la mort", "death save"), who: u, groups: [{ sides: 20, n: 1, keep: null }], mod: 0, kind: "death" }).then(() => drawDeath());
   });
 
-  window.LieuxCombat = { pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+  // visee.js : la cible choisie sur la carte pour la prochaine attaque de ce pion
+  const aimAt = (by, on, key) => { if (byId(by) && byId(on)) TGT = { by, on, key, ao: null }; };
+  const etgtSet = (by, on) => { ETGT[by] = on; };
+  window.LieuxCombat = { aimAt, etgtSet, pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();
