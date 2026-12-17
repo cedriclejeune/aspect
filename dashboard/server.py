@@ -24,11 +24,50 @@ HERE = Path(__file__).parent
 github = {"ok": False, "error": "not checked yet"}
 lock = threading.Lock()
 
+# Which part of the app a changed file belongs to: first matching prefix wins.
+# The Director's Cut (cut tab, scene board, AI animation) is a Claude artifact today, not in the repo:
+# give it a line here the day its files land in GitHub.
+AREAS = [
+    ("dashboard/", "Dashboard"),
+    ("site/lieux/", "Location generator"),
+    ("site/", "Manual"), ("rules/", "Manual"), ("cards/", "Manual"), ("GLOSSARY", "Manual"),
+    ("firestore.rules", "Manual"), ("tests/firestore/", "Manual"),
+    ("Campagnes/", "Campaigns"), ("carte", "Campaigns"),
+    (".github/", "Site setup"), ("firebase.json", "Site setup"), (".firebaserc", "Site setup"),
+    ("tools/", "Tools & art"), ("sim/", "Tools & art"), ("Moodboard/", "Tools & art"),
+]
+AREA_CACHE = Path(os.environ.get("AREA_CACHE", "/tmp/porteurs-areas.json"))  # survives dashboard updates
+areas = json.loads(AREA_CACHE.read_text()) if AREA_CACHE.exists() else {}
+
+
+def area_of(path):
+    return next((name for prefix, name in AREAS if path.startswith(prefix)), "Other")
+
 
 def get_json(url, headers=None, data=None, timeout=10):
     req = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data is not None else "GET")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def classify(commits, headers):
+    """Tag each commit with the app parts it touched. One API call per new commit, so it stops while
+    GitHub's hourly allowance is low: without GITHUB_TOKEN a first full history takes a few hours."""
+    for c in commits:
+        if c["sha"] in areas or c["merge"]:
+            continue
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/commits/{c['sha']}", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                files = json.loads(r.read()).get("files", [])
+                left = int(r.headers.get("X-RateLimit-Remaining", "0"))
+        except Exception:
+            break
+        found = {area_of(f["filename"]) for f in files}
+        areas[c["sha"]] = sorted(found - {"Other"}) or ["Other"]  # "Other" only when nothing else was touched
+        if left < 25:  # keep calls for the commit list and the dashboard's own update check
+            break
+    AREA_CACHE.write_text(json.dumps(areas))
 
 
 def poll_github():
@@ -60,6 +99,11 @@ def poll_github():
     with lock:
         github.clear()
         github.update(out)
+    if out.get("commits"):  # tag after publishing, so the page doesn't wait for it
+        classify(out["commits"], headers)
+        with lock:
+            for c in out["commits"]:
+                c["areas"] = areas.get(c["sha"], [])
 
 
 def poll_loop():

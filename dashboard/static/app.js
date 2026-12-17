@@ -61,6 +61,16 @@ function drawDiagram(s) {
   ${label(437, 490, "share bestiary, cards and characters · planned: merge into one app")}
   </svg>`;
 
+  for (const [id, area] of Object.entries(AREA_OF_NODE)) {
+    const n = document.querySelector(`.node[data-id="${id}"]`);
+    const go = () => { filter.area = area; showAll = false; drawChangelog(s); $("log-h").scrollIntoView({ behavior: "smooth", block: "start" }); };
+    Object.assign(n, { tabIndex: 0 });
+    n.classList.add("clickable");
+    n.setAttribute("role", "button");
+    n.setAttribute("aria-label", `${area}: show its changes`);
+    n.addEventListener("click", go);
+    n.addEventListener("keydown", e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+  }
   const local = document.querySelector('.node[data-id="local"].clickable');
   if (local) {
     const go = () => { $("update").scrollIntoView({ behavior: "smooth", block: "start" }); $("do-update").focus({ preventScroll: true }); };
@@ -108,11 +118,40 @@ function drawUpdate(s) {
 }
 
 let showAll = false;
+const filter = { area: null, who: null };
+// Known people by GitHub login or commit name; anyone new shows under their own name with their own colour.
+const PEOPLE = { RufusMagnus: "You", "Chris (local)": "You", cedriclejeune: "Ced", Cedbomb: "Ced", "Cédric Lejeune": "Ced", claude: "Claude", Claude: "Claude" };
+const who = c => PEOPLE[c.login] || PEOPLE[c.author] || c.author;
+const hue = name => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+const person = name => `<span class="who" style="--h:${hue(name)}"><i></i>${esc(name)}</span>`;
+const AREA_OF_NODE = { manual: "Manual", lieux: "Location generator", cut: "Cut tab", scenes: "Scene board", ai: "AI animation" };
+
+function chips(kind, counts) {
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([name, n]) =>
+    `<button type="button" class="chip${filter[kind] === name ? " on" : ""}" data-kind="${kind}" data-name="${esc(name)}" aria-pressed="${filter[kind] === name}">${kind === "who" ? person(name) : esc(name)} <span>${n}</span></button>`).join("");
+}
+
 function drawChangelog(s) {
-  const all = (s.github?.commits || []).filter(c => !c.merge || c.sha === s.local?.head?.sha);
+  const every = (s.github?.commits || []).filter(c => !c.merge || c.sha === s.local?.head?.sha);
+  const count = key => every.reduce((m, c) => { for (const k of key(c)) m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
+  const areaCounts = count(c => c.areas || []), whoCounts = count(c => [who(c)]);
+  if (filter.area && !areaCounts.has(filter.area)) areaCounts.set(filter.area, 0);  // e.g. a Director's Cut block: no commits yet
+  const all = every.filter(c => (!filter.area || (c.areas || []).includes(filter.area)) && (!filter.who || who(c) === filter.who));
   const commits = showAll ? all : all.slice(0, 30);
   $("repo-link").href = `https://github.com/${s.repo}/commits/${s.branch}`;
-  if (!commits.length) { $("changelog").innerHTML = `<p class="empty">${esc(s.github?.error || "No commits yet.")}</p>`; return; }
+  $("log-filters").innerHTML = every.length ? `<div class="chips" aria-label="Filter by part of the app">${chips("area", areaCounts)}</div>
+    <div class="chips" aria-label="Filter by person">${chips("who", whoCounts)}</div>` : "";
+  $("log-filters").querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+    filter[b.dataset.kind] = filter[b.dataset.kind] === b.dataset.name ? null : b.dataset.name;
+    drawChangelog(s);
+  }));
+  if (!commits.length) {
+    const why = filter.area && !every.some(c => (c.areas || []).includes(filter.area))
+      ? `No changes to ${filter.area} on GitHub yet${["Cut tab", "Scene board", "AI animation"].includes(filter.area) ? ": it lives in the Director's Cut artifact, not in the repo." : "."}`
+      : every.length ? "No change matches these filters." : (s.github?.error || "No commits yet.");
+    $("changelog").innerHTML = `<p class="empty">${esc(why)}</p>`;
+    return;
+  }
   const loc = s.local?.ok ? s.local : null;
   const missing = new Set((loc?.missing || []).map(c => c.sha));
   const days = new Map();
@@ -123,9 +162,10 @@ function drawChangelog(s) {
   }
   $("changelog").innerHTML = [...days.values()].map(list => `<div class="day"><h4>${esc(dayName(list[0].date))}</h4><ol>${list.map(c => {
     const here = loc && c.sha === loc.head.sha, miss = missing.has(c.sha);
+    const tags = (c.areas || []).map(a => `<span class="area">${esc(a)}</span>`).join("") || (c.merge ? "" : '<span class="area pending">sorting…</span>');
     return `<li class="${here ? "here" : ""} ${miss ? "missing" : ""}"><a class="sha" href="https://github.com/${esc(s.repo)}/commit/${c.sha}" target="_blank" rel="noopener">${short(c.sha)}</a>
       <div><div title="${esc(c.message)}">${esc(firstLine(c.message))}${here ? '<span class="here-tag">You are here</span>' : ""}${miss ? '<span class="miss-tag">Missing</span>' : ""}</div>
-      <div class="by">${esc(c.author)} · ${new Date(c.date).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</div></div></li>`;
+      <div class="by">${person(who(c))}${tags}<span class="time">${new Date(c.date).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span></div></div></li>`;
   }).join("")}</ol></div>`).join("") + (all.length > commits.length ? `<button class="ghost more" type="button">Show all ${all.length}</button>` : "");
   $("changelog").querySelector(".more")?.addEventListener("click", () => { showAll = true; drawChangelog(s); });
 }

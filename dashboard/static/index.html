@@ -9,6 +9,13 @@
 <body>
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true">P</span><div><h1>Porteurs</h1><p>Project dashboard</p></div></div>
+  <nav class="links" aria-label="Shortcuts">
+    <a href="https://porteur-534b7.web.app" target="_blank" rel="noopener">Live site</a>
+    <a href="https://porteur-534b7.web.app/lieux/" target="_blank" rel="noopener">Lieux</a>
+    <a href="https://console.firebase.google.com/project/porteur-534b7/firestore" target="_blank" rel="noopener">Database</a>
+    <a href="https://console.firebase.google.com/project/porteur-534b7/overview" target="_blank" rel="noopener">Firebase</a>
+    <a href="https://github.com/cedriclejeune/aspect" target="_blank" rel="noopener">GitHub</a>
+  </nav>
   <div class="checked"><span id="checked">Checking…</span><button id="refresh" class="ghost" type="button">Check now</button></div>
 </header>
 
@@ -20,7 +27,7 @@
   </section>
 
   <section class="card diagram-card" aria-labelledby="diagram-h">
-    <div class="card-head"><h3 id="diagram-h">How it fits together</h3>
+    <div class="card-head"><h3 id="diagram-h">How it fits together <span class="hint-inline">· click a block to see its changes</span></h3>
       <ul class="legend">
         <li><i class="sw sw-built"></i>Built</li><li><i class="sw sw-planned"></i>Planned</li>
         <li><i class="sw sw-new"></i>New on GitHub</li><li><i class="sw sw-old"></i>Out of date</li>
@@ -46,6 +53,7 @@
   <div class="grid">
     <section class="card" aria-labelledby="log-h">
       <div class="card-head"><h3 id="log-h">Changelog</h3><a id="repo-link" class="quiet" target="_blank" rel="noopener">GitHub</a></div>
+      <div id="log-filters"></div>
       <div id="changelog"><p class="empty">Loading…</p></div>
     </section>
     <div class="side">
