@@ -975,9 +975,9 @@ function drawnSea() {
 const BOBS = new Set(["boat", "ship", "carrack", "drakkar"]);
 function bobShips(t) {                       // ships ride the swell
   for (const it of L.items) { if (!BOBS.has(it.kind)) continue; const e = groups.get(it.id); if (!e) continue; const g = e.g;
-    const ph = (it.x * .17 + it.y * .05) + t * 1.1; g.position.y = (it.elev || 0) * .6 + .55 + .25 * Math.sin(ph); g.rotation.x = .025 * Math.sin(ph * .8 + 1); g.rotation.z = .018 * Math.sin(ph * 1.3); }
+    const ph = (it.x * .17 + it.y * .05) + t * 1.1; g.position.y = ((it.elev || 0) + groundFt(it.x, it.y)) * .6 + .55 + .25 * Math.sin(ph); g.rotation.x = .025 * Math.sin(ph * .8 + 1); g.rotation.z = .018 * Math.sin(ph * 1.3); }
 }
-function unbobShips() { for (const it of L.items) { if (!BOBS.has(it.kind)) continue; const e = groups.get(it.id); if (e) { e.g.position.y = (it.elev || 0) * .6; e.g.rotation.x = 0; e.g.rotation.z = 0; } } }
+function unbobShips() { for (const it of L.items) { if (!BOBS.has(it.kind)) continue; const e = groups.get(it.id); if (e) { e.g.position.y = ((it.elev || 0) + groundFt(it.x, it.y)) * .6; e.g.rotation.x = 0; e.g.rotation.z = 0; } } }
 /* ---------- atmosphere: mist, rain, lightning, snow, wind (L.atmo) ---------- */
 const ATM = { key: "", root: null, rain: null, snow: null, mist: [], flash: null, bolt: null, next: 0, until: 0, wind: 0 };
 const atmo = () => L.atmo || {};
