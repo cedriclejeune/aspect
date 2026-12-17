@@ -1578,7 +1578,9 @@ function simulateThrow() {
   for (const d of live) d.rest = null;
   for (let n = 0; n < 60 * 7; n++) {
     pworld.step(SIM_DT); t += SIM_DT;
-    if (t > .8) for (const d of live) { d.body.linearDamping = Math.min(.85, .05 + (t - .8) * .9); d.body.angularDamping = Math.min(.9, .08 + (t - .8) * 1.1); }   // the table's felt: past the first bounces, they slow down for good
+    // the table's felt: past the first bounces, a die that touches something slows down for good; in the air it flies freely
+    const touch = new Set(); for (const c of pworld.contacts) { touch.add(c.bi); touch.add(c.bj); }
+    for (const d of live) { const on = t > .8 && touch.has(d.body), k = on ? Math.min(1, (t - .8) * 1.2) : 0; d.body.linearDamping = .05 + k * .75; d.body.angularDamping = .08 + k * .8; }
     for (const d of live) if (d.body.position.y < -2 || d.body.position.x < -6 || d.body.position.x > L.w + 6 || d.body.position.z < -6 || d.body.position.z > L.h + 6) { d.body.position.set(clamp(d.body.position.x, 3, L.w - 3), 14, clamp(d.body.position.z, 3, L.h - 3)); d.body.velocity.set(0, -5, 0); }
     snap();
     // a die that has hardly moved for a quarter of a second has stopped, even if the contacts keep it trembling
