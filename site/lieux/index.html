@@ -986,13 +986,16 @@ async function rollSpec(spec) {
   if (ROLLING) { window.V3?.settle?.(); await new Promise(r => setTimeout(r, 0)); if (ROLLING) { toast(T("Les dés roulent encore.", "The dice are still rolling.")); return; } }   // a new throw ends the one still rolling
   ROLLING = true;
   const faces = spec.groups.flatMap(g => Array(g.n).fill(g.sides));
+  // the numbers are drawn first, then the 3D table throws dice that land on them: the same throw can play on every screen at once
+  const drawn = (() => { const a = new Uint32Array(faces.length); crypto.getRandomValues(a); return faces.map((s, i) => 1 + a[i] % s); })();
+  try { window.LieuxCombat?.shareDice?.(spec, faces, drawn); } catch (e) { console.warn("dés partagés", e); }
   let vals = null;
   try {
     // the table gets 15 seconds; past that (or if it fails) the numbers are drawn here, so the dice never stay stuck
-    if (window.V3?.on && V3.roll) vals = await Promise.race([V3.roll(faces, spec.who, spec.aim, spec.keep), new Promise(r => setTimeout(() => { window.V3?.settle?.(); r(null); }, 15000))]);
+    if (window.V3?.on && V3.roll) vals = await Promise.race([V3.roll(faces, spec.who, spec.aim, spec.keep, drawn), new Promise(r => setTimeout(() => { window.V3?.settle?.(); r(null); }, 15000))]);
     if (vals && vals.length !== faces.length) vals = null;
   } catch (e) { vals = null; }
-  if (!vals) { const a = new Uint32Array(faces.length); crypto.getRandomValues(a); vals = faces.map((s, i) => 1 + a[i] % s); }
+  if (!vals) vals = drawn;
   ROLLING = false;
   let i = 0, total = spec.mod || 0, nat = null;
   const parts = [];

@@ -1504,7 +1504,7 @@ function warmDice() {
   }).catch(e => { diceWarm = null; console.warn("dice warm-up", e); });
 }
 let rollSeq = 0;
-async function roll(sides, who, aim, keep) {
+async function roll(sides, who, aim, keep, want) {
   abandonRoll();
   const seq = ++rollSeq;
   await physics();
@@ -1561,6 +1561,13 @@ async function roll(sides, who, aim, keep) {
     if (!best || rec.score < best.score) best = rec;
     if (rec.score < 3) break;
   }
+  // des faces voulues (le même jet vu chez tous) : la face qui tombe en haut porte le nombre voulu — on échange les deux faces peintes
+  if (want) fresh.forEach((d, i) => {
+    const w = Math.round(+want[i]), a = best.vals[i];
+    if (!(w >= 1 && w <= d.sides) || w === a) return;
+    const m = d.mesh.material.slice(); [m[a - 1], m[w - 1]] = [m[w - 1], m[a - 1]]; d.mesh.material = m;
+    d.swap = [a, w]; best.vals[i] = w;
+  });
   for (const d of dice) { const f = best.final.get(d); if (f) setPose(d, f.p, f.q); d.body.sleep(); }
   diceT = 0; diceNudges = 0; DICE_PLAY = { rec: best, t: 0 };
   for (const d of fresh) d.mesh.visible = true;
@@ -1573,7 +1580,7 @@ function abandonRoll() {
   if (play) for (const d of dice) { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }   // played to the end at once: the dice already lie where the throw ends
   const done = diceDone; diceDone = null; if (!done) return;
   if (play) { kick(); done(play.rec.vals); return; }
-  let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(d => readDie(d).value); kick(); } } catch (e) { }
+  let vals = null; try { const live = dice.filter(d => !d.kept); if (live.length) { live.forEach(layFlat); vals = live.map(shownValue); kick(); } } catch (e) { }
   clearTimeout(diceClear); diceClear = setTimeout(clearDice, DICE_STAY);   // a cut-short throw leaves its dice too: they go like the others, not at the next throw
   done(vals);
 }
@@ -1583,6 +1590,8 @@ function readDie(d) {
   for (const f of d.sh.faces) { const n = f.n.clone().applyQuaternion(q), s = d.sides === 4 ? -n.y : n.y; if (s > bd) { bd = s; best = f; } }
   return { value: best.value, flat: bd };
 }
+// the number a die shows: its face, or the face painted there (a shared throw swaps two faces' paint)
+const shownValue = d => { const v = readDie(d).value; return d.swap ? (v === d.swap[0] ? d.swap[1] : v === d.swap[1] ? d.swap[0] : v) : v; };
 // the throw, run ahead of time: a frame every 1/60 s for each die, then the face each one shows
 const SIM_DT = 1 / 60;
 let DICE_PLAY = null;
@@ -1654,7 +1663,7 @@ function stepDice(dt) {
   const vals = DICE_PLAY.rec.vals; DICE_PLAY = null;
   for (const d of dice) { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); }
   const done = diceDone; diceDone = null;
-  showDiceTotal(dice.map(d => readDie(d).value));            // the label shows every die on the table, the kept ones first
+  showDiceTotal(dice.map(shownValue));            // the label shows every die on the table, the kept ones first
   done(vals);
   return false;
 }
@@ -1685,7 +1694,7 @@ function celTextures() {
   return celTex = { glow, star, twinkle };
 }
 function celebrate() {
-  const hits = dice.filter(d => d.sides === 20 && readDie(d).value === 20);
+  const hits = dice.filter(d => d.sides === 20 && shownValue(d) === 20);
   if (!hits.length) return false;
   endCelebration();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, tex = celTextures();
@@ -1823,7 +1832,7 @@ window.V3 = {
   calm() { sway.tx = sway.ty = 0; kick(); },
   kick() { kick(); },
   pick(x, y) { return this.on ? pick({ clientX: x, clientY: y }) : null; },
-  roll(sides, who, aim, keep) { return this.on ? roll(sides, who, aim, keep) : Promise.resolve(null); },   // keep: indices of the last throw's dice that stay on the table
+  roll(sides, who, aim, keep, want) { return this.on ? roll(sides, who, aim, keep, want) : Promise.resolve(null); },   // want: the faces to show (a throw shared with the table)   // keep: indices of the last throw's dice that stay on the table
   clearDice() { abandonRoll(); if (pworld) clearDice(); },
   settle() { abandonRoll(); },
   celebrate() { return this.on && pworld ? celebrate() : false; },

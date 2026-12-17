@@ -232,7 +232,7 @@
     const a = attacksOf(u)[i], t = etgt(u); if (!a || a.hit == null || !t) return false;
     const o = { n: a.name, kw: "", weapon: true, maxAdv: 3 }, adv = ADV || advice(u, o, t).adv; ADV = 0;
     const n = 1 + Math.abs(adv), keep = adv > 0 ? "high" : adv < 0 ? "low" : null, hid = !!HIDE[u.id];
-    const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return true;
+    const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack", hidden: hid }); if (!r) return true;
     const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v);
     if (inCombat()) TR.spend(u, 1);
     castFx(u, t, { n: a.name });
@@ -241,7 +241,7 @@
     shout(txt, hid ? null : r.total, hid ? null : r.nat); note(txt); changed(false);
     if (hit && a.dmg) {
       const p = parseDice(a.dmg), crit = r.nat === 20;
-      const r2 = await rollSpec({ label: `${a.name} : ${T("dégâts", "damage")}`, who: u, groups: p.groups.map(g => ({ ...g, n: g.n * (crit ? 2 : 1) })), mod: p.mod, kind: a.heal ? "free" : "damage" });
+      const r2 = await rollSpec({ label: `${a.name} : ${T("dégâts", "damage")}`, who: u, groups: p.groups.map(g => ({ ...g, n: g.n * (crit ? 2 : 1) })), mod: p.mod, kind: a.heal ? "free" : "damage", hidden: hid });
       if (r2 && !a.heal) { const dmg = Math.max(0, r2.total), tx = T(`${u.label} inflige ${dmg} dégâts à ${t.label}${crit ? " (critique)" : ""}`, `${u.label} deals ${dmg} damage to ${t.label}${crit ? " (critical)" : ""}`); hurt(t, dmg, tx); shout(tx, dmg); }
     }
     toast(hit ? T(`Touché ! (Défense ${d.v})`, `Hit! (Defense ${d.v})`) : T(`Raté (Défense ${d.v}).`, `Miss (Defense ${d.v}).`));
@@ -411,6 +411,7 @@
     if (g.k === "act" && L.tour) { TR.spend(u, +g.n || 1); note(T(`${u.label} attaque (une action)`, `${u.label} attacks (one action)`)); changed(false); }
     if (g.k === "dmg") { const t = byId(g.on); if (!t || !foes(u, t)) return; hurt(t, Math.max(0, Math.min(999, +g.n || 0)), String(g.txt || "").slice(0, 200)); }
     if (g.k === "ao") aoAnswer(u.id);
+    if (g.k === "dice" && L.tour) { const e = diceEntry(g, u); if (e) { L.tour.dice = [...(L.tour.dice || []), e].slice(-6); changed(false); } }
     if (g.k === "death" && u.state === "down" && !u.stable) { const nat = Math.max(1, Math.min(20, Math.round(+g.nat || 0))); if (nat) oDeath(u, nat); }
     if (g.k === "sfx") castFx(u, g.on ? byId(g.on) : null, { n: g.s, key: g.s === "*" ? "s-" : "" }, g.z, g.id);
     if (g.k === "fx") { const t = byId(g.on); if (t && isUnit(t) && g.n === "miss") { pop(t, "miss"); changed(false); } }
@@ -554,6 +555,7 @@
     const g = !RENDER_QUICK && document.getElementById("mapg"); if (g && inCombat()) g.insertAdjacentHTML("beforeend", pipsSVG());     // a quick redraw keeps the map and what was added to it
     if (g && ZONE) g.insertAdjacentHTML("beforeend", zoneSVG());
     if (inCombat()) showNew();
+    playDice();
     playFx();
     if (player()) for (const a of D().auth?.items || []) {
       if (!isUnit(a) || sideOf(a) !== "hero" || !D().mineUnit?.(a) || a.hp == null) continue;
@@ -857,5 +859,32 @@
   // visee.js : la cible choisie sur la carte pour la prochaine attaque de ce pion
   const aimAt = (by, on, key) => { if (byId(by) && byId(on)) TGT = { by, on, key, ao: null }; };
   const etgtSet = (by, on) => { ETGT[by] = on; };
-  window.LieuxCombat = { aimAt, etgtSet, pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+  /* ---------- les jets de chacun, vus par tous en temps réel : les mêmes dés 3D roulent sur chaque écran ----------
+     Le lanceur tire ses nombres d'abord (rollSpec), les envoie, puis sa table lance des dés qui tombent dessus ; les autres
+     tables rejouent un lancer qui tombe sur les mêmes faces. Un jet caché du MJ n'est pas partagé. */
+  const DSEEN = new Set();
+  const SIDES = new Set([4, 6, 8, 10, 12, 20]);
+  function diceEntry(g, u) {
+    const f = Array.isArray(g.f) ? g.f.slice(0, 12).map(Number) : [], v = Array.isArray(g.v) ? g.v.slice(0, 12).map(Number) : [];
+    if (!f.length || f.length !== v.length || !f.every((s, i) => SIDES.has(s) && v[i] >= 1 && v[i] <= s)) return null;
+    return { id: String(g.id || "").slice(0, 12) || Math.random().toString(36).slice(2, 9), by: u?.id || "", f, v, at: Date.now() };
+  }
+  function shareDice(spec, faces, vals) {
+    if (!inCombat() || spec?.hidden || spec?.keep?.length) return;
+    const u = spec?.who && isUnit(spec.who) ? spec.who : null;
+    const e = { id: Math.random().toString(36).slice(2, 9), by: u?.id || "", f: faces.slice(0, 12), v: vals.slice(0, 12), at: Date.now() };
+    DSEEN.add(e.id);
+    if (player()) { if (u && D().mineUnit?.(u)) send({ k: "dice", by: u.id, f: e.f, v: e.v, id: e.id }); return; }
+    if (L.tour) { L.tour.dice = [...(L.tour.dice || []), e].slice(-6); changed(false); }
+  }
+  // un jet d'un autre arrive : la table 3D le rejoue, si elle ne roule pas déjà les dés de cet écran
+  function playDice() {
+    for (const e of tour()?.dice || []) {
+      if (DSEEN.has(e.id)) continue; DSEEN.add(e.id);
+      if (Math.abs(Date.now() - e.at) > 8000 || typeof ROLLING !== "undefined" && ROLLING) continue;
+      if (window.V3?.on && V3.roll) V3.roll(e.f, byId(e.by) || null, null, null, e.v).catch(() => {});
+    }
+  }
+
+  window.LieuxCombat = { shareDice, aimAt, etgtSet, pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();
