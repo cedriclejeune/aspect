@@ -682,6 +682,8 @@ const climbFt = it => (it.elev || 0) + (it.zft ?? CLIMB_FT[it.kind] ?? HEIGHT_FT
 const canClimb = it => it.tags.includes("climb") || (!it.manual && KINDS[it.kind].tags.includes("climb"));
 // a floor you stand on whatever its tags: a figure on a wooden quay stands on its planks, not on the water beneath
 const FLOORS = new Set(["quay"]);
+// a cell whose centre falls just off the planks (a hexagon row half on the deck): the figure's base is mostly on it, so it stands on it
+const onFloorEdge = (it, x, y) => inside({ ...it, w: it.w + 4, h: it.h + 4 }, x, y);
 
 /* ---------- cells and moves ---------- */
 function cellNear(x, y) {
@@ -714,7 +716,7 @@ function terrain(c) {
   const f = cellInfo(L, c.cx, c.cy), g = groundFt(c.cx, c.cy);
   let top = null, z = g, block = null, easy = rampOf(L, ...hexQR(c.cx, c.cy)) ? "ramp" : null;
   for (const it of L.items) {
-    if (isUnit(it) || !inside(it, c.cx, c.cy)) continue;
+    if (isUnit(it) || !(inside(it, c.cx, c.cy) || FLOORS.has(it.kind) && onFloorEdge(it, c.cx, c.cy))) continue;
     if (it.kind === "stairs" || it.kind === "ladder") easy = easy || it.kind;
     if (htFt(it) && (canClimb(it) || FLOORS.has(it.kind))) { const h = itemGround(it) + climbFt(it); if (h > z) { z = h; top = it; } }
     else if (it.tags.includes("blocks") && !block) block = it;
