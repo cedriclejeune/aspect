@@ -262,6 +262,15 @@
     const pill = (txt, c) => `<span class="pj-pill ${c}">${txt}</span>`;
     const sub = [p.voc, p.joueur].filter(Boolean).map(esc).join(" · ");
     const img = p.portrait ? `<img class="pj-ph" src="../${esc(p.portrait)}" alt="">` : `<span class="pj-ph none">${esc((p.nom || "?")[0])}</span>`;
+    // le Porteur d'un autre joueur, que ce compte ne peut pas ouvrir : sa vue publique seulement (comme dans le manuel)
+    if (p.kind === "pub") {
+      let h = `<div class="pj-head" data-drag="1">${img}<div class="pj-id"><span class="pj-ey">${T("Porteur", "Bearer")}</span><b class="pj-nm">${esc(p.nom)}</b>${sub ? `<span class="pj-sub">${sub}</span>` : ""}</div><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="pj-body">`;
+      h += `<div class="pj-hp"><div class="pj-hpn">${pill(T(COND[cond][0], COND[cond][1]), COND[cond][2])}</div><div class="pj-spd" title="${T("Vitesse", "Speed")}"><img src="symbols/spd.svg" alt="${T("Vitesse", "Speed")}">${len(p.spd)}</div></div>`;
+      if (p.porte?.length) h += `<h4 class="pj-sec">${T("Équipement porté", "Worn gear")}</h4><p class="pj-gear">${p.porte.map(n => `<span>${esc(n)}</span>`).join("")}</p>`;
+      h += `<h4 class="pj-sec">${T("Blessures", "Wounds")} · ${p.blessures.length}</h4>` + (p.blessures.length ? `<p class="pj-wounds">${p.blessures.map(w => `<span>${esc(w)}</span>`).join("")}</p>` : `<p class="pj-none">${T("Aucune.", "None.")}</p>`);
+      h += `<p class="pj-pub">${T("Vue publique : ce que la table voit de ce Porteur. Sa fiche complète n'est visible que par son joueur et le MJ.", "Public view: what the table sees of this Bearer. The full sheet is only visible to its player and the GM.")}</p>`;
+      return h + `</div>`;
+    }
     const opts = p.des?.opts || [], O = k => opts.find(o => o.kind === k.kind && o.ab === k.ab);
     let o = `<div class="pj-head" data-drag="1">${img}<div class="pj-id"><span class="pj-ey">${T("Porteur", "Bearer")}</span><b class="pj-nm">${esc(p.nom)}</b>${sub ? `<span class="pj-sub">${sub}</span>` : ""}</div><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="pj-body">`;
     o += `<div class="pj-hp"><div class="pj-hpn"><img src="symbols/hp.svg" alt=""><label><span class="sr">${T("Points de vie", "Hit points")}</span><input id="sel-hp" type="number" min="0" value="${cur}"></label><small>/ ${max}</small>${p.pv.temp ? pill("+" + p.pv.temp + T(" temp.", " temp."), "on") : ""}${pill(T(COND[cond][0], COND[cond][1]), COND[cond][2])}</div>
@@ -365,6 +374,7 @@
   .sheet.pj .pj-note{margin:12px 0 0;font-size:.78rem;font-style:italic;color:#9fb9c4}.sheet.pj .pj-note a{color:#e3953f;white-space:nowrap}
   .sheet.pj .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .sheet.pj .pj-rr.on,.sheet.pj .pj-arow.on{border-color:#e3953f;box-shadow:0 0 0 1px rgba(227,149,63,.4)}
+  .sheet.pj .pj-gear{display:flex;flex-wrap:wrap;gap:5px;margin:0}.sheet.pj .pj-gear span{border:1px solid #24333d;color:#cfd6d2;border-radius:999px;padding:0 9px;font-size:.85rem}
   .sheet.pj .pj-pub{margin:10px 0 0;padding:7px 9px;border:1px dashed #b5564a;border-radius:9px;font-size:.8rem;color:#e0a39a;line-height:1.35}
   .sheet.pj .pj-roll{margin:12px 0 4px;background:#0e1519;border:1px solid #e3953f;border-radius:12px;padding:9px 10px 10px;box-shadow:0 0 18px rgba(227,149,63,.12)}
   .sheet.pj .pj-rh{display:flex;align-items:baseline;gap:8px;padding-right:26px;position:relative}

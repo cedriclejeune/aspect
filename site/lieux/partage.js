@@ -260,7 +260,10 @@
   // la carte d'un pion s'ouvre à droite si c'est le sien (joueur : son pion ; MJ : son propre Porteur s'il est sur la carte), à gauche sinon
   // sans Porteur à soi reconnu sur la carte : le premier héros ouvert prend la droite, les autres s'ouvrent à gauche à côté de lui
   const firstHero = it => sideOf(it) === "hero" && (!CARDS.R || CARDS.R.id === it.id || !L.items.some(i => i.id === CARDS.R.id && sideOf(i) === "hero"));
-  D.myCard = it => { try { return asPlayer() ? !!myUnit(it) : ownAny() ? ownHero(it) : firstHero(it); } catch (e) { return firstHero(it); } };
+  // le sien : le pion dont le Porteur est dans son propre manuel (ou, en direct, le pion que le MJ lui a donné)
+  const ownPJ = it => window.LieuxPJ?.pjOf?.(it)?.kind === "local";
+  const anyOwn = () => L.items.some(i => isUnit(i) && sideOf(i) === "hero" && ownPJ(i));
+  D.myCard = it => { try { return ownPJ(it) || (asPlayer() ? !!myUnit(it) : !anyOwn() && firstHero(it)); } catch (e) { return firstHero(it); } };
   D.react = iid => {
     const a = D.auth?.items.find(i => i.id === iid);
     if (D.role !== "joueur" || !myUnit(a) || !locked() || D.auth.tour.react?.[iid] || reacting(iid)) return;

@@ -903,7 +903,8 @@ function lieuxExport() {
         ardeur: pool.ardeur ? [Math.max(0, pool.ardeur - num(p.ardeur.depense)), pool.ardeur] : null,
         morts: { ok: p.morts.ok || 0, ko: p.morts.ko || 0 },
         blessures: (p.blessures || []).map(w => (G.byId[w] || G.cards.find(c => c.n === w || c.id === w) || {}).n || w), maj: p.maj || "",
-        des: lieuxDice(p, t) };
+        porte: (() => { try { return equipped(p).map(c => c.n).filter(Boolean); } catch (e) { return []; } })(),
+        des: s.kind === "pub" ? null : lieuxDice(p, t) };
     });
     const txt = JSON.stringify({ lang: LANG, at: Date.now(), pj: out });
     if (localStorage.getItem(LIEUX_PJ)?.replace(/"at":\d+,/, "") !== txt.replace(/"at":\d+,/, "")) localStorage.setItem(LIEUX_PJ, txt);
