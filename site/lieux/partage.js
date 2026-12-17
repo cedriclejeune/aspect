@@ -257,8 +257,10 @@
   const reacting = iid => !!D.reac && D.reac.iid === iid && D.reac.key === TR.key(D.auth?.tour);
   const canMove = a => myUnit(a) && (!locked() || reacting(a.id));
   D.reacting = reacting; D.mineUnit = it => !!myUnit(it);
-  // la carte d'un pion s'ouvre à droite si c'est le sien (joueur : son pion ; MJ : son propre Porteur s'il est sur la carte, sinon les héros), à gauche sinon
-  D.myCard = it => { try { return asPlayer() ? !!myUnit(it) : sideOf(it) === "hero" && (!ownAny() || ownHero(it)); } catch (e) { return sideOf(it) === "hero"; } };
+  // la carte d'un pion s'ouvre à droite si c'est le sien (joueur : son pion ; MJ : son propre Porteur s'il est sur la carte), à gauche sinon
+  // sans Porteur à soi reconnu sur la carte : le premier héros ouvert prend la droite, les autres s'ouvrent à gauche à côté de lui
+  const firstHero = it => sideOf(it) === "hero" && (!CARDS.R || CARDS.R.id === it.id || !L.items.some(i => i.id === CARDS.R.id && sideOf(i) === "hero"));
+  D.myCard = it => { try { return asPlayer() ? !!myUnit(it) : ownAny() ? ownHero(it) : firstHero(it); } catch (e) { return firstHero(it); } };
   D.react = iid => {
     const a = D.auth?.items.find(i => i.id === iid);
     if (D.role !== "joueur" || !myUnit(a) || !locked() || D.auth.tour.react?.[iid] || reacting(iid)) return;
