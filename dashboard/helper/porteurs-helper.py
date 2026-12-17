@@ -177,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if sys.stderr is None:  # pythonw has no console: keep errors in a file so a stop can be explained
+        sys.stderr = open(HERE / "porteurs-helper.log", "a", encoding="utf-8", buffering=1)
     Handler.cfg = load_config()
     print(f"Porteurs helper for {Handler.cfg['repo']} on port {Handler.cfg['port']}", file=sys.stderr)
     print(f"Token for the dashboard: {Handler.cfg['token']}", file=sys.stderr)

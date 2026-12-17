@@ -19,6 +19,7 @@ site/changed.txt
 
 # Tableau de bord : jeton du helper du PC
 dashboard/helper/porteurs-helper.json
+dashboard/helper/porteurs-helper.log
 
 # Sauvegardes locales des données Firestore avant une modification à la main
 .sauvegardes/
