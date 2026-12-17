@@ -77,7 +77,9 @@ function init() {
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = .08;
-  controls.zoomSpeed = .35;      // un cran de molette : un petit pas de zoom (1 par défaut, trop grand)
+  // la molette : notre propre zoom, proportionnel à la distance réellement défilée (OrbitControls fait un pas fixe à chaque
+  // événement, et Firefox en envoie beaucoup par cran : le zoom sautait)
+  controls.enableZoom = false;
   controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: null, TWO: null };      // fingers are handled by the touch layer in index.html: one finger moves things, two move, turn and zoom the map
   controls.minPolarAngle = .12; controls.maxPolarAngle = 1.2;
@@ -88,6 +90,12 @@ function init() {
 
   const cv = renderer.domElement;
   cv.style.touchAction = "none";
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), k = Math.exp(Math.max(-120, Math.min(120, px)) * WHEEL_ZOOM);
+    const off = camera.position.clone().sub(controls.target), d = Math.max(controls.minDistance, Math.min(controls.maxDistance, off.length() * k));
+    camera.position.copy(controls.target).add(off.setLength(d)); controls.update(); kick();
+  }, { passive: false });
   cv.addEventListener("pointerdown", down);
   cv.addEventListener("pointermove", move);
   cv.addEventListener("pointerup", up);
@@ -1140,6 +1148,7 @@ function release(res) {
 function dispose(g) { g.traverse(o => { if (o.geometry) release(o.geometry); if (o.material) [].concat(o.material).forEach(release); if (o.customDepthMaterial) release(o.customDepthMaterial); }); }
 
 /* ---------- pointer: left edits, right turns the view, wheel zooms ---------- */
+const WHEEL_ZOOM = .0004;     // zoom par pixel de molette : un cran (≈ 50 à 100 px) rapproche de 2 à 4 %
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function aim(e) {
   const r = renderer.domElement.getBoundingClientRect();
