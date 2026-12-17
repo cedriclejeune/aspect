@@ -857,11 +857,16 @@ const HOUSES2 = {
     K.box(L, s1 * 2, D, 0, s0 + s1, 0, r() < .5 ? WC.plaster : "#e3d3a8");
     for (const y of [s0, s0 + s1]) K.box(L + .2, .35, D + .2, 0, y, 0, WC.beam);
     for (const s of [-1, 1]) K.box(.5, top, .5, L / 2 - .1, top / 2, s * (D / 2 - .1), PAL.stone[2]);
-    X.gableRoof(L + 1, D, top - .1, rh, pick(WC.tile, r), .8); X.gableFill(L, D - .4, top - .1, rh - .4, WC.plaster);
-    X.timber("x+", -D / 2 + .3, D / 2 - .3, top, top + rh * .45, { step: 2.2 });
+    const plaster = r() < .5 ? WC.plaster : "#e3d3a8";
+    X.gableRoof(L + 1, D, top - .1, rh, pick(WC.tile, r), .8); X.gableFill(L + 1.02, D - .4, top - .1, rh - .4, plaster);   // the plastered gables come out to the roof's ends
+    { // half-timbering in the street gable, cut to the triangle under the roof so nothing pokes through the slopes
+      const gl = L + 1.06, hw = (D - .4) / 2 - .25, gh = rh - .7, yt = top - .1, hAt = u => gh * (1 - Math.abs(u) / hw), wAt = y => hw * (1 - (y - yt) / gh);
+      for (let u = -hw + .4; u <= hw - .2; u += 2.2) { const h = hAt(u) - .2; if (h > .4) X.onFace(K, "x+", u, yt + h / 2, .3, h, .2, .04, WC.beam, gl); }
+      for (const y of [yt + .15, yt + gh * .45]) { const w = wAt(y + .15) * 2 - .3; if (w > .6) X.onFace(K, "x+", 0, y, w, .26, .2, .04, WC.beam, gl); }
+    }
     X.door("x+", -D * .22, 2.4, 3.8); X.win("x+", D * .2, s0 * .55, 2.6, 2, { spot: 1 });
     for (const y of [s0 + s1 * .55, s0 + s1 * 1.55]) for (const u of [-D * .28, 0, D * .28]) X.win("x+", u, y, 1.4, 1.8);
-    X.win("x+", 0, top + rh * .3, 1.2, 1.2);
+    X.win("x+", 0, top + rh * .3, 1.2, 1.2, { l: L + 1.06 });
     for (const y of [s0 + s1 * .55, s0 + s1 * 1.55]) for (const u of [-L * .28, L * .1]) { X.win("z+", u, y, 1.4, 1.6); X.win("z-", u, y, 1.4, 1.6); }
     for (const u of [-L * .2, L * .15]) { const dz = D * .2; K.box(2.2, 2, 2.2, u, top + rh * .25, dz + .5, WC.plaster); X.gableRoof(2.6, 2.4, top + rh * .25 + 1, 1.2, pick(WC.tile, r), .3, u, dz + .5); G.box(1.1, 1, .04, u, top + rh * .25, dz + 1.63, "#ffc56e"); K.box(1.2, 1.1, .1, u, top + rh * .25, dz + 1.6, "#2e2a28"); }
     chimney(K, -L * .3, -D * .25, top, H + 1.8, 1.6); chimney(K, L * .25, D * .25, top, H + 1.2, 1.4);
