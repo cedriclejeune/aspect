@@ -124,7 +124,7 @@
     if (o.kind === "eff" && o.uses) notes.push(`<span class="${o.uses.left ? "on" : "off"}">${o.uses.left ? T(`une utilisation sera cochée (reste ${o.uses.left}/${o.uses.max})`, `one use will be ticked (${o.uses.left}/${o.uses.max} left)`) : T("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`);
     if (notes.length) h += `<div class="pj-fx">${notes.join("")}</div>`;
     if (J.step !== "dmg" && J.step !== "done") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
-    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code><button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? (o.dmg.length ? T("Attaquer (toucher + dégâts)", "Attack (hit + damage)") : T("Lancer l'attaque", "Roll attack")) : T("Lancer", "Roll")}</button></div>`;
+    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code>${J.step === "dmg" && J.hitRes ? `<button class="pj-roll-b miss" data-jmiss="1" title="${T("Le MJ annonce un raté : pas de dégâts", "The DM calls a miss: no damage")}">${T("Raté", "Miss")}</button>` : ""}<button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.hitRes ? (J.crit ? T(`Touché : dégâts ×${critX(o)}`, `Hit: damage ×${critX(o)}`) : T("Touché : dégâts", "Hit: damage")) : J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
     if (J.hitRes && J.res !== J.hitRes) h += `<div class="pj-res ${J.hitRes.tone || ""}"><b>${J.hitRes.total}</b><span>${esc(J.hitRes.verdict)}</span></div>`;
     if (J.res) h += `<div class="pj-res ${J.res.tone || ""}"><b>${J.res.total}</b><span>${esc(J.res.verdict)}</span>${J.res.notes?.length ? `<small>${J.res.notes.map(esc).join(" · ")}</small>` : ""}</div>`;
     if (J.res?.rr?.length) h += `<div class="pj-rrl">${J.res.rr.map(r => `<button data-jrr="${r.k}"${r.off ? " disabled" : ""}>↻ ${esc(r.t)}</button>`).join("")}</div>`;
@@ -175,7 +175,7 @@
       R.rr = rerolls(p, o, R); J.res = R; J.use = { ...J.use, visee: false, pointFaible: false };
       if (J.tgt) { window.LieuxCombat?.attacked(u, o, R, J); if (R.hit === false) J.step = "done"; }
       J.hitRes = null;
-      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; J.hitRes = R; renderSheet(); return go(u); }   // l'attaque et ses dégâts vont ensemble
+      if (o.kind === "atk" && o.dmg.length && R.nat !== 1 && R.hit !== false) { J.crit = R.nat === 20; J.step = "dmg"; J.hitRes = R; }   // les dégâts attendent : le MJ dit d'abord si ça touche
       renderSheet(); return;
     }
     // dégâts ou effet
@@ -224,7 +224,7 @@
     const N = d20Result(p, o, { ...R, nat, vals: nv, notes: [...R.notes, `${note} : ${onlyKept ? `1 → ${r.vals[0]}` : `${R.vals.join(", ")} → ${nv.join(", ")}`}`], [{ chance: "usedChance", expertise: "usedExpertise", twist: "usedTwist" }[k]]: true });
     N.rr = rerolls(p, o, N); J.res = N;
     if (J.tgt) window.LieuxCombat?.attacked(u, o, N, J);
-    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; J.hitRes = N; renderSheet(); return go(u); } }
+    if (o.kind === "atk" && o.dmg.length) { if (nat === 1 || N.hit === false) J.step = J.tgt ? "done" : "atk"; else { J.crit = nat === 20; J.step = "dmg"; J.hitRes = N; } }
     renderSheet();
   }
 
@@ -241,6 +241,7 @@
     else if (d.juse) J.use = { ...J.use, [d.juse]: !J.use[d.juse] };
     else if (d.jrel) J.reliable = !J.reliable;
     else if (d.jgo) { go(u); return true; }
+    else if (d.jmiss) { if (J.step !== "dmg" || ROLLING) return true; J.res = { ...J.hitRes, verdict: T("Raté, d'après le MJ : pas de dégâts.", "Miss, per the DM: no damage."), tone: "fumble", rr: [] }; J.hitRes = null; J.crit = false; J.use = {}; if (J.tgt) { J.tgt = null; J.step = "done"; } else J.step = "atk"; }
     else if (d.jrr) { reroll(u, d.jrr); return true; }
     else return oClick(e, u);
     renderSheet(); return true;
@@ -387,6 +388,7 @@
   .sheet.pj .pj-go code{flex:1;font:600 .95rem Alegreya,Georgia,serif;color:#f4ecdc}
   .sheet.pj .pj-roll-b{border:1px solid #e3953f;background:#e3953f;color:#1b120a;border-radius:999px;padding:7px 14px;font:700 .76rem Cinzel,serif;letter-spacing:.06em;cursor:pointer}
   .sheet.pj .pj-roll-b.dmg{background:#7fa889;border-color:#7fa889}
+  .sheet.pj .pj-roll-b.miss{background:transparent;color:#e7a79a;border-color:#a8584a}
   .sheet.pj .pj-res{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;margin-top:9px;padding-top:8px;border-top:1px solid #24333d}
   .sheet.pj .pj-res b{grid-row:1/3;font:700 1.9rem/1 Cinzel,serif;color:#f4ecdc}.sheet.pj .pj-res span{font-size:.86rem;color:#cfd6d2}.sheet.pj .pj-res small{font-size:.76rem;color:#9fb9c4}
   .sheet.pj .pj-res.crit b{color:#e3953f}.sheet.pj .pj-res.fumble b{color:#e0a39a}

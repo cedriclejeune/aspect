@@ -167,9 +167,25 @@
     const r = await rollSpec({ label: a.name + T(" : toucher", ": to hit"), who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return;
     const J = {}, res = attacked(u, o, { nat: r.nat, total: r.total }, J);
     if (!res?.hit || !a.dmg) { TGT = null; renderSheet(); toast(res?.hit ? T("Touché !", "Hit!") : T("Raté.", "Miss.")); return; }
-    const p = parseDice(a.dmg), crit = r.nat === 20;
+    const crit = r.nat === 20;
+    // un joueur attend le MJ : ses dégâts partent du bouton Dégâts de la carte, une fois le coup confirmé
+    if (player()) { PEND = { by: u.id, on: t.id, i, crit }; renderSheet(); toast(T("Le MJ dit si ça touche ; si oui, lance les Dégâts sur ta carte.", "The DM says whether it hits; if so, roll Damage on your sheet.")); return; }
+    return basicDmg(u, o, a, crit);
+  }
+  let PEND = null;          // { by, on, i, crit } : des dégâts en attente du verdict du MJ
+  async function basicDmg(u, o, a, crit) {
+    const p = parseDice(a.dmg);
     const r2 = await rollSpec({ label: a.name + T(" : dégâts", ": damage"), who: u, groups: p.groups.map(g => ({ ...g, n: g.n * (crit ? 2 : 1) })), mod: p.mod, kind: "damage" }); if (!r2) return;
     damaged(u, o, Math.max(0, r2.total), crit); renderSheet();
+  }
+
+  // le bouton Dégâts d'une carte sans fiche : s'il y a des dégâts en attente pour cette attaque, ils vont à la cible
+  function pendingDmg(u, i) {
+    if (!PEND || PEND.by !== u.id || PEND.i !== i) return false;
+    const a = attacksOf(u)[i], t = byId(PEND.on), crit = PEND.crit; PEND = null;
+    if (!a?.dmg || !t || t.state === "dead") return false;
+    TGT = { by: u.id, on: t.id, key: "b" + i };
+    basicDmg(u, { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 2 }, a, crit); return true;
   }
 
   /* ---------- la carte d'une cible : un ennemi vu par celui qui l'attaque ---------- */
@@ -721,5 +737,5 @@
     map.addEventListener("pointerdown", e => { if (!ZONE || ZONE.placed || ZONE.res) return; e.stopPropagation(); e.preventDefault(); ZONE.pt = svgPoint(e); ZONE.hits = zoneTargets(ZONE); ZONE.placed = true; drawZ(); render(); }, true);
   }
 
-  window.LieuxCombat = { begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
+  window.LieuxCombat = { pendingDmg, begin, pop, autoTarget, note, target, judge, attacked, damaged, advice, canAct, rangeOf, defense, onGeste, moved, health, journal: () => JRN };
 })();
