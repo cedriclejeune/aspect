@@ -20,7 +20,7 @@
   const tour = () => (player() ? D().auth?.tour : L?.tour) || null;
   const inCombat = () => !!tour()?.log?.length;
   const byId = id => L.items.find(i => i.id === id);
-  const foes = (a, b) => isUnit(a) && isUnit(b) && sideOf(a) !== sideOf(b);
+  const foes = (a, b) => isUnit(a) && isUnit(b) && isFoe(a, b);
   const M = ft => LANG === "en" ? ft : ft * .4;            // pieds de la carte → unités des cartes de jeu (m en français, ft en anglais)
   const out = (u, t = tour()) => t ? TR.left(u, t) : 2;
 

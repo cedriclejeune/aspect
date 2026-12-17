@@ -762,7 +762,7 @@ function stateTex(u) {
 const figH = d => d.figH || (d.big ? 9.2 : 6.6);   // figH: a set height in scene units (1 m = 1.5)
 function standee(u, cov) {
   const d = KINDS[u.kind], g = new THREE.Group(); g.userData.id = u.id; g.userData.unit = 1;
-  const col = d.unit === "hero" ? "#3f6f8f" : "#a8432f";
+  const col = d.unit === "hero" ? "#3f6f8f" : d.unit === "npc" ? "#b08a2e" : "#a8432f";
   const base = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.3, .45, 32), new THREE.MeshStandardMaterial({ color: "#3a3029", roughness: .85 }));
   base.position.y = .22; base.castShadow = true; base.receiveShadow = true; g.add(base);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, .17, 8, 40), new THREE.MeshStandardMaterial({ color: col, roughness: .6 }));

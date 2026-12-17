@@ -53,6 +53,8 @@ header{max-width:none}
 .lib details[open]>summary::before{content:"\25BE  "}
 .lib input[type=search]{width:100%;background:var(--nuit);border:1px solid var(--roche);border-radius:8px;padding:6px 10px}
 .lib .grp{display:grid;gap:3px;margin:2px 0 6px}
+.lib .subs{display:grid;gap:2px;margin:0 0 6px 10px;padding-left:6px;border-left:1px solid var(--roche)}
+.lib details.sub>summary{font-size:.72rem;letter-spacing:.1em;color:var(--givre)}
 .lib .row{display:flex;align-items:center;gap:4px}
 .lib .pick{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:1px solid transparent;border-radius:8px;padding:3px 6px;cursor:grab;text-align:left;font-size:.88rem;color:var(--parchemin)}
 .lib .pick:hover{background:var(--nuit)}
@@ -161,7 +163,7 @@ textarea{min-height:92px;resize:vertical}
 /* the dice card, in the manual's style: parchment, ink border, gold band (red for a foe), Cinzel headings */
 .sheet{position:fixed;z-index:37;width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:#fbf6e9;color:#2b1d12;border:2px solid #2b1d12;border-radius:9px;box-shadow:0 14px 40px rgba(0,0,0,.55);font-family:'EB Garamond',Georgia,serif;font-size:17px;line-height:1.3}
 .sheet .sh-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:10px;background:#b07d2b;color:#fbf6e9;padding:8px 40px 8px 14px;border-radius:7px 7px 0 0;cursor:move;user-select:none;touch-action:none}
-.sheet.enemy .sh-head{background:#8a1c1c}
+.sheet.enemy .sh-head{background:#8a1c1c}.sheet.npc .sh-head{background:#7a6220}
 .sheet .sh-name{font-family:Cinzel,serif;font-weight:700;font-size:1.2rem;letter-spacing:.05em}
 .sheet .sh-kw{font-style:italic;font-size:.92rem;opacity:.9}
 .sheet .sh-x{position:absolute;right:8px;top:6px;width:28px;height:28px;border-radius:50%;border:1.5px solid #fbf6e9;background:transparent;color:#fbf6e9;font-size:1.1rem;line-height:1;cursor:pointer}
@@ -646,6 +648,13 @@ const kindName = k => T(KINDS[k].fr, KINDS[k].en);
 const FIGS = {
   h_hilda: ["Hilda", "Hilda", 30, .626], h_farreacher: ["Far Reacher", "Far Reacher", 30, .862], h_kramus: ["Kramus", "Kramus", 30, .644],
   h_zoub: ["Zoub", "Zoub", 30, .695], h_chadbjorn: ["Chadbjorn", "Chadbjorn", 30, .612],
+  // the campaign's NPCs, from Cédric's ink portraits: neutral, neither heroes nor foes
+  n_aelweth: ["Aelweth", "Aelweth", 30, .577], n_akkar: ["Akkar", "Akkar", 30, .487], n_asta: ["Asta", "Asta", 30, .623],
+  n_clitaria: ["Clitaria", "Clitaria", 30, .533], n_clitariavraie: ["Clitaria (vraie forme)", "Clitaria (true form)", 30, .688],
+  n_corbeau: ["Corbeau (Kraka)", "Raven (Kraka)", 30, .565], n_fauxorphelins: ["Faux orphelins", "False orphans", 30, .929],
+  n_loupdeclitaria: ["Loup de Clitaria", "Clitaria's wolf", 40, .653], n_marchandnain: ["Marchand nain", "Dwarf merchant", 25, .82],
+  n_meredesorphelins: ["Mère des orphelins", "Mother of the orphans", 30, .565], n_ormr: ["Ormr", "Ormr", 30, .479],
+  n_toofig: ["Toofig", "Toofig", 30, .523], n_ulfar: ["Ulfar le skalde", "Ulfar the skald", 30, .517],
   e_goblin: ["Gobelin", "Goblin", 30, .737], e_kobold: ["Kobold", "Kobold", 30, .726], e_bandit: ["Bandit", "Bandit", 30, .683],
   e_banditarcher: ["Archer bandit", "Bandit archer", 30, .617], e_banditcaptain: ["Chef bandit", "Bandit captain", 30, .629],
   e_guard: ["Garde", "Guard", 30, .634], e_cultist: ["Cultiste", "Cultist", 30, .631], e_mage: ["Mage", "Mage", 30, .802],
@@ -657,12 +666,13 @@ const FIGS = {
   e_kraken: ["Kraken", "Kraken", 60, .802, "big"], e_krakententacle: ["Tentacule de kraken", "Kraken Tentacle", 0, .673, "big"],
 };
 for (const [k, [fr, en, spd, asp, x]] of Object.entries(FIGS)) KINDS[k] = {
-  fr, en, w: 5, h: 5, shape: "ellipse", tags: [], z: 9, fixed: 1, unit: k[0] === "h" ? "hero" : "enemy", spd, asp, climbs: x === "climb", big: x === "big",
-  words: norm(fr + " " + en) + (k[0] === "h" ? " heros hero pion figurine" : " ennemi enemy monstre monster pion figurine"),
+  fr, en, w: 5, h: 5, shape: "ellipse", tags: [], z: 9, fixed: 1, unit: k[0] === "h" ? "hero" : k[0] === "n" ? "npc" : "enemy", spd, asp, climbs: x === "climb", big: x === "big",
+  words: norm(fr + " " + en) + (k[0] === "h" ? " heros hero pion figurine" : k[0] === "n" ? " pnj npc personnage pion figurine" : " ennemi enemy monstre monster pion figurine"),
 };
 KINDS.e_kraken.figH = 45; KINDS.e_krakententacle.figH = 30;     // standees at true scale: 30 m and 20 m (1 m = 2.5 ft, drawn at 0.6)
 const isUnit = it => !!KINDS[it?.kind]?.unit;
 const sideOf = it => KINDS[it.kind].unit;
+const isFoe = (a, b) => sideOf(a) !== sideOf(b) && sideOf(a) !== "npc" && sideOf(b) !== "npc";   // NPCs are nobody's foe until the GM says so
 const speedOf = u => u.speed ?? KINDS[u.kind].spd;
 // what a figure is doing: standing, Prone (P 6.4, 8), Unconscious and making death saves (P 7.4), or dead
 const STATES = { up: ["Debout", "Standing"], prone: ["À terre", "Prone"], down: ["Inconscient", "Unconscious"], dead: ["Mort", "Dead"] };
@@ -746,7 +756,7 @@ function stepCost(ta, tb, a, b, u) {
   let over = 0;
   for (const it of crossing(a, b)) { if (!climbsOver(it)) return Infinity; over = Math.max(over, Math.max(0, itemGround(it) + climbFt(it) - Math.max(ta.z, tb.z)) * 2); }
   const occ = occupant(b, u);
-  if (occ && sideOf(occ) !== sideOf(u)) return Infinity;
+  if (occ && isFoe(occ, u)) return Infinity;
   let c = 5;
   if (tb.f.has("difficult") || occ) c += 5;
   if (tb.f.has("swim") && !tb.top) c += 5;
@@ -808,7 +818,7 @@ function coverOf(u) {
   return COVER.of.get(u.id);
 }
 function coverNow(u) {
-  const foes = L.items.filter(o => isUnit(o) && sideOf(o) !== sideOf(u) && fighting(o));
+  const foes = L.items.filter(o => isUnit(o) && isFoe(o, u) && fighting(o));
   if (!foes.length) return null;
   const mine = onTopOf(u), relief = RELIEF_ON();
   const covers = L.items.filter(it => !isUnit(it) && it !== mine && (it.tags.includes("full") || it.tags.includes("cover") || it.tags.includes("blocks")));
@@ -896,7 +906,7 @@ function askObstacle(u, plan, x, y) {
 
 /* ---------- drawing figures on the flat map ---------- */
 function tokenSVG(u) {
-  const d = KINDS[u.kind], r = 2.3 * S, col = d.unit === "hero" ? "#3f6f8f" : "#a8432f", cid = "tk-" + u.id, cov = u.id === "t1" ? null : coverOf(u);
+  const d = KINDS[u.kind], r = 2.3 * S, col = d.unit === "hero" ? "#3f6f8f" : d.unit === "npc" ? "#b08a2e" : "#a8432f", cid = "tk-" + u.id, cov = u.id === "t1" ? null : coverOf(u);
   return `<clipPath id="${cid}"><circle r="${r - 3}"/></clipPath><circle r="${r}" fill="#f6efde" stroke="${col}" stroke-width="5"/>` +
     `<g clip-path="url(#${cid})"><image href="figs/${u.kind}.webp" x="${-r}" y="${-r + 3}" width="${2 * r}" height="${2.7 * r}" preserveAspectRatio="xMidYMin slice"${fallen(u) ? ' transform="rotate(90)"' : ""}${u.hidden || u.state === "dead" ? ' opacity=".4"' : ""}${u.state === "dead" ? ' filter="url(#f-grey)"' : ""}/></g>` +
     (u.state === "dead" ? `<path d="M${-r * .55},${-r * .55}L${r * .55},${r * .55}M${r * .55},${-r * .55}L${-r * .55},${r * .55}" stroke="${ink}" stroke-width="4" stroke-linecap="round" opacity=".7"/>` : "") +
@@ -1084,7 +1094,7 @@ const SYM = { STR: "str", DEX: "dex", INT: "int", WIL: "wil" };
 /* the figure's dice, as a floating card in the manual's style */
 function sheetHTML(u) {
   const st = statsOf(u), atks = attacksOf(u), foe = !!FOE_DATA[u.kind];
-  let o = `<div class="sh-head" data-drag="1"><span class="sh-name">${esc(u.label)}</span><span class="sh-kw">${foe ? T("Ennemi", "Foe") : T("Porteur", "Bearer")}${u.state ? " · " + T(...STATES[u.state]) : ""}</span><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="sh-body">`;
+  let o = `<div class="sh-head" data-drag="1"><span class="sh-name">${esc(u.label)}</span><span class="sh-kw">${foe ? T("Ennemi", "Foe") : sideOf(u) === "npc" ? T("PNJ", "NPC") : T("Porteur", "Bearer")}${u.state ? " · " + T(...STATES[u.state]) : ""}</span><button class="sh-x" data-close="1" aria-label="${T("Fermer", "Close")}">×</button></div><div class="sh-body">`;
   o += `<div class="sh-top"><label class="sh-hp"><img src="symbols/hp.svg" alt="">${T("PV", "HP")} <input id="sel-hp" type="number" value="${hpOf(u)}"> <span>/ ${hpMax(u)}</span></label>
     <span class="sh-spd"><img src="symbols/spd.svg" alt="${T("Vitesse", "Speed")}">${len(speedOf(u))}</span></div>`;
   // les dés d'avantage ou de désavantage se cumulent (un par question : Vous, Cible, Foule)
@@ -1886,7 +1896,7 @@ function renderSel() {
     <div class="row"><button class="tb sheetbtn" data-opensheet="1">${T("Dés et capacités", "Dice and abilities")}</button><button class="tb" data-dup="1">${T("Dupliquer", "Duplicate")}</button></div>
     <p class="hint">${[top ? T(`Sur ${esc(top.label)}, à ${len(it.z)} de haut.`, `On ${esc(top.label)}, ${len(it.z)} up.`) : "",
       !top && RELIEF_ON() && groundFt(it.x, it.y) ? T(`Au niveau ${Math.round(groundFt(it.x, it.y) / LV_FT * 2) / 2}, à ${len(groundFt(it.x, it.y))} de haut.`, `On level ${Math.round(groundFt(it.x, it.y) / LV_FT * 2) / 2}, ${len(groundFt(it.x, it.y))} up.`) : "",
-      (n => n ? T(`Plus haut que ${n} adversaire${n > 1 ? "s" : ""} : avantage de hauteur (valeur à confirmer avec Cédric).`, `Higher than ${n} foe${n > 1 ? "s" : ""}: high ground (value to confirm with Cédric).`) : "")(L.items.filter(o => isUnit(o) && sideOf(o) !== sideOf(it) && fighting(o) && (it.z || 0) - (o.z || 0) >= LV_FT).length),
+      (n => n ? T(`Plus haut que ${n} adversaire${n > 1 ? "s" : ""} : avantage de hauteur (valeur à confirmer avec Cédric).`, `Higher than ${n} foe${n > 1 ? "s" : ""}: high ground (value to confirm with Cédric).`) : "")(L.items.filter(o => isUnit(o) && isFoe(o, it) && fighting(o) && (it.z || 0) - (o.z || 0) >= LV_FT).length),
       cov === "full" ? T("Abri total contre l'autre camp : peut se cacher (3.5).", "Full cover from the other side: can hide (3.5).") : cov ? T("Abri contre l'autre camp : +2 Déf. FOR et AGI.", "Cover from the other side: +2 STR and DEX Defense.") : "",
       it.state === "prone" ? T("À terre : ramper coûte le double, se relever demande une action.", "Prone: crawling costs double, standing up takes an action.") : "",
       it.state === "down" ? (it.stable ? T("Stable : plus de jets, 1 PV dans 1d4 heures.", "Stable: no more saves, 1 HP in 1d4 hours.") : T("Inconscient : un jet contre la mort au début de chaque tour (10+ réussit).", "Unconscious: a death save at the start of each turn (10+ succeeds).")) : "",
@@ -2159,18 +2169,24 @@ function renderSaved() {
 function showTab(t) { $$("[role=tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $$("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== t); if (t === "save") renderSaved(); if (t === "items") renderItems(); }
 function setTool(t) { TOOL = t; $$("[data-tool]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === t)); $("#addpanel").hidden = t !== "add"; $("#paintpanel").hidden = t !== "paint"; libHTML(); render(); }
 /* ============ Item library (left sidebar) ============ */
+/* the left panel: heroes, foes and NPCs, then everything outside, then everything inside, each split by kind of place.
+   sec: the part a group sits in ("ext" outside, "int" inside); none = a section of its own */
+const SECS = { ext: { fr: "Extérieur", en: "Exterior" }, int: { fr: "Intérieur", en: "Interior" } };
 const GROUPS = [
   { fr: "Héros", en: "Heroes", kinds: Object.keys(FIGS).filter(k => k[0] === "h") },
   { fr: "Ennemis", en: "Enemies", kinds: Object.keys(FIGS).filter(k => k[0] === "e") },
-  { fr: "Végétation", en: "Vegetation", kinds: ["tree", "pine", "bush", "log"] },
-  { fr: "Roche et sol", en: "Rock and ground", kinds: ["rock", "bigrock", "rubble", "cliff", "pit", "mud", "ice", "lava"] },
-  { fr: "Eau", en: "Water", kinds: ["water", "river", "ford", "bridge", "boat", "ship", "carrack", "drakkar", "quay", "boathouse", "lighthouse"] },
-  { fr: "Bâtiments", en: "Buildings", kinds: ["building", "hut", "turfhouse", "cabin", "farmhouse", "halftimber", "townhouse", "shop", "forge", "tavern", "markethall", "watermill", "granary", "warehouse", "church", "stavechurch", "shrine", "jarlhall", "guardtower"] },
-  { fr: "Murs et passages", en: "Walls and ways", kinds: ["wall", "lowwall", "fence", "door", "stairs", "ladder", "pillar", "floor", "road"] },
-  { fr: "Camp et mobilier", en: "Camp and furniture", kinds: ["tent", "fire", "torch", "table", "crate", "barrel", "hay", "cart"] },
-  { fr: "Forts et châteaux", en: "Forts and castles", kinds: ["gatehouse", "castlekeep", "palisadewalk", "c_wtower", "c_wtowersq", "c_wfort", "c_palisade", "c_walkway", "c_wcurve", "c_brokenpal", "c_stower", "c_stowersq", "c_swall", "c_scorner", "c_scurve", "c_gate", "c_sroom", "c_rubble", "c_ruinwall"] },
+  { fr: "PNJ", en: "NPCs", kinds: Object.keys(FIGS).filter(k => k[0] === "n") },
+  { sec: "ext", fr: "Végétation", en: "Vegetation", kinds: ["tree", "pine", "bush", "log"] },
+  { sec: "ext", fr: "Roche et sol", en: "Rock and ground", kinds: ["rock", "bigrock", "rubble", "cliff", "pit", "mud", "ice", "lava"] },
+  { sec: "ext", fr: "Eau", en: "Water", kinds: ["water", "river", "ford", "bridge", "boat", "ship", "carrack", "drakkar", "quay", "boathouse", "lighthouse"] },
+  { sec: "ext", fr: "Bâtiments", en: "Buildings", kinds: ["building", "hut", "turfhouse", "cabin", "farmhouse", "halftimber", "townhouse", "shop", "forge", "tavern", "markethall", "watermill", "granary", "warehouse", "church", "stavechurch", "shrine", "jarlhall", "guardtower"] },
+  { sec: "ext", fr: "Murs et passages", en: "Walls and ways", kinds: ["wall", "lowwall", "fence", "door", "stairs", "ladder", "pillar", "floor", "road"] },
+  { sec: "ext", fr: "Camp et mobilier", en: "Camp and furniture", kinds: ["tent", "fire", "torch", "table", "crate", "barrel", "hay", "cart"] },
+  { sec: "ext", fr: "Forts et châteaux", en: "Forts and castles", kinds: ["gatehouse", "castlekeep", "palisadewalk", "c_wtower", "c_wtowersq", "c_wfort", "c_palisade", "c_walkway", "c_wcurve", "c_brokenpal", "c_stower", "c_stowersq", "c_swall", "c_scorner", "c_scurve", "c_gate", "c_sroom", "c_rubble", "c_ruinwall"] },
+  { sec: "int", fr: "Murs, sols et passages", en: "Walls, floors and ways", kinds: ["wall", "floor", "door", "stairs", "ladder", "pillar", "torch", "fire", "table", "crate", "barrel", "pit", "rubble"] },
+  ...(window.PROPS?.rooms || []).map(r => ({ sec: "int", fr: r.fr, en: r.en, kinds: r.kinds })),
 ];
-for (const k of Object.keys(KINDS)) if (!GROUPS.some(g => g.kinds.includes(k))) GROUPS[GROUPS.length - 1].kinds.push(k);  // nothing left out
+{ const last = GROUPS.find(g => g.en === "Forts and castles"); for (const k of Object.keys(KINDS)) if (!GROUPS.some(g => g.kinds.includes(k))) last.kinds.push(k); }  // nothing left out
 let FAVS = (() => { try { const f = JSON.parse(localStorage.getItem("lieux.favs")); if (Array.isArray(f)) return f.filter(k => KINDS[k]); } catch (e) {} return ["tree", "rock", "wall", "barrel", "fire"]; })();
 let OPEN = (() => { try { return JSON.parse(localStorage.getItem("lieux.libopen")) || {}; } catch (e) { return {}; } })();
 function toggleFav(k) {
@@ -2215,7 +2231,11 @@ function libHTML() {
     const grounds = Object.entries(GROUND).map(([k, g]) => `<button class="gnd" data-ground="${k}" aria-pressed="${L.ground === k}" title="${esc(T(g.fr, g.en))}"><i style="background:${g.tile ? `url(${g.tile}) center/cover` : g.c}"></i><span>${esc(T(g.fr, g.en))}</span></button>`).join("");
     o += `<details data-sec="ground" ${OPEN.ground === false ? "" : "open"}><summary>${esc(T("Sol", "Ground"))}</summary><div class="gnds">${grounds}</div></details>`;
     o += sec("fav", T("\u2605 Favoris", "\u2605 Favourites"), FAVS.map(libRow).join(""), T("Touchez \u2606 à côté d'un élément pour le garder ici.", "Tap \u2606 next to an item to keep it here."));
-    for (const g of GROUPS) o += sec(g.en, T(g.fr, g.en), g.kinds.map(libRow).join(""));
+    for (const g of GROUPS) if (!g.sec) o += sec(g.en, T(g.fr, g.en), g.kinds.map(libRow).join(""));
+    for (const [id, p] of Object.entries(SECS)) {     // Exterior, Interior: one sub-list per kind of place, shut until opened
+      const subs = GROUPS.filter(g => g.sec === id).map(g => `<details class="sub" data-sec="${esc(g.en)}" ${OPEN[g.en] ? "open" : ""}><summary>${esc(T(g.fr, g.en))}</summary><div class="grp">${g.kinds.map(libRow).join("")}</div></details>`).join("");
+      o += `<details data-sec="${id}" ${OPEN[id] === false ? "" : "open"}><summary>${esc(T(p.fr, p.en))}</summary><div class="subs">${subs}</div></details>`;
+    }
   }
   $("#libbody").innerHTML = o;
   $$("#libbody details").forEach(d => d.ontoggle = () => { OPEN[d.dataset.sec] = d.open; try { localStorage.setItem("lieux.libopen", JSON.stringify(OPEN)); } catch (e) {} });
