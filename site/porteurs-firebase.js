@@ -499,6 +499,28 @@
       roster: cid => [...seen.entries()].filter(([, v]) => (v.campagnes || []).includes(cid)).map(([pid, v]) => ({ pid, nom: v.p?.nom || pid, joueur: v.joueur || "" }))
     };
 
+    /* ---------- Lieux ↔ fiche : PV, utilisations, Ardeur et objets consommés, écrits dans persos/{pid} ----------
+       Lieux n'a qu'un résumé de la fiche : il change seulement ces champs, dans une transaction (le joueur et ses MJ le peuvent).
+       watch suit la fiche : ce que le manuel ou un autre appareil y change revient sur la carte. */
+    Auth.fiche = {
+      async patch(pid, fn, cond) {
+        const ref = d("persos", pid);
+        return F.runTransaction(db, async tx => {
+          const s = await tx.get(ref); if (!s.exists()) return null;
+          const v = unpack(s.data()); if (!v?.p) return null;
+          if (fn(v.p) === false) return v.p;
+          v.p.maj = v.maj = now();
+          tx.set(ref, pack(v));
+          return v.p;
+        }).then(p => {
+          // la vue publique de la campagne (Indemne, Blessé…) suit les PV
+          if (p && cond) for (const cid of campsOf(p)) if (MJ.has(cid) || (mine.has(pid) && MEMBER.has(cid))) F.updateDoc(d("campagnes", cid, "table", pid), { cond }).catch(() => { });
+          return p;
+        });
+      },
+      watch(pid, cb) { return F.onSnapshot(d("persos", pid), s => { const v = s.exists() ? unpack(s.data()) : null; if (v?.p) cb(v.p); }, e => console.warn("Porteurs: fiche", pid, e?.code)); }
+    };
+
     return { db: dbApi, user: userApi };
   })();
 

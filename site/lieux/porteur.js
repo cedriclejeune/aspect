@@ -21,13 +21,13 @@
   }
   window.LieuxPJ = { pjOf, read: () => PJ, openRoll: (u, key, step) => openRoll(u, key, step),
     // des PV changés par le combat (combat.js) : dans le résumé, et dans la fiche si elle est sur cet appareil
-    setHP(u, hp, temp) { const p = pjOf(u); if (!p) return false; p.pv.actuel = hp; if (temp != null) p.pv.temp = temp; u.hp = hp;
-      writeLocal(p, f => { f.pv = { ...(f.pv || {}), actuel: hp, ...(temp != null ? { temp } : {}) }; }); keepPJ(); return true; } };
+    setHP(u, hp, temp) { const p = pjOf(u); if (!p) return false; p.pv.actuel = hp; if (temp != null) p.pv.temp = temp; u.hp = hp; saveHP(p); return true; } };
 
   /* les valeurs du pion viennent de la fiche */
   function sync(u) {
     const p = pjOf(u); if (!p) return null;
     u.speed = p.spd; u.hp = p.pv.actuel;
+    if (u.hp > 0 && u.state === "down") { u.state = "prone"; u.saves = { ok: 0, ko: 0 }; }   // soigné ailleurs (potion, manuel) : il se relève
     return p;
   }
   const syncAll = () => { let n = 0; for (const u of L.items) if (isHero(u) && sync(u)) n++; return n; };
@@ -49,14 +49,80 @@
       fn(f); f.maj = new Date().toISOString(); localStorage.setItem("porteurs.fiches", JSON.stringify(list)); return true;
     } catch (e) { return false; }
   }
+  /* La fiche est aussi dans le compte (persos/{pid}, porteurs-firebase.js : Auth.fiche) : chaque changement y part, regroupé par
+     pause de 0,35 s, que la fiche soit celle du joueur (sur cet appareil) ou celle d'un joueur vue par le MJ. Les valeurs écrites sont
+     absolues (PV, utilisations cochées, Ardeur dépensée, potions restantes) : une écriture faite deux fois ne compte pas double. */
+  const PEND = {}, BUSY = {};
+  const FA = () => window.PorteursAuth?.user && window.PorteursAuth.fiche;
+  const condOf = p => { const c = +p.pv.actuel || 0, m = Math.max(1, +p.pv.max || 1); return c <= 0 ? "aterre" : c >= m ? "indemne" : c > m / 2 ? "blesse" : "grave"; };
+  function save(p, fn) {
+    writeLocal(p, fn); keepPJ();
+    if (!FA() || p.kind === "pub") return;
+    const q = PEND[p.id] = PEND[p.id] || { fns: [], t: 0 };
+    q.fns.push(fn); clearTimeout(q.t); q.t = setTimeout(() => flush(p), 350);
+  }
+  function flush(p) {
+    const q = PEND[p.id]; if (!q) return; delete PEND[p.id];
+    BUSY[p.id] = (BUSY[p.id] || 0) + 1;
+    FA().patch(p.id, f => { q.fns.forEach(fn => fn(f)); }, condOf(p))
+      .catch(e => { console.warn("Lieux : fiche", p.id, e?.code || e); if (typeof toast === "function") toast(T("La fiche n'a pas pu être mise à jour dans le compte.", "The sheet couldn't be updated in the account.")); })
+      .finally(() => { BUSY[p.id]--; });
+  }
+  const saveHP = p => { const hp = p.pv.actuel, temp = p.pv.temp; save(p, f => { f.pv = { ...(f.pv || {}), actuel: hp, ...(temp != null ? { temp } : {}) }; }); };
+  // les objets d'une carte (potions…) ramenés à n dans les emplacements de la fiche ; un emplacement vidé redevient libre
+  function setQty(f, id, n) {
+    const sl = f.equip?.objet; if (!Array.isArray(sl)) return;
+    let have = sl.reduce((a, v) => a + ((v?.c || v) === id ? (v.n || 1) : 0), 0);
+    for (let i = sl.length - 1; i >= 0 && have > n; i--) {
+      const v = sl[i]; if ((v?.c || v) !== id) continue;
+      const k = Math.min(have - n, v.n || 1); have -= k;
+      if ((v.n || 1) - k <= 0) sl[i] = { c: "", n: 1 }; else sl[i] = { ...v, n: (v.n || 1) - k };
+    }
+  }
+  /* la fiche a changé dans le compte (le manuel, un autre appareil, le MJ ou le joueur) : la carte suit */
+  const WATCH = new Map();
+  function fromSheet(p, f) {
+    if (PEND[p.id] || BUSY[p.id]) return false;   // une écriture d'ici est en route : la carte a déjà la bonne valeur
+    const num = v => +v || 0, was = JSON.stringify([p.pv, p.des, p.ardeur]);
+    if (f.pv) { p.pv.actuel = f.pv.actuel ?? p.pv.max; p.pv.temp = num(f.pv.temp); }
+    const used = id => num((f.uses || {})[id]);
+    if (p.des) {
+      for (const x of Object.values(p.des.fx || {})) if (x.max != null) x.left = Math.max(0, x.max - used(x.id));
+      for (const o of p.des.opts || []) {
+        if (o.uses) o.uses.left = Math.max(0, o.uses.max - used(o.src));
+        if (o.qty != null) o.qty = (f.equip?.objet || []).reduce((a, v) => a + ((v?.c || v) === o.src ? (v.n || 1) : 0), 0);
+      }
+    }
+    if (p.ardeur) { p.ardeur[0] = Math.max(0, p.ardeur[1] - num(f.ardeur?.depense)); if (p.des) p.des.ardeur = p.ardeur[0]; }
+    return JSON.stringify([p.pv, p.des, p.ardeur]) !== was;
+  }
+  function watchAll() {
+    const A = FA(); if (!A) return;
+    for (const p of PJ) {
+      if (p.kind === "pub" || WATCH.has(p.id)) continue;
+      WATCH.set(p.id, A.watch(p.id, f => {
+        const q = PJ.find(x => x.id === p.id); if (!q || !fromSheet(q, f)) return;
+        keepPJ(); syncAll();
+        if (typeof changed === "function") changed(false); else { render(); if (SHEET) renderSheet(); }
+      }));
+    }
+  }
+  window.PorteursAuth?.ready?.then(api => { if (api) watchAll(); });
+  window.LieuxPJ.follow = watchAll;
   const keepPJ = () => { try { const all = JSON.parse(localStorage.getItem(KEY) || "{}"); all.pj = PJ; localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { } };
   // une utilisation limitée cochée (ou de l'Ardeur dépensée) : dans le résumé, et dans la fiche si elle est sur cet appareil
   function spend(p, k) {
     const f = p.des.fx[k]; if (!f || f.left == null || f.left <= 0) return false;
-    f.left--; writeLocal(p, x => { x.uses = { ...(x.uses || {}) }; x.uses[f.id] = (+x.uses[f.id] || 0) + 1; }); keepPJ(); return true;
+    f.left--; const n = f.max - f.left; save(p, x => { x.uses = { ...(x.uses || {}), [f.id]: n }; }); return true;
   }
-  function spendEff(p, o) { if (!o.uses || o.uses.left <= 0) return; o.uses.left--; writeLocal(p, x => { x.uses = { ...(x.uses || {}) }; x.uses[o.src] = (+x.uses[o.src] || 0) + 1; }); keepPJ(); }
-  function spendArdeur(p, n) { p.des.ardeur -= n; if (p.ardeur) p.ardeur[0] = Math.max(0, p.ardeur[0] - n); writeLocal(p, x => { x.ardeur = { ...(x.ardeur || {}) }; x.ardeur.depense = (+x.ardeur.depense || 0) + n; }); keepPJ(); }
+  function spendEff(p, o) { if (!o.uses || o.uses.left <= 0) return; o.uses.left--; const n = o.uses.max - o.uses.left; save(p, x => { x.uses = { ...(x.uses || {}), [o.src]: n }; }); }
+  function spendArdeur(p, n) {
+    p.des.ardeur -= n; if (p.ardeur) p.ardeur[0] = Math.max(0, p.ardeur[0] - n);
+    const dep = p.ardeur ? p.ardeur[1] - p.ardeur[0] : null;
+    save(p, x => { x.ardeur = { ...(x.ardeur || {}) }; x.ardeur.depense = dep != null ? dep : (+x.ardeur.depense || 0) + n; });
+  }
+  // un consommable utilisé (potion…) : un de moins dans la fiche
+  function consume(p, o) { if (o.qty == null || o.qty <= 0) return false; o.qty--; const n = o.qty; save(p, x => setQty(x, o.src, n)); return true; }
 
   /* ---------- le jet en préparation : les règles du lanceur de dés du manuel ----------
      Attaque : jusqu'à 2 dés d'avantage, 20 naturel = critique (dés de dégâts ×2, ×3 pour une arme Brutale), puis l'étape des dégâts.
@@ -181,12 +247,14 @@
     // dégâts ou effet
     const lim = [];
     if (J.step === "dmg") for (const k of ["frappe", "colere"]) if (J.use[k] && spend(p, k)) lim.push(`${p.des.fx[k].ab} : ${k === "frappe" ? "+" + p.des.INT : "+" + half(p, "STR") + "d6"} · ${T("utilisation cochée", "use ticked")}`);
+    if (J.step === "eff" && o.qty != null && o.qty <= 0) return;   // plus de potion
     if (J.step === "eff") spendEff(p, o);
     const g = dmgGroups(p, o), mod = o.dmod + (J.step === "dmg" && J.use.frappe ? p.des.INT : 0) + (J.step === "eff" ? J.bonus : 0);
     const lab = `${o.n} · ${o.heal ? T("soins", "healing") : T("dégâts", "damage")}${J.crit ? T(" · critique", " · critical") : ""}`;
     const r = await rollSpec({ label: lab, who, groups: g, mod, kind: "damage" });
     if (!r) return;
     let total = r.total; const notes = lim;
+    if (J.step === "eff" && consume(p, o)) notes.push(T(`Consommé : ${o.n} · reste ×${o.qty}`, `Used: ${o.n} · ×${o.qty} left`));
     // Armes lourdes : les dés de l'arme sur 1 ou 2 sont relancés une fois (la Technique ne touche que l'arme à Deux mains)
     if (J.step === "dmg" && o.twoH && p.des.fx.armesLourdes) {
       const nW = g[0].n, idx = r.vals.slice(0, nW).map((v, i) => v <= 2 ? i : -1).filter(i => i >= 0);
@@ -197,6 +265,13 @@
       }
     }
     total = Math.max(0, total);
+    // des soins (potion, Rune…) : le Porteur récupère ses PV, sur la carte et dans sa fiche
+    if (J.step === "eff" && o.heal) {
+      const max = Math.max(0, +p.pv.max || 0), cur = +p.pv.actuel || 0, nv = Math.min(max, cur + total);
+      window.LieuxPJ.setHP(u, nv); sync(u); notes.push(T(`PV ${cur} → ${nv}`, `HP ${cur} → ${nv}`));
+      if (nv > cur) window.LieuxCombat?.pop?.(u, "h" + (nv - cur));
+      if (typeof changed === "function") changed(false); else render();
+    }
     const tg = J.tgt && J.step === "dmg" && window.LieuxCombat?.target(u);
     J.res = { total, verdict: o.heal ? T(`${total} PV récupérés.`, `${total} HP regained.`) : tg ? T(`${total} dégâts infligés à ${tg.label}${J.crit ? " (critique)" : ""}.`, `${total} damage dealt to ${tg.label}${J.crit ? " (critical)" : ""}.`) : T(`${total} dégâts${J.crit ? " (critique)" : ""}.`, `${total} damage${J.crit ? " (critical)" : ""}.`), tone: J.crit ? "crit" : "", notes, rr: [] };
     if (tg) { window.LieuxCombat.damaged(u, o, total, J.crit); J.tgt = null; J.step = "done"; }
@@ -326,7 +401,7 @@
       return `<details class="pj-book" data-book="${esc(p.id + "|" + b)}"${open ? " open" : ""}><summary class="pj-arow"><span class="nm">📖 ${esc(b)}<small>${list.length} ${T("sorts", "spells")} · ${T("Toucher", "Hit")} ${sgn(list[0].hit)}</small></span><span class="pj-btn">${T("Sorts", "Spells")} <b>${list.length}</b> <i class="pj-chev">▸</i></span></summary><div class="pj-atk pj-in">${list.map(arow).join("")}</div></details>`; }).join("");
     o += atk.length ? `<div class="pj-atk">` + loose.map(arow).join("") + bookHTML + `</div>`
       : `<p class="pj-none">${T("Aucune arme en main.", "No weapon in hand.")}</p>`;
-    if (eff.length) o += `<h4 class="pj-sec">${T("Effets", "Effects")} · ${eff.length}</h4><div class="pj-atk">` + eff.map(a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}<small>${esc(a.sub)}${a.uses ? ` · ${T(`reste ${a.uses.left}/${a.uses.max}`, `${a.uses.left}/${a.uses.max} left`)}` : ""}</small></span><i></i><button class="pj-btn" data-jopen="${esc(a.key)}">${a.heal ? T("Soins", "Healing") : T("Dégâts", "Damage")} <b>${esc(dm(a))}</b></button></div>`).join("") + `</div>`;
+    if (eff.length) o += `<h4 class="pj-sec">${T("Effets", "Effects")} · ${eff.length}</h4><div class="pj-atk">` + eff.map(a => `<div class="pj-arow${J?.key === a.key ? " on" : ""}"><span class="nm">${esc(a.n)}<small>${esc(a.sub)}${a.uses ? ` · ${T(`reste ${a.uses.left}/${a.uses.max}`, `${a.uses.left}/${a.uses.max} left`)}` : ""}${a.qty != null ? ` · ×${a.qty}` : ""}</small></span><i></i><button class="pj-btn" data-jopen="${esc(a.key)}"${a.qty === 0 ? " disabled" : ""}>${a.heal ? T("Soins", "Healing") : T("Dégâts", "Damage")} <b>${esc(dm(a))}</b></button></div>`).join("") + `</div>`;
     if (p.blessures.length) o += `<h4 class="pj-sec">${T("Blessures", "Wounds")} · ${p.blessures.length}</h4><p class="pj-wounds">${p.blessures.map(w => `<span>${esc(w)}</span>`).join("")}</p>`;
     if (u.state === "down") {
       const s = u.saves || { ok: 0, ko: 0 };
@@ -343,10 +418,11 @@
   document.addEventListener("input", e => {
     if (e.target.id !== "sel-hp") return;
     const box = e.target.closest(".sheet"), c = box && CARDS[box.id === "sheetL" ? "L" : "R"], u = c && L.items.find(i => i.id === c.id), p = pjOf(u); if (!p) return;
-    clearTimeout(hpT); hpT = setTimeout(() => { p.pv.actuel = u.hp; writeLocal(p, f => { f.pv = { ...(f.pv || {}), actuel: u.hp }; }); keepPJ(); }, 300);
+    p.pv.actuel = u.hp;   // tout de suite : la carte redessinée garde la valeur tapée
+    clearTimeout(hpT); hpT = setTimeout(() => saveHP(p), 300);
   });
   /* le manuel a changé une fiche (autre onglet, ou le manuel sous le parchemin) : la carte suit */
-  addEventListener("storage", e => { if (e.key !== KEY) return; read(); if (syncAll()) { render(); if (SHEET) renderSheet(); } });
+  addEventListener("storage", e => { if (e.key !== KEY) return; read(); watchAll(); if (syncAll()) { render(); if (SHEET) renderSheet(); } });
   syncAll(); addEventListener("load", syncAll);
 
   document.head.insertAdjacentHTML("beforeend", `<style>

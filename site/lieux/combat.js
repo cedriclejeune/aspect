@@ -503,12 +503,12 @@
     // un « Bloqué » attend que le sort lancé sur la cible arrive (projectile, rayon…)
     if (f.n === "miss" && !f.w && (WAIT[f.on] || 0) > Date.now()) { setTimeout(() => play({ ...f, w: 1 }), WAIT[f.on] - Date.now()); return; }
     const u = byId(f.on); if (!u || (player() && u.hidden)) return;
-    const miss = f.n === "miss", hit = !miss && +f.n > 0;
+    const heal = /^h\d+$/.test(f.n || ""), miss = f.n === "miss", hit = !miss && !heal && +f.n > 0;   // « h5 » : 5 PV récupérés, en vert
     const bits = [];
     const ring = document.createElement("i"); ring.className = "fxr" + (hit ? "" : " fxg"); bits.push([ring, 0, 0, 600]);
     const lab = document.createElement("b");
-    lab.className = "fxn" + (miss || !hit ? " fxb" : "") + (f.crit && hit ? " fxc" : "");
-    lab.innerHTML = miss ? `<span>🛡</span>${T("Bloqué", "Blocked")}` : hit ? `−${+f.n}${f.crit ? "!" : ""}` : (f.soak ? "" : "0");
+    lab.className = "fxn" + (heal ? " fxh" : miss || !hit ? " fxb" : "") + (f.crit && hit ? " fxc" : "");
+    lab.innerHTML = heal ? `+${f.n.slice(1)}` : miss ? `<span>🛡</span>${T("Bloqué", "Blocked")}` : hit ? `−${+f.n}${f.crit ? "!" : ""}` : (f.soak ? "" : "0");
     if (lab.innerHTML) bits.push([lab, 1, -1, miss ? 1500 : 1800]);
     if (f.soak) { const sk = document.createElement("b"); sk.className = "fxn fxs"; sk.textContent = `🛡 ${+f.soak}`; bits.push([sk, 1.1, .2, 1700]); }
     for (const [el] of bits) fxl.append(el);
@@ -690,6 +690,7 @@
   #fxlayer>*{position:absolute;left:-999px;top:-999px;white-space:nowrap}
   .fxn{font:900 32px/1 Georgia,"Times New Roman",serif;color:#e0241c;letter-spacing:.5px;-webkit-text-stroke:1.2px #3d0705;text-shadow:0 2px 0 #3d0705,0 0 14px rgba(224,36,28,.55),0 0 3px #fff8}
   .fxn.fxc{font-size:44px;color:#ff2a14;text-shadow:0 2px 0 #3d0705,0 0 18px #ffb000,0 0 6px #fff}
+  .fxn.fxh{color:#8fe388;-webkit-text-stroke:1px #1d4a1a;text-shadow:0 2px 0 #1d4a1a,0 0 12px rgba(120,230,120,.7)}
   .fxn.fxb{font-size:22px;color:#e9eef2;-webkit-text-stroke:1px #2c3540;text-shadow:0 2px 0 #2c3540,0 0 10px rgba(160,190,220,.7);display:flex;align-items:center;gap:4px}
   .fxn.fxb span{font-size:26px;-webkit-text-stroke:0}
   .fxn.fxs{font-size:20px;color:#7fb6ff;-webkit-text-stroke:1px #10294d;text-shadow:0 2px 0 #10294d,0 0 8px rgba(127,182,255,.6)}

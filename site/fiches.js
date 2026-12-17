@@ -917,7 +917,9 @@ function lieuxDice(p, t) {
   const has = id => p.vocation === id || equipped(p).some(c => c.id === id);
   const opts = DiceUI.options(p).filter(o => o.kind !== "free").map(o => ({ key: o.key, kind: o.kind, n: o.n, sub: o.sub || "", hit: o.hit, dmg: o.dmg || [], dmod: o.dmod || 0,
     twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "", kw: o.kw || "", def: o.def || "",
-    uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null }));
+    uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null,
+    // un consommable (potion…) : combien il en reste dans les emplacements d'objets ; Lieux en retire un à chaque usage
+    qty: o.kind === "eff" && G.byId[o.src]?.tk === "Consumable" ? p.equip.objet.filter(v => cardId(v) === o.src).reduce((a, v) => a + (v.n || 1), 0) : null }));
   const fx = {};
   Object.entries(DiceUI.FX).forEach(([k, id]) => {
     if (!has(id)) return; const c = G.byId[id], u = usesOf(c, t), an = abilityName(c);
@@ -931,7 +933,7 @@ function lieuxDice(p, t) {
 { const r = refreshSheets, s = saveSoon;
   refreshSheets = function () { r.apply(this, arguments); lieuxExport(); };
   saveSoon = function () { s.apply(this, arguments); lieuxExport(); }; }
-// Lieux a changé les PV, les utilisations ou l'Ardeur d'une fiche de cet appareil : on reprend seulement ces champs, fiche par fiche.
+// Lieux a changé les PV, les utilisations, l'Ardeur ou les objets consommés d'une fiche de cet appareil : on reprend seulement ces champs, fiche par fiche.
 // Jamais de remplacement de la liste : une liste vidée ailleurs (déconnexion dans un autre onglet) ne doit pas retirer de fiche ici.
 addEventListener("storage", e => {
   if (e.key !== "porteurs.fiches" || !e.newValue) return;
@@ -941,6 +943,7 @@ addEventListener("storage", e => {
   for (const q of list) {
     const p = Sheets.local.find(x => x.id === q?.id); if (!p || !q.maj || (p.maj && q.maj <= p.maj)) continue;
     p.pv = { ...(p.pv || {}), actuel: q.pv?.actuel ?? p.pv?.actuel ?? null }; p.uses = q.uses || p.uses; p.ardeur = { ...(p.ardeur || {}), depense: q.ardeur?.depense ?? p.ardeur?.depense ?? 0 };
+    if (Array.isArray(q.equip?.objet)) p.equip = { ...(p.equip || {}), objet: q.equip.objet };   // potions bues dans Lieux
     p.maj = q.maj; delete Sheets.work[p.id]; changed = true;
   }
   if (changed) { saveLocal(); refreshSheets(); }
