@@ -224,6 +224,7 @@ textarea{min-height:92px;resize:vertical}
 .settings{position:absolute;right:0;top:40px;z-index:38;width:260px;background:var(--ardoise);border:1px solid var(--roche);border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .sethd{margin:0 0 6px;font-family:var(--f-display);font-weight:700;letter-spacing:.12em;font-size:.85rem}
 .setlbl{margin:6px 0;color:var(--givre);font-size:.85rem}
+.setver{margin:0;font-size:.8rem;overflow-wrap:anywhere}.setver a{color:inherit}
 .themes{display:grid;gap:6px}
 .themes button{display:flex;align-items:center;gap:10px;background:none;border:1px solid var(--roche);border-radius:8px;padding:6px 8px;cursor:pointer;color:var(--parchemin);font:inherit;font-size:.95rem;text-align:left}
 .themes button[aria-pressed="true"]{border-color:var(--braise);box-shadow:inset 0 0 0 1px var(--braise)}
@@ -2341,6 +2342,20 @@ function start() {
   document.addEventListener("pointerdown", e => { if (!$("#settings").hidden && !e.target.closest(".setwrap")) setsOpen(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#settings").hidden) setsOpen(false); });
   document.addEventListener("v3ready", applyTheme);
+  /* the running Git version, at the bottom of the settings: online, the one site.yml published; locally, the PC copy's (site/outils/serve.py) */
+  const verBox = `<div id="t-verbox"><p class="setlbl" data-t="Version en cours|Running version">${T("Version en cours", "Running version")}</p><p class="setver" id="t-ver">…</p></div>`;
+  $("#settings").insertAdjacentHTML("beforeend", verBox);
+  addEventListener("load", () => $("#settings").append($("#t-verbox")));   // stays last, below the options added later
+  fetch("../version.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).then(v => {
+    v = v || {};
+    const local = !!v.local || !/\.(web\.app|firebaseapp\.com)$/.test(location.hostname), c = v.commit;
+    const parts = [c ? `<a href="https://github.com/cedriclejeune/aspect/commit/${encodeURIComponent(c)}" target="_blank" rel="noopener"><b>${esc(c)}</b></a>` : "<b>?</b>"];
+    if (v.date) parts.push(esc(v.date));
+    parts.push(local ? T("en local", "running locally") : T("en ligne", "online"));
+    if (v.branch && v.branch !== "main") parts.push(T("branche ", "branch ") + esc(v.branch));
+    if (v.dirty) parts.push(`${v.dirty} ${T("fichier(s) modifié(s) non commité(s)", "uncommitted file(s)")}`);
+    $("#t-ver").innerHTML = parts.join(" · ");
+  });
   document.addEventListener("langchange", applyTheme);
   document.addEventListener("langchange", () => document.getElementById("traynote") && $("#dicetray").dispatchEvent(new Event("poolui")));
   applyTheme();

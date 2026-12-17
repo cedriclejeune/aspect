@@ -26,8 +26,10 @@ Le manuel de jeu (règles, cartes, bestiaire, campagnes, fiches) et l'outil **Li
 
 ```
 python3 site/outils/sync.py . site site/version.json   # reconstruit les données si les règles ou les cartes ont changé
-cd site && python3 -m http.server 8000                  # puis http://localhost:8000
+python3 site/outils/serve.py                            # puis http://localhost:8000
 ```
+
+`serve.py` sert `site/` comme `python3 -m http.server`, mais `version.json` y porte le commit Git de la copie locale : les Réglages du manuel et de Lieux (« Version en cours ») montrent ainsi ce qui tourne vraiment, en ligne comme en local.
 
 Avec `config.js` vide, le manuel tourne hors ligne (campagnes en lecture seule, fiches sur l'appareil).
 

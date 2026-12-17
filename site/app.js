@@ -84,11 +84,20 @@ const TYPE_RUNE = { vocations: "ᛟ", materiel: "ᛉ", runes: "ᚱ", paquets: "�
 async function loadJSON(p) { const r = await fetch(p, { cache: "no-cache" }); if (!r.ok) throw new Error(p); return r.json(); }
 /* ---------- Version du contenu (synchronisé depuis GitHub) ---------- */
 const getVersion = () => fetch("version.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-let VER = null; getVersion().then(v => { VER = v; });
+let VER = null; getVersion().then(v => { VER = v; $$("[data-runline]").forEach(e => e.innerHTML = runLine()); });
 const fmtDate = iso => { try { return new Date(iso).toLocaleString(LANG === "en" ? "en-GB" : "fr-CA", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return iso || "?"; } };
 function verLine() {
   const m = G.meta || {};
   return `Version GitHub <b data-noi18n>${esc(m.commit || "?")}</b> du ${esc(m.date || "?")}${VER && VER.synced ? ` · publiée le <span data-noi18n>${esc(fmtDate(VER.synced))}</span>` : ""}`;
+}
+// la version Git qui tourne : en ligne, celle publiée par site.yml ; en local, celle de la copie (outils/serve.py)
+const enLocal = v => !!(v && v.local) || !/\.(web\.app|firebaseapp\.com)$/.test(location.hostname);
+function runLine() {
+  const v = VER || {}, c = v.commit, T = (fr, en) => LANG === "en" ? en : fr;
+  const lien = c ? `<a href="https://github.com/cedriclejeune/aspect/commit/${encodeURIComponent(c)}" target="_blank" rel="noopener"><b>${esc(c)}</b></a>` : "<b>?</b>";
+  const ou = enLocal(v) ? T("en local", "running locally") : T("en ligne", "online");
+  const mod = v.dirty ? ` · ${v.dirty} ${T("fichier(s) modifié(s) non commité(s)", "uncommitted file(s)")}` : "";
+  return `<span data-noi18n>${lien}${v.date ? " · " + esc(v.date) : ""} · ${ou}${v.branch && v.branch !== "main" ? " · " + T("branche", "branch") + " " + esc(v.branch) : ""}${mod}</span>`;
 }
 let updating = false;
 async function checkUpdate(btn) {
@@ -113,6 +122,7 @@ async function checkUpdate(btn) {
     updating = false;
     $$("[data-update]").forEach(b => { b.disabled = false; b.classList.remove("spin"); });
     $$("[data-verline]").forEach(e => e.innerHTML = verLine());
+    $$("[data-runline]").forEach(e => e.innerHTML = runLine());
   }
 }
 let dataReady = loadData();
@@ -1318,7 +1328,8 @@ function openReglages() {
       ${radio("continu", "Du début à la fin", "Lit tout le lore sans s'arrêter. La pause reste possible.")}
       ${check("surligner", "Surligner le mot lu", "Le mot que la voix vient de dire est mis en évidence dans le texte.")}
       ${check("suivre", "Suivre la lecture", "La page défile pour garder le mot lu à l'écran. Elle s'arrête quelques secondes si vous faites défiler vous-même.")}
-    </div></div>`, body => {
+    </div>
+    <div class="field"><span>Version en cours</span><p class="hint" data-runline>${runLine()}</p></div></div>`, body => {
     body.addEventListener("click", e => { const b = e.target.closest("[data-theme-opt]"); if (b) setTheme(b.dataset.themeOpt); });
     body.addEventListener("change", e => {
       const t = e.target;
