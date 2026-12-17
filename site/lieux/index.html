@@ -442,7 +442,7 @@ button,.tb,.chip,[role=tab]{touch-action:manipulation}
         <span class="hint" id="unit-r"></span>
       </div></div></span>
     </div>
-    <div class="mapbox"><div id="map3d" class="map3d" hidden aria-label="Carte en 2.5D"></div><div id="atmofx" aria-hidden="true"></div><div id="rolllog" class="rolllog" hidden aria-live="polite"></div><div id="sheet" class="sheet" hidden role="dialog" aria-label="Dés"></div><div id="bigroll" class="bigroll" hidden aria-live="polite"></div><div id="dicetray" class="dicetray" hidden><p class="trayhd" data-t="Dés libres|Free dice">Dés libres</p><div class="traydice"></div></div><svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carte du lieu"></svg></div>
+    <div class="mapbox"><div id="map3d" class="map3d" hidden aria-label="Carte en 2.5D"></div><div id="atmofx" aria-hidden="true"></div><div id="rolllog" class="rolllog" hidden aria-live="polite"></div><div id="sheet" class="sheet" hidden role="dialog" aria-label="Dés"></div><div id="sheetL" class="sheet" hidden role="dialog" aria-label="Dés"></div><div id="bigroll" class="bigroll" hidden aria-live="polite"></div><div id="dicetray" class="dicetray" hidden><p class="trayhd" data-t="Dés libres|Free dice">Dés libres</p><div class="traydice"></div></div><svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carte du lieu"></svg></div>
     <p class="hint" id="hint3d" hidden data-t="Clic gauche : poser, choisir, déplacer (un pion montre le coût du trajet) · glisser le sol : déplacer la carte · clic droit sur un élément : le modifier · clic droit et glisser : tourner · molette : zoom. Au doigt : un doigt déplace un élément, deux doigts font glisser, tourner et zoomer la carte, un appui long ouvre la fiche d'un élément.|Left click: place, pick, move (a figure shows what the move costs) · drag the ground: slide the map · right-click an item: edit it · right-drag: turn · wheel: zoom. By touch: one finger moves an item, two fingers slide, turn and zoom the map, a long press opens an item's card.">Clic gauche : poser, choisir, déplacer · glisser le sol : déplacer la carte · clic droit sur un élément : le modifier · clic droit et glisser : tourner · molette : zoom. Au doigt : un doigt déplace un élément, deux doigts font glisser, tourner et zoomer la carte, un appui long ouvre la fiche d'un élément.</p>
     <div class="status" id="status"></div>
     <div class="legend" id="legend"></div>
@@ -1112,59 +1112,86 @@ function sheetHTML(u) {
   o += `<h4>${T("Dés", "Dice")}</h4><div class="sh-dice">${[4, 6, 8, 10, 12, 20].map(s => `<button data-roll="free" data-s="${s}" aria-label="d${s}">${dieIcon(s)}</button>`).join("")}</div></div>`;
   return o;
 }
-let SHEET = null;          // { id, x, y }: the open dice card
-function openSheet(u, x, y) { SHEET = { id: u.id, x: x ?? innerWidth / 2, y: y ?? innerHeight / 3 }; renderSheet(true); }
-function closeSheet() { SHEET = null; const b = document.getElementById("sheet"); if (b) b.hidden = true; }
-function renderSheet(place) {
-  const box = document.getElementById("sheet"), u = SHEET && L.items.find(i => i.id === SHEET.id);
-  if (!u || !isUnit(u) || SEL !== u.id) { closeSheet(); return; }
-  const open = box.querySelector("details.sh-edit")?.open;
-  box.innerHTML = sheetHTML(u); box.className = "sheet " + sideOf(u); box.hidden = false;
-  if (open) box.querySelector("details.sh-edit").open = true;
-  if (place) SHEET.dock = true;
-  if (SHEET.dock) dockSheet(box);
-  box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px";
+/* Two cards can be open at once: the player's own token on the right, any other token (foe, ally, NPC) on the left.
+   Opening another token of the same kind replaces the card on its side. SHEET is the card being used (the last one touched). */
+let SHEET = null;          // { id, side, x, y, left, top, dock }: the card in use
+const CARDS = { R: null, L: null };
+const sheetBox = side => document.getElementById(side === "L" ? "sheetL" : "sheet");
+const sheetSide = u => (window.LieuxDirect?.myCard ? LieuxDirect.myCard(u) : sideOf(u) === "hero") ? "R" : "L";
+function openSheet(u, x, y) {
+  const side = sheetSide(u), other = side === "R" ? "L" : "R";
+  if (CARDS[other]?.id === u.id) { CARDS[other] = null; sheetBox(other).hidden = true; }
+  SHEET = CARDS[side] = { id: u.id, side, x: x ?? innerWidth / 2, y: y ?? innerHeight / 3, dock: true };
+  renderSheet(true);
 }
-// the card sits on the right of the map, a little off the edge, centred top to bottom and wholly on screen
-function dockSheet(box) {
+// no side: every card closes; a side: that card only, and the other one (if any) becomes the card in use
+function closeSheet(side) {
+  for (const s of side ? [side] : ["R", "L"]) { CARDS[s] = null; const b = sheetBox(s); if (b) b.hidden = true; }
+  SHEET = CARDS.R || CARDS.L || null;
+  if (side && SHEET && SEL !== SHEET.id) { SEL = SHEET.id; render(); }
+}
+function renderSheet() {
+  const ids = [CARDS.R?.id, CARDS.L?.id];
+  if (!SEL || !ids.includes(SEL)) { closeSheet(); return; }       // a click elsewhere on the map closes the cards
+  if (!SHEET || CARDS[SHEET.side] !== SHEET) SHEET = CARDS.R?.id === SEL ? CARDS.R : CARDS.L;
+  // the card in use is drawn last: its roll in progress stays its own
+  for (const side of SHEET.side === "R" ? ["L", "R"] : ["R", "L"]) {
+    const c = CARDS[side], box = sheetBox(side), u = c && L.items.find(i => i.id === c.id);
+    if (!u || !isUnit(u)) { CARDS[side] = null; box.hidden = true; continue; }
+    const open = box.querySelector("details.sh-edit")?.open;
+    box.innerHTML = sheetHTML(u); box.className = "sheet " + sideOf(u) + " side-" + side; box.hidden = false;
+    if (open) box.querySelector("details.sh-edit").open = true;
+    placeSheet(side);
+  }
+  if (!CARDS.R && !CARDS.L) closeSheet(); else if (!CARDS[SHEET.side]) SHEET = CARDS.R || CARDS.L;
+}
+function placeSheet(side) {
+  const c = CARDS[side], box = sheetBox(side); if (!c || box.hidden) return;
+  if (c.dock) dockSheet(box, c, side);
+  else c.top = Math.max(8, Math.min(c.top, innerHeight - box.getBoundingClientRect().height - 8));
+  box.style.left = c.left + "px"; box.style.top = c.top + "px";
+}
+// a card sits on its side of the map, a little off the edge, centred top to bottom and wholly on screen
+function dockSheet(box, c, side) {
   const GAP = 16, m = document.querySelector(".mapbox").getBoundingClientRect(), tb = document.querySelector(".mapcol .toolbar")?.getBoundingClientRect();
   let top = Math.max(m.top, 0), bot = Math.min(m.bottom, innerHeight);
   if (tb && tb.height && tb.top > (top + bot) / 2 && tb.top < bot) bot = tb.top;      // the tool bar floats over the bottom of the map
   if (bot - top < 240) { top = 0; bot = innerHeight; }
   box.style.maxHeight = (bot - top - 2 * GAP) + "px";
-  const r = box.getBoundingClientRect(), right = Math.min(m.right, innerWidth);
-  SHEET.left = Math.max(8, right - r.width - GAP); SHEET.top = Math.round(top + (bot - top - r.height) / 2);
+  const r = box.getBoundingClientRect();
+  c.left = side === "L" ? Math.max(m.left, 0) + GAP : Math.max(8, Math.min(m.right, innerWidth) - r.width - GAP);
+  c.top = Math.round(top + (bot - top - r.height) / 2);
 }
-// the card grew (editor opened, attack added): slide it up so its bottom stays on screen
-function fitSheet() {
-  const box = document.getElementById("sheet"); if (!SHEET || box.hidden) return;
-  if (SHEET.dock) { dockSheet(box); box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px"; return; }
-  SHEET.top = Math.max(8, Math.min(SHEET.top, innerHeight - box.getBoundingClientRect().height - 8));
-  box.style.top = SHEET.top + "px";
-}
+// a card changed size (editor opened, attack added, roll panel): put it back in place
+function fitSheet() { placeSheet("R"); placeSheet("L"); }
 function wireSheet() {
-  const box = document.getElementById("sheet");
-  const who = () => SHEET && L.items.find(i => i.id === SHEET.id);
-  box.addEventListener("click", e => {
-    const u = who(); if (!u) return;
-    if (e.target.closest("[data-close]")) { closeSheet(); return; }
-    if (e.target.closest("summary,[data-atkadd]")) setTimeout(fitSheet);
-    diceClick(e, u);
-  });
-  box.addEventListener("input", e => { const u = who(); if (u && diceInput(e, u) === "hp") render(); });
-  box.addEventListener("change", e => { if (e.target.matches("input")) setTimeout(() => changed(false)); });
-  let drag0 = null;      // the header moves the card
-  box.addEventListener("pointerdown", e => {
-    if (!e.target.closest("[data-drag]") || e.target.closest("button")) return;
-    SHEET.dock = false; drag0 = { x: e.clientX - SHEET.left, y: e.clientY - SHEET.top }; box.setPointerCapture(e.pointerId);
-  });
-  box.addEventListener("pointermove", e => {
-    if (!drag0) return;
-    SHEET.left = clamp(e.clientX - drag0.x, 0, innerWidth - 80); SHEET.top = clamp(e.clientY - drag0.y, 0, innerHeight - 40);
-    box.style.left = SHEET.left + "px"; box.style.top = SHEET.top + "px";
-  });
-  box.addEventListener("pointerup", () => { drag0 = null; });
-  addEventListener("resize", () => { if (SHEET?.dock) fitSheet(); });
+  for (const side of ["R", "L"]) {
+    const box = sheetBox(side);
+    const who = () => CARDS[side] && L.items.find(i => i.id === CARDS[side].id);
+    // touching a card makes it the card in use, and its token the selected one
+    const use = () => { const c = CARDS[side]; if (!c) return; SHEET = c; if (SEL !== c.id) { SEL = c.id; render(); } };
+    box.addEventListener("pointerdown", use, true); box.addEventListener("focusin", use);
+    box.addEventListener("click", e => {
+      const u = who(); if (!u) return;
+      if (e.target.closest("[data-close]")) { closeSheet(side); return; }
+      if (e.target.closest("summary,[data-atkadd]")) setTimeout(fitSheet);
+      diceClick(e, u);
+    });
+    box.addEventListener("input", e => { const u = who(); if (u && diceInput(e, u) === "hp") render(); });
+    box.addEventListener("change", e => { if (e.target.matches("input")) setTimeout(() => changed(false)); });
+    let drag0 = null;      // the header moves the card
+    box.addEventListener("pointerdown", e => {
+      const c = CARDS[side]; if (!c || !e.target.closest("[data-drag]") || e.target.closest("button")) return;
+      c.dock = false; drag0 = { x: e.clientX - c.left, y: e.clientY - c.top }; box.setPointerCapture(e.pointerId);
+    });
+    box.addEventListener("pointermove", e => {
+      const c = CARDS[side]; if (!drag0 || !c) return;
+      c.left = clamp(e.clientX - drag0.x, 0, innerWidth - 80); c.top = clamp(e.clientY - drag0.y, 0, innerHeight - 40);
+      box.style.left = c.left + "px"; box.style.top = c.top + "px";
+    });
+    box.addEventListener("pointerup", () => { drag0 = null; });
+  }
+  addEventListener("resize", fitSheet);
 }
 function saveHero(u) {
   if (FOE_DATA[u.kind]) return;

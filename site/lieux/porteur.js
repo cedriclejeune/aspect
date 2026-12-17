@@ -255,7 +255,7 @@
   /* la carte, aux couleurs du manuel */
   sheetHTML = function (u) {
     const p = sync(u); if (!p) return oSheet(u);
-    if (J && J.uid !== u.id) J = null;
+    if (J && J.uid !== u.id && SHEET?.id === u.id) J = null;      // une autre fiche ouverte à côté garde son jet
     const st = statsOf(u), cur = hpOf(u), max = p.pv.max;
     const COND = { indemne: ["Indemne", "Unhurt", "ok"], blesse: ["Blessé", "Hurt", "on"], grave: ["Gravement blessé", "Badly hurt", "on"], aterre: ["À terre", "Down", "ko"] };
     const cond = cur <= 0 ? "aterre" : cur >= max ? "indemne" : cur > max / 2 ? "blesse" : "grave";
@@ -304,7 +304,7 @@
   let hpT = 0;
   document.addEventListener("input", e => {
     if (e.target.id !== "sel-hp") return;
-    const u = SHEET && L.items.find(i => i.id === SHEET.id), p = pjOf(u); if (!p) return;
+    const box = e.target.closest(".sheet"), c = box && CARDS[box.id === "sheetL" ? "L" : "R"], u = c && L.items.find(i => i.id === c.id), p = pjOf(u); if (!p) return;
     clearTimeout(hpT); hpT = setTimeout(() => { p.pv.actuel = u.hp; writeLocal(p, f => { f.pv = { ...(f.pv || {}), actuel: u.hp }; }); keepPJ(); }, 300);
   });
   /* le manuel a changé une fiche (autre onglet, ou le manuel sous le parchemin) : la carte suit */
@@ -404,7 +404,10 @@
   const oRender = renderSheet;
   renderSheet = function (place) {
     oRender(place);
-    const box = document.getElementById("sheet"), u = SHEET && L.items.find(i => i.id === SHEET.id);
-    if (box && !box.hidden) { box.classList.toggle("pj", !!pjOf(u)); fitSheet(); }      // la fiche est plus large : on la recale à droite
+    for (const side of ["R", "L"]) {
+      const box = sheetBox(side), u = CARDS[side] && L.items.find(i => i.id === CARDS[side].id);
+      if (box && !box.hidden) box.classList.toggle("pj", !!pjOf(u));
+    }
+    fitSheet();      // la fiche est plus large : on la recale à sa place
   };
 })();
