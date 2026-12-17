@@ -124,7 +124,7 @@
     if (o.kind === "eff" && o.uses) notes.push(`<span class="${o.uses.left ? "on" : "off"}">${o.uses.left ? T(`une utilisation sera cochée (reste ${o.uses.left}/${o.uses.max})`, `one use will be ticked (${o.uses.left}/${o.uses.max} left)`) : T("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`);
     if (notes.length) h += `<div class="pj-fx">${notes.join("")}</div>`;
     if (J.step !== "dmg" && J.step !== "done") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
-    if (J.step !== "done") h += `<div class="pj-go"><code>${esc(preview(p, o))}</code>${J.step === "dmg" && J.hitRes ? `<button class="pj-roll-b miss" data-jmiss="1" title="${T("Le MJ annonce un raté : pas de dégâts", "The DM calls a miss: no damage")}">${T("Raté", "Miss")}</button>` : ""}<button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.hitRes ? (J.crit ? T(`Touché : dégâts ×${critX(o)}`, `Hit: damage ×${critX(o)}`) : T("Touché : dégâts", "Hit: damage")) : J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
+    if (J.step !== "done" && !(o.kind === "atk" && J.step === "atk")) h += `<div class="pj-go"><code>${esc(preview(p, o))}</code>${J.step === "dmg" && J.hitRes ? `<button class="pj-roll-b miss" data-jmiss="1" title="${T("Le MJ annonce un raté : pas de dégâts", "The DM calls a miss: no damage")}">${T("Raté", "Miss")}</button>` : ""}<button class="pj-roll-b${J.step === "dmg" ? " dmg" : ""}" data-jgo="1">${J.step === "dmg" ? (J.hitRes ? (J.crit ? T(`Touché : dégâts ×${critX(o)}`, `Hit: damage ×${critX(o)}`) : T("Touché : dégâts", "Hit: damage")) : J.crit ? T(`Lancer les dégâts ×${critX(o)}`, `Roll damage ×${critX(o)}`) : T("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? T("Lancer l'attaque", "Roll attack") : T("Lancer", "Roll")}</button></div>`;
     if (J.hitRes && J.res !== J.hitRes) h += `<div class="pj-res ${J.hitRes.tone || ""}"><b>${J.hitRes.total}</b><span>${esc(J.hitRes.verdict)}</span></div>`;
     if (J.res) h += `<div class="pj-res ${J.res.tone || ""}"><b>${J.res.total}</b><span>${esc(J.res.verdict)}</span>${J.res.notes?.length ? `<small>${J.res.notes.map(esc).join(" · ")}</small>` : ""}</div>`;
     if (J.res?.rr?.length) h += `<div class="pj-rrl">${J.res.rr.map(r => `<button data-jrr="${r.k}"${r.off ? " disabled" : ""}>↻ ${esc(r.t)}</button>`).join("")}</div>`;
@@ -232,7 +232,12 @@
     const p = pjOf(u); if (!p?.des) return oClick(e, u);
     const t = e.target.closest("button"); if (!t) return false;
     const d = t.dataset;
-    if (d.jopen) { openRoll(u, d.jopen, d.jstep); return true; }
+    if (d.jopen) {
+      // une attaque : un seul bouton, le jet part tout de suite (cible, avantage et bonus déjà réglés dans le panneau gardés)
+      const o = p.des.opts.find(x => x.key === d.jopen);
+      if (o?.kind === "atk" && !d.jstep) { if (!(J && J.uid === u.id && J.key === d.jopen && J.step === "atk")) openRoll(u, d.jopen); go(u); return true; }
+      openRoll(u, d.jopen, d.jstep); return true;
+    }
     if (!J || J.uid !== u.id) { if (d.roll === "free" || d.roll === "death") return oClick(e, u); return false; }
     if (d.jx) { J = null; renderSheet(); return true; }
     if (d.jadv) { const o = optOf(p); J.adv = Math.max(-o.maxAdv, Math.min(o.maxAdv, J.adv + +d.jadv)); }

@@ -24,7 +24,7 @@ const DiceUI = (() => {
       const c = G.byId[cardId(v)]; if (!c || c.tk !== "Weapon") return;
       const ab = (c.abil?.length ? c.abil : ["STR"]).reduce((a, b) => mod[b] > mod[a] ? b : a);
       const vars = String(c.dmg || "").split("/").map(parseDice).filter(Boolean);
-      out.push({ kind: "atk", key: `w${i}-${c.id}`, src: c.id, n: c.n, sub: symLabel(ab), abil: ab, base: num(c.hit), hit: num(c.hit) + mod[ab], dmg: vars, dmod: mod[ab], maxAdv: 2,
+      out.push({ kind: "atk", key: `w${i}-${c.id}`, src: c.id, n: c.n, sub: symLabel(ab), abil: ab, base: num(c.hit), hit: num(c.hit) + mod[ab], dmg: vars, dmod: mod[ab], maxAdv: 3,
         twoH: /Deux mains|Two-Handed/i.test(c.kw || ""), brutal: /Brutale|Brutal/i.test(c.kw || ""), weapon: true, ranged: /Portée|Range/i.test(c.kw || ""), kw: c.kw || "" });
     });
     equipped(p).forEach(c => {
@@ -36,8 +36,8 @@ const DiceUI = (() => {
       // la Défense visée par le sort : « Vise AGI » (FR) ou « Targets DEX » (EN) dans ses mots-clés, sinon dans son texte
       const defOf = x => { const k = String(x.kw || "").match(/(?:Vise|Targets)\s+(FOR|AGI|INT|VOL|STR|DEX|WIL)/) || String(x.text || "").match(/D[ée]fense (?:de |d')?(FOR|AGI|INT|VOL)|(STR|DEX|INT|WIL) Defense/);
         const a = k && (k[1] || k[2]); return a ? ({ FOR: "STR", AGI: "DEX", VOL: "WIL" }[a] || a) : ""; };
-      if (!pw.length) out.push({ kind: "atk", key: `s-${c.id}`, src: c.id, n: c.n, sub: symLabel(c.satk[0]), abil: c.satk[0], base: c.satk[1], hit, dmg: [], dmod: 0, maxAdv: 2 });
-      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, abil: c.satk[0], base: c.satk[1], hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 2, kw: x.kw || "", def: defOf(x) }); });
+      if (!pw.length) out.push({ kind: "atk", key: `s-${c.id}`, src: c.id, n: c.n, sub: symLabel(c.satk[0]), abil: c.satk[0], base: c.satk[1], hit, dmg: [], dmod: 0, maxAdv: 3 });
+      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, abil: c.satk[0], base: c.satk[1], hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 3, kw: x.kw || "", def: defOf(x) }); });
     });
     // effets d'équipement et de Runes qui lancent des dés (Anneau d'étincelles : 2d6 Foudre ; récupérez 1d10 + 3 PV…)
     [G.byId[p.vocation], ...equipped(p)].forEach(c => {

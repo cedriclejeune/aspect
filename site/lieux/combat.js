@@ -85,7 +85,7 @@
     const theirs = mine ? 1 + L.items.filter(a => a !== t && isUnit(a) && !foes(a, t) && fighting(a) && gap(a, t) <= 5.5).length : 0;
     if (mine > theirs) { crowd = 1; why.push(T(`surnombre ${mine} contre ${theirs} (+1)`, `outnumbering ${mine} to ${theirs} (+1)`)); }
     else if (theirs > mine && mine) { crowd = -1; why.push(T(`son camp est plus nombreux ${theirs} contre ${mine} (−1)`, `their side outnumbers ${theirs} to ${mine} (−1)`)); }
-    return { adv: clamp(you + tgt + crowd, -(o.maxAdv ?? 2), o.maxAdv ?? 2), why, rg };
+    return { adv: clamp(you + tgt + crowd, -(o.maxAdv ?? 3), o.maxAdv ?? 3), why, rg };
   }
 
   /* ---------- qui peut agir ---------- */
@@ -162,7 +162,7 @@
   /* ---------- une attaque d'un pion sans fiche du manuel : toucher puis dégâts, ici même ---------- */
   async function basicRoll(u, t, i) {
     const a = attacksOf(u)[i]; if (!a || a.hit == null) return;
-    const o = { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 2 }, ad = advice(u, o, t);
+    const o = { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 3 }, ad = advice(u, o, t);
     const n = 1 + Math.abs(ad.adv), keep = ad.adv > 0 ? "high" : ad.adv < 0 ? "low" : null;
     const r = await rollSpec({ label: a.name + T(" : toucher", ": to hit"), who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return;
     const J = {}, res = attacked(u, o, { nat: r.nat, total: r.total }, J);
@@ -185,7 +185,7 @@
     const a = attacksOf(u)[i], t = byId(PEND.on), crit = PEND.crit; PEND = null;
     if (!a?.dmg || !t || t.state === "dead") return false;
     TGT = { by: u.id, on: t.id, key: "b" + i };
-    basicDmg(u, { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 2 }, a, crit); return true;
+    basicDmg(u, { n: a.name, kw: a.kw || "", weapon: true, maxAdv: 3 }, a, crit); return true;
   }
 
   /* ---------- la carte d'une cible : un ennemi vu par celui qui l'attaque ---------- */
@@ -222,7 +222,7 @@
   const etgt = u => { const id = ETGT[u.id]; const h = id && byId(id); return h && h.state !== "dead" ? h : heroesNear(u)[0] || null; };
   function mjRow(u) {
     const hs = heroesNear(u), t = etgt(u); if (!t) return "";
-    const ad = advice(u, { n: "", kw: "", weapon: true, maxAdv: 2 }, t);
+    const ad = advice(u, { n: "", kw: "", weapon: true, maxAdv: 3 }, t);
     return `<div class="cb-mjat"><label>${T("Cible", "Target")} <select data-etgt="${esc(u.id)}">${hs.map(h => `<option value="${esc(h.id)}"${h === t ? " selected" : ""}>${esc(h.label)} · ${len(gap(u, h))}</option>`).join("")}</select></label>
       <label><input type="checkbox" data-ehide="${esc(u.id)}"${HIDE[u.id] ? " checked" : ""}> ${T("jet caché", "hidden roll")}</label>
       <small>${esc([`${T("Défense", "Defense")} ${defense(t, { weapon: true }).v}`, ad.why.length ? T("avantage proposé : ", "suggested: ") + ad.why.join(", ") : "", ADV ? T("(tes boutons d'avantage l'emportent)", "(your advantage buttons win)") : ""].filter(Boolean).join(" · "))}</small>
@@ -230,7 +230,7 @@
   }
   async function mjAttack(u, i) {
     const a = attacksOf(u)[i], t = etgt(u); if (!a || a.hit == null || !t) return false;
-    const o = { n: a.name, kw: "", weapon: true, maxAdv: 2 }, adv = ADV || advice(u, o, t).adv; ADV = 0;
+    const o = { n: a.name, kw: "", weapon: true, maxAdv: 3 }, adv = ADV || advice(u, o, t).adv; ADV = 0;
     const n = 1 + Math.abs(adv), keep = adv > 0 ? "high" : adv < 0 ? "low" : null, hid = !!HIDE[u.id];
     const r = await rollSpec({ label: `${a.name} → ${t.label}`, who: u, groups: [{ sides: 20, n, keep }], mod: a.hit, kind: "attack" }); if (!r) return true;
     const d = defense(t, o), hit = r.nat === 20 || (r.nat !== 1 && r.total >= d.v);
