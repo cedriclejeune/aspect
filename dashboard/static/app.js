@@ -119,9 +119,20 @@ function drawUpdate(s) {
 
 let showAll = false;
 const filter = { area: null, who: null };
-// Known people by GitHub login or commit name; anyone new shows under their own name with their own colour.
-const PEOPLE = { RufusMagnus: "You", "Chris (local)": "You", cedriclejeune: "Ced", Cedbomb: "Ced", "Cédric Lejeune": "Ced", claude: "Claude", Claude: "Claude" };
-const who = c => PEOPLE[c.login] || PEOPLE[c.author] || c.author;
+// Who sent a change. Claude always works for someone, so a Claude commit goes to the person behind it:
+// a "Requested-by:" trailer first, else the account its Claude-Session id belongs to (observed id prefixes).
+// Anyone new shows under their own name with their own colour.
+const PEOPLE = { RufusMagnus: "You", "Chris (local)": "You", Chris: "You", cedriclejeune: "Ced", Cedbomb: "Ced", "Cédric Lejeune": "Ced", Ced: "Ced" };
+const SESSIONS = { session_0144aup: "You", session_01HGm9B: "Ced" };  // shortcut: prefix pattern, not a GitHub guarantee; Requested-by wins
+const trailer = (msg, key) => (msg.match(new RegExp(`^${key}:\\s*(.+)$`, "mi")) || [])[1]?.trim();
+function who(c) {
+  const asked = trailer(c.message, "Requested-by");
+  if (asked) return PEOPLE[asked] || asked;
+  if (c.author !== "Claude") return PEOPLE[c.login] || PEOPLE[c.author] || c.author;
+  const session = (trailer(c.message, "Claude-Session") || "").split("/").pop();
+  const owner = Object.keys(SESSIONS).find(p => session.startsWith(p));
+  return owner ? SESSIONS[owner] : "Someone else";
+}
 const hue = name => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 const person = name => `<span class="who" style="--h:${hue(name)}"><i></i>${esc(name)}</span>`;
 const AREA_OF_NODE = { manual: "Manual", lieux: "Location generator", cut: "Cut tab", scenes: "Scene board", ai: "AI animation" };

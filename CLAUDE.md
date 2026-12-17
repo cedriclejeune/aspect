@@ -5,6 +5,7 @@
 - **Pas de pull request, pas de branche de travail.** Commitez et poussez directement sur `main`.
 - Avant de pousser : `git pull --rebase origin main`, puis réglez les conflits s'il y en a.
 - Des commits petits et clairs, un message en français qui dit ce qui change pour la table.
+- Terminez chaque commit par une ligne `Requested-by: Chris` ou `Requested-by: Ced` (la personne qui a demandé le travail) : le tableau de bord du Pi s'en sert pour savoir qui est derrière chaque changement.
 - Si votre outil vous a quand même mis sur une branche (par exemple `claude/…`), fusionnez-la dans `main` et poussez `main` vous-même : n'ouvrez pas de pull request.
 
 ## Ce que déclenche un push sur `main`
