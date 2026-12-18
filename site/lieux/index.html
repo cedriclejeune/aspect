@@ -595,6 +595,7 @@ const KINDS = {
   boathouse: { fr: "Hangar à bateaux", en: "Boathouse", w: 40, h: 16, shape: "rect", tags: ["blocks", "full"], z: 2, fixed: 1, words: "hangar a bateaux abri a bateaux naust boathouse boat shed" },
   quay: { fr: "Quai en bois", en: "Wooden quay", w: 40, h: 12, shape: "rect", tags: [], z: 3, fixed: 1, words: "quai quai en bois embarcadere ponton jetee wharf quay pier dock jetty" },
   lighthouse: { fr: "Phare", en: "Lighthouse", w: 16, h: 16, shape: "ellipse", tags: ["blocks", "full"], z: 2, fixed: 1, words: "phare tour du port feu de port lighthouse beacon harbour light" },
+  cathedral: { fr: "Cathédrale gothique", en: "Gothic cathedral", w: 70, h: 36, shape: "rect", tags: ["blocks", "full"], z: 2, fixed: 1, words: "cathedrale gothique eglise gothique fleche vitraux rosace arcs-boutants cathedral gothic church spire stained glass rose window flying buttress" },
   stavechurch: { fr: "Église en bois debout", en: "Stave church", w: 30, h: 24, shape: "rect", tags: ["blocks", "full"], z: 2, fixed: 1, words: "eglise en bois debout eglise en bois stavkirke stave church wooden church" },
   shrine: { fr: "Cercle de pierres levées", en: "Standing stones", w: 16, h: 16, shape: "ellipse", tags: ["cover"], z: 3, fixed: 1, words: "sanctuaire cercle de pierres pierres levees menhirs autel shrine standing stones stone circle altar" },
   gatehouse: { fr: "Porte de montagne", en: "Mountain gate", w: 30, h: 16, shape: "rect", tags: ["blocks", "full"], z: 2, fixed: 1, words: "porte de montagne porte fortifiee a tours barbacane herse mountain gate fortified gate barbican" },
@@ -691,7 +692,7 @@ const fallen = u => !!u.state && u.state !== "up";
 const fighting = u => !u.state || u.state === "up" || u.state === "prone";   // can see, threaten and be hidden from
 // Real heights in feet (the 2.5D view draws them at 0.6 scale). CLIMB_FT: how high you climb to stand in it.
 const HEIGHT_FT = {
-  wall: 10, lowwall: 3, fence: 4, building: 14, turfhouse: 14, halftimber: 32, farmhouse: 20, shop: 24, forge: 16, tavern: 30, warehouse: 26, church: 60, jarlhall: 30, guardtower: 40, hut: 12, townhouse: 40, cabin: 12, watermill: 24, markethall: 24, granary: 14, boathouse: 16, quay: 4, lighthouse: 60, stavechurch: 45, shrine: 10, gatehouse: 36, castlekeep: 50, palisadewalk: 14, tent: 7, tree: 16, pine: 30, bush: 3, rock: 4, bigrock: 7.5, rubble: 1.5, cliff: 12, pillar: 12,
+  wall: 10, lowwall: 3, fence: 4, building: 14, turfhouse: 14, halftimber: 32, farmhouse: 20, shop: 24, forge: 16, tavern: 30, warehouse: 26, church: 60, cathedral: 70, jarlhall: 30, guardtower: 40, hut: 12, townhouse: 40, cabin: 12, watermill: 24, markethall: 24, granary: 14, boathouse: 16, quay: 4, lighthouse: 60, stavechurch: 45, shrine: 10, gatehouse: 36, castlekeep: 50, palisadewalk: 14, tent: 7, tree: 16, pine: 30, bush: 3, rock: 4, bigrock: 7.5, rubble: 1.5, cliff: 12, pillar: 12,
   table: 3, crate: 4, barrel: 3.5, hay: 3, cart: 4, log: 2.5, boat: 3, ship: 6, carrack: 10, drakkar: 4, fire: 4, torch: 3.3,
   c_wtower: 22, c_wtowersq: 22, c_wfort: 10, c_palisade: 12, c_walkway: 10, c_wcurve: 10, c_brokenpal: 5,
   c_stower: 26, c_stowersq: 26, c_swall: 16, c_scorner: 16, c_scurve: 16, c_gate: 18, c_rubble: 5, c_ruinwall: 6,
@@ -1596,6 +1597,13 @@ function drawItem(it) {
     case "lighthouse": { g = ell("#cfc7b4") + `<circle r="${Math.min(w, h) * .32}" fill="#e9e3d6" stroke="${ink}" stroke-width="3"/><circle r="${Math.min(w, h) * .14}" fill="#f2c86a" stroke="${ink}" stroke-width="2"/>`; break; }
     case "palisadewalk": { g = rect("#b58e5e", `stroke-width="2"`); const n = Math.max(4, Math.round(w / 9)); for (let i = 0; i < n; i++) g += `<circle cx="${-w / 2 + (i + .5) * w / n}" cy="${-h / 2 + h * .12}" r="${Math.min(h * .12, w / n / 2)}" fill="#7a5c38" stroke="${ink}" stroke-width="1"/>`; break; }
     case "gatehouse": case "castlekeep": { g = rect("#b9b2a4", `stroke-width="4"`); if (k === "gatehouse") { const t = w * .34; g += `<rect x="${-w / 2 + t}" y="${-h / 2}" width="${w - 2 * t}" height="${h}" fill="#d9d2c4" stroke="${ink}" stroke-width="2"/>`; } else { const kw = Math.min(w, h) * .48; g += `<rect x="${-w * .08 - kw / 2}" y="${-h * .1 - kw / 2}" width="${kw}" height="${kw}" fill="#a39d90" stroke="${ink}" stroke-width="3"/>`; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g += `<circle cx="${sx * (w / 2 - w * .07)}" cy="${sy * (h / 2 - h * .07)}" r="${Math.min(w, h) * .08}" fill="#8d929a" stroke="${ink}" stroke-width="2"/>`; } break; }
+    case "cathedral": {                        // top view matching the relief: nave and aisles, the transept across, the apse at one end, two towers at the other
+      const long = w >= h, L = long ? w : h, D = long ? h : w, tw = Math.min(D * .3, L * .16), nD = D * .4, bW = D * .78, ex = -L / 2 + bW / 2 + L * .012, tx = -L * .17, tW = L * .17, fx = L / 2 - tw;
+      let p = `<rect x="${ex}" y="${-bW / 2}" width="${fx - ex}" height="${bW}" fill="#b9b2a4" stroke="${ink}" stroke-width="3"/><circle cx="${ex}" cy="0" r="${bW / 2}" fill="#b9b2a4" stroke="${ink}" stroke-width="3"/>`;
+      p += `<rect x="${tx - tW / 2}" y="${-D / 2 + .5}" width="${tW}" height="${D - 1}" fill="#8d929a" stroke="${ink}" stroke-width="3"/><rect x="${ex}" y="${-nD / 2}" width="${L / 2 - ex}" height="${nD}" fill="#8d929a" stroke="${ink}" stroke-width="3"/><circle cx="${ex}" cy="0" r="${nD / 2}" fill="#8d929a" stroke="${ink}" stroke-width="2"/>`;
+      p += `<line x1="${ex}" y1="0" x2="${L / 2}" y2="0" stroke="${ink}" stroke-width="2"/><line x1="${tx}" y1="${-D / 2}" x2="${tx}" y2="${D / 2}" stroke="${ink}" stroke-width="2"/><circle cx="${tx}" cy="0" r="${tW * .2}" fill="#5f6670" stroke="${ink}" stroke-width="2"/>`;
+      for (const s of [-1, 1]) p += `<rect x="${fx}" y="${s > 0 ? D / 2 - tw : -D / 2}" width="${tw}" height="${tw}" fill="#d9d2c4" stroke="${ink}" stroke-width="3"/><path d="M${fx + tw / 2},${s * (D / 2 - tw / 2) - tw * .35}L${fx + tw / 2 + tw * .35},${s * (D / 2 - tw / 2)}L${fx + tw / 2},${s * (D / 2 - tw / 2) + tw * .35}L${fx + tw / 2 - tw * .35},${s * (D / 2 - tw / 2)}Z" fill="#a39d90" stroke="${ink}" stroke-width="1.5"/>`;
+      g = long ? p : `<g transform="rotate(-90)">${p}</g>`; break; }
     case "turfhouse": case "halftimber": case "farmhouse": case "shop": case "forge": case "tavern": case "warehouse": case "jarlhall": case "church": case "guardtower":
     case "hut": case "townhouse": case "cabin": case "watermill": case "markethall": case "granary": case "boathouse": case "stavechurch": {
       const roof = { turfhouse: "#9fb27f", halftimber: "#c98a6e", farmhouse: "#d9c08a", shop: "#c98a6e", forge: "#8d929a", tavern: "#c98a6e", warehouse: "#8d929a", jarlhall: "#8a7c70", church: "#c98a6e", guardtower: "#b9b2a4",
@@ -2030,7 +2038,7 @@ let drag = null, lastDab = null;
 const FV = { key: "", s: 1, x: -12, y: -12, r: 0 };     // the plan's own view: zoom, top-left corner of the viewBox, turn in degrees (two fingers)
 /* in Jouer, with the editing drawer closed, the scenery is locked: only the figures move */
 function mapLocked() { return document.body.classList.contains("play") && !document.body.classList.contains("drawopen"); }
-const HOUSES = new Set(["building", "turfhouse", "halftimber", "farmhouse", "shop", "forge", "tavern", "warehouse", "church", "jarlhall", "guardtower", "hut", "townhouse", "cabin", "watermill", "markethall", "granary", "boathouse", "quay", "lighthouse", "stavechurch", "shrine", "gatehouse", "castlekeep", "palisadewalk"]);
+const HOUSES = new Set(["building", "turfhouse", "halftimber", "farmhouse", "shop", "forge", "tavern", "warehouse", "church", "cathedral", "jarlhall", "guardtower", "hut", "townhouse", "cabin", "watermill", "markethall", "granary", "boathouse", "quay", "lighthouse", "stavechurch", "shrine", "gatehouse", "castlekeep", "palisadewalk"]);
 const lightBtn = it => `<button class="litbtn" data-lights="${it.id}" aria-pressed="${!it.lightsOff}"><span class="ic">${it.lightsOff ? "🌑" : "💡"}</span><span>${it.lightsOff ? T("Allumer les lumières", "Turn the lights on") : T("Éteindre les lumières", "Turn the lights off")}<small>${it.lightsOff ? T("éteintes : fenêtres sombres la nuit", "off: dark windows at night") : T("allumées : fenêtres éclairées la nuit", "on: lit windows at night")}</small></span></button>`;
 const editable = it => !!it && (isUnit(it) || !mapLocked());
 function onDown(e) {
@@ -2224,7 +2232,7 @@ const GROUPS = [
   { sec: "ext", fr: "Végétation", en: "Vegetation", kinds: ["tree", "pine", "bush", "log"] },
   { sec: "ext", fr: "Roche et sol", en: "Rock and ground", kinds: ["rock", "bigrock", "rubble", "cliff", "pit", "mud", "ice", "lava"] },
   { sec: "ext", fr: "Eau", en: "Water", kinds: ["water", "river", "ford", "bridge", "boat", "ship", "carrack", "drakkar", "quay", "boathouse", "lighthouse"] },
-  { sec: "ext", fr: "Bâtiments", en: "Buildings", kinds: ["building", "hut", "turfhouse", "cabin", "farmhouse", "halftimber", "townhouse", "shop", "forge", "tavern", "markethall", "watermill", "granary", "warehouse", "church", "stavechurch", "shrine", "jarlhall", "guardtower"] },
+  { sec: "ext", fr: "Bâtiments", en: "Buildings", kinds: ["building", "hut", "turfhouse", "cabin", "farmhouse", "halftimber", "townhouse", "shop", "forge", "tavern", "markethall", "watermill", "granary", "warehouse", "church", "cathedral", "stavechurch", "shrine", "jarlhall", "guardtower"] },
   { sec: "ext", fr: "Murs et passages", en: "Walls and ways", kinds: ["wall", "lowwall", "fence", "door", "stairs", "ladder", "pillar", "floor", "road"] },
   { sec: "ext", fr: "Camp et mobilier", en: "Camp and furniture", kinds: ["tent", "fire", "torch", "table", "crate", "barrel", "hay", "cart"] },
   { sec: "ext", fr: "Forts et châteaux", en: "Forts and castles", kinds: ["gatehouse", "castlekeep", "palisadewalk", "c_wtower", "c_wtowersq", "c_wfort", "c_palisade", "c_walkway", "c_wcurve", "c_brokenpal", "c_stower", "c_stowersq", "c_swall", "c_scorner", "c_scurve", "c_gate", "c_sroom", "c_rubble", "c_ruinwall"] },
@@ -2249,7 +2257,7 @@ function thumb(k) {
   return thumbCache[key] = `<svg viewBox="${-w / 2 - pad} ${-h / 2 - pad} ${w + 2 * pad} ${h + 2 * pad}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${body}</svg>`;
 }
 /* how far each 3D model of the relief view has been worked: 1 = first low-poly pass, 2 = detailed, 3 = detailed with options and states */
-const LOD = { drakkar: 3, carrack: 2, tent: 2, turfhouse: 1, halftimber: 1, farmhouse: 1, shop: 1, forge: 1, tavern: 1, warehouse: 1, church: 1, jarlhall: 1, guardtower: 1, hut: 1, townhouse: 1, cabin: 1, watermill: 1, markethall: 1, granary: 1, boathouse: 1, quay: 1, lighthouse: 1, stavechurch: 1, shrine: 1, gatehouse: 1, castlekeep: 1, palisadewalk: 1,
+const LOD = { drakkar: 3, carrack: 2, tent: 2, turfhouse: 1, halftimber: 1, farmhouse: 1, shop: 1, forge: 1, tavern: 1, warehouse: 1, church: 1, cathedral: 1, jarlhall: 1, guardtower: 1, hut: 1, townhouse: 1, cabin: 1, watermill: 1, markethall: 1, granary: 1, boathouse: 1, quay: 1, lighthouse: 1, stavechurch: 1, shrine: 1, gatehouse: 1, castlekeep: 1, palisadewalk: 1,
   ship: 2, bigrock: 2, bush: 2, pine: 2, tree: 2, fire: 2, torch: 2, wall: 2, lowwall: 2, fence: 2, building: 2, pillar: 2, door: 2, stairs: 2, bridge: 2,
   table: 2, crate: 2, barrel: 2, hay: 2, cart: 2, log: 2, boat: 2, rock: 2, rubble: 2, cliff: 2, pit: 2, ladder: 2 };
 Object.assign(LOD, window.PROPS?.lod);

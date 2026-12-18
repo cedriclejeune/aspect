@@ -1095,6 +1095,161 @@ const HOUSES2 = {
 Object.assign(HOUSES, HOUSES2);
 Object.assign(MODELS, HOUSES2);
 
+
+/* ---------- the gothic cathedral (level 1): built along x, the west front with its two spires at +x, the apse at -x ---------- */
+const GLASS = ["#2a4c9c", "#9e2530", "#d8a22c", "#2e7646", "#62368a", "#3a7cc2", "#b8462a", "#2a4c9c", "#9e2530"];
+const LEAD = "#1c1a20", ASH = "#b3ab9a", ASH2 = "#a29a89", ASH3 = "#c2bba9";   // pale limestone
+// a pointed arch outline (two arcs of radius w), w wide and h tall, its foot centred on (cx, y0)
+function lancetPts(w, h, cx = 0, y0 = 0) {
+  const hs = Math.max(0, h - w * .866), p = [new THREE.Vector2(cx - w / 2, y0), new THREE.Vector2(cx - w / 2, y0 + hs)];
+  for (let i = 1; i <= 6; i++) { const a = Math.PI - i / 6 * Math.PI / 3; p.push(new THREE.Vector2(cx + w / 2 + w * Math.cos(a), y0 + hs + w * Math.sin(a))); }
+  for (let i = 1; i <= 6; i++) { const a = Math.PI / 3 - i / 6 * Math.PI / 3; p.push(new THREE.Vector2(cx - w / 2 + w * Math.cos(a), y0 + hs + w * Math.sin(a))); }
+  p.push(new THREE.Vector2(cx + w / 2, y0));
+  return p;
+}
+const inLancet = (x, y, w, h) => { const hs = Math.max(0, h - w * .866); if (Math.abs(x) > w / 2 || y < 0) return false; if (y <= hs) return true; return (x - w / 2) ** 2 + (y - hs) ** 2 <= w * w && (x + w / 2) ** 2 + (y - hs) ** 2 <= w * w; };
+// a solid lancet 1 wide, ratio tall, 1 deep (scaled by the caller); its foot at the origin
+const LANCET = ratio => unit("lancet" + ratio, () => { const e = new THREE.ExtrudeGeometry(new THREE.Shape(lancetPts(1, ratio)), { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e; });
+// a wall panel w × h pierced by lancet openings [cx, y0, ow, oh]: real holes you see through
+const PIERCED = (w, h, holes) => unit("pierced" + w.toFixed(2) + "x" + h.toFixed(2) + JSON.stringify(holes), () => {
+  const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
+  for (const [cx, y0, ow, oh] of holes) s.holes.push(new THREE.Path(lancetPts(ow, oh, cx, y0).reverse()));
+  const e = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e;
+});
+function gothic(K, G) {
+  // a frame on a wall: its foot at (x, z), facing outward along (sin ry, cos ry); at(f, du, out) moves along and out of it
+  const face = (fc, u, l, d, xo = 0, zo = 0) => fc === "z+" ? { x: xo + u, z: zo + d / 2, ry: 0 } : fc === "z-" ? { x: xo - u, z: zo - d / 2, ry: Math.PI } : fc === "x+" ? { x: xo + l / 2, z: zo - u, ry: Math.PI / 2 } : { x: xo - l / 2, z: zo + u, ry: -Math.PI / 2 };
+  const at = (f, du, out) => ({ x: f.x + du * Math.cos(f.ry) + out * Math.sin(f.ry), z: f.z - du * Math.sin(f.ry) + out * Math.cos(f.ry) });
+  const lancet = (kit, f, du, y0, w, h, dep, out, col) => { const ratio = Math.max(1, Math.round(h / w * 10) / 10), p = at(f, du, out); kit.geo(LANCET(ratio), p.x, y0, p.z, w, w, dep, col, 0, f.ry, 0); return w * ratio; };
+  // a stained-glass lancet: a moulded stone surround, lead, a mosaic of coloured panes (they glow at night), a mullion
+  const glass = (f, du, y0, w, h, o = {}) => {
+    h = lancet(K, f, du, y0 - .3, w + .7, h + .55, .5, .1, o.trim || ASH3) - .55;
+    lancet(K, f, du, y0, w, h, .3, .22, LEAD);
+    const nc = o.cols || Math.max(2, Math.round(w / 1.1)), cs = w / nc, hs = Math.max(0, h - w * .866);
+    const k = o.seed || 0;
+    for (let j = 0; (j + .5) * cs < h; j++) for (let i = 0; i < nc; i++) {
+      const x = -w / 2 + (i + .5) * cs, y = (j + .5) * cs; if (!inLancet(x, y, w - cs * .5, h - cs * .3)) continue;
+      const col = GLASS[(i * 3 + j * 5 + k) % GLASS.length], p = at(f, du + x, .39), q = at(f, du + x, .41);
+      K.box(cs * .8, cs * .8, .06, p.x, y0 + y, p.z, col, f.ry); G.box(cs * .8, cs * .8, .03, q.x, y0 + y, q.z, col, f.ry);
+    }
+    if (w > 1.8) { const p = at(f, du, .42); K.box(.16, hs + w * .3, .1, p.x, y0 + (hs + w * .3) / 2, p.z, ASH2, f.ry); }
+  };
+  // a rose: a stone ring, coloured petals round a golden heart, tracery spokes
+  const rose = (f, y, R, seed = 0) => {
+    const a0 = at(f, 0, -.1), a1 = at(f, 0, .45); K.rod(a0.x, y, a0.z, a1.x, y, a1.z, R * 2 + 1, ASH3, 18);
+    const b1 = at(f, 0, .5); K.rod(a0.x, y, a0.z, b1.x, y, b1.z, R * 2, LEAD, 18);
+    for (const [n, rr, s] of [[12, .74, .34], [12, .5, .28], [6, .26, .3]]) for (let i = 0; i < n; i++) {
+      const a = (i + (rr === .5 ? .5 : 0)) / n * Math.PI * 2, p = at(f, Math.cos(a) * R * rr, .56), q = at(f, Math.cos(a) * R * rr, .58), col = GLASS[(i + seed + n) % GLASS.length];
+      K.box(R * s, R * s, .06, p.x, y + Math.sin(a) * R * rr, p.z, col, f.ry); G.box(R * s, R * s, .03, q.x, y + Math.sin(a) * R * rr, q.z, col, f.ry);
+    }
+    { const c = at(f, 0, .5), c1 = at(f, 0, .62); K.rod(c.x, y, c.z, c1.x, y, c1.z, R * .24, "#d8a22c", 10); G.box(R * .2, R * .2, .03, c1.x, y, c1.z, "#ffd06a", f.ry); }
+    for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * Math.PI * 2, p = at(f, Math.cos(a) * R * .14, .64), q = at(f, Math.cos(a) * R * .98, .64); K.rod(p.x, y + Math.sin(a) * R * .14, p.z, q.x, y + Math.sin(a) * R * .98, q.z, .16, ASH2, 4); }
+  };
+  // a portal: stepped archivolts round a dark doorway, a carved tympanum above it, a gable and two pinnacles, steps, light at night
+  const portal = (f, du, w, h, o = {}) => {
+    for (const [dw, out, col] of [[2.6, .9, ASH], [1.7, .7, ASH3], [.9, .5, ASH2]]) lancet(K, f, du, 0, w + dw, h + dw * .5, .6, out, col);
+    lancet(K, f, du, 0, w, h, .4, .95, ASH3);                                                     // the tympanum
+    const dh = h * .58, p = at(f, du, 1.2); K.box(w - .3, dh, .1, p.x, dh / 2, p.z, "#16120e", f.ry);   // the doorway, wide open on a dark nave
+    const lt = at(f, du, 1.24); K.box(w + .1, .35, .12, lt.x, dh + .17, lt.z, ASH2, f.ry);             // lintel
+    for (let i = 0; i < 3; i++) { const s = at(f, du - w * .25 + i * w * .25, 1.2); K.box(w * .16, h * .14, .08, s.x, dh + .5 + h * .1, s.z, ASH, f.ry); }   // carved figures
+    const g = at(f, du, 1.27); G.box(w - .5, dh - .3, .03, g.x, dh / 2, g.z, "#ffb860", f.ry);      // candlelight inside
+    const ga = at(f, du, .9), gw = w + 3.4, gh = gw * .62, gy = h + 1.1 * .5;                        // the gable (wimperg)
+    K.geo(unit("wimperg", () => { const s = new THREE.Shape([new THREE.Vector2(-.5, 0), new THREE.Vector2(.5, 0), new THREE.Vector2(0, 1)]); const e = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e; }), ga.x, gy, ga.z, gw, gh, .5, ASH, 0, f.ry, 0);
+    for (const s of [-1, 1]) { const p2 = at(f, du + s * (w / 2 + 1.7), .9); K.box(.9, h + 1.4, .9, p2.x, (h + 1.4) / 2, p2.z, ASH2, f.ry); K.cone(1.1, 2.6, p2.x, h + 2.7, p2.z, ASH3, 6); }
+    if (!o.noSteps) for (let i = 0; i < 3; i++) { const p3 = at(f, du, 1.3 + i * .8); K.box(w + 3.6 - i * .4, .3 * (3 - i), .9, p3.x, .15 * (3 - i), p3.z, PAL.stone[3], f.ry); }
+  };
+  const pinnacle = (x, y, z, s = 1) => { K.box(1.1 * s, 2 * s, 1.1 * s, x, y + s, z, ASH2); K.cone(1.3 * s, 3.2 * s, x, y + 2 * s + 1.6 * s, z, ASH3, 4, Math.PI / 4); K.ball(.35 * s, x, y + 2 * s + 3.3 * s, z, ASH3); };
+  return { face, at, lancet, glass, rose, portal, pinnacle };
+}
+const HOUSES3 = {
+  cathedral(K, { w: L, h: D, H, r, G, spots, lamp }) {
+    const X = H_(K, G, spots, lamp, L, D), O = gothic(K, G);
+    const tw = Math.min(11, D * .3), nD = D * .4, aW = (D * .78 - nD) / 2, aH = 11, nH = 24, rh = nD * .72;
+    const fx = L / 2 - tw, ex = -L / 2 + nD / 2 + aW + .8, tx = -L * .17, tW = 12, tD = D - 1, ridge = nH + rh;
+    K.box(L - 1, .6, D * .82, 0, .3, 0, PAL.stone[2]);                                                   // the plinth
+    // nave and choir: the tall vessel; the aisles low on each side under lean-to roofs
+    K.box(fx - ex + 1, nH, nD, (ex + fx) / 2, nH / 2, 0, ASH);
+    for (const s of [-1, 1]) { K.box(fx - ex, aH, aW, (ex + fx) / 2, aH / 2, s * (nD / 2 + aW / 2), ASH2);
+      const a = Math.atan2(3.4, aW), len = Math.hypot(aW + .8, 3.4); roofBox(K, fx - ex, .3, len, (ex + fx) / 2, aH + 1.7, s * (nD / 2 + aW / 2), WC.slate, 0, s * a, 0);
+      K.box(fx - ex, .5, .5, (ex + fx) / 2, nH - .2, s * (nD / 2 + .1), ASH3); }                       // the cornice under the eaves
+    X.gableRoof(L / 2 - 1.4 - ex, nD, nH - .1, rh, WC.slate, .7, (ex + L / 2 - 1.4) / 2);
+    // the transept, its roof running across, a rose window at each end and a portal under the south rose
+    K.box(tW, nH, tD, tx, nH / 2, 0, ASH);
+    { const run = tW / 2 + .7, a = Math.atan2(rh, run), sl = Math.hypot(run, rh);                       // the transept roof, its ridge across the nave's
+      K.geo(unit("troof" + tW + "x" + rh.toFixed(2), () => { const s = new THREE.Shape(); s.moveTo(-run, 0); s.lineTo(run, 0); s.lineTo(0, rh); s.lineTo(-run, 0); const e = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e; }), tx, nH - .1, 0, 1, 1, tD, WC.slate);
+      if (K.T) for (const s of [-1, 1]) K.T.top("slate", WC.slate, sl, 0, tD, tx + s * run / 2, nH - .1 + rh / 2, 0, 0, 0, -s * a);
+      K.box(.5, .32, tD + .1, tx, ridge - .08, 0, new THREE.Color(WC.slate).multiplyScalar(.8).getStyle(), 0, 0, Math.PI / 4); }
+    for (const s of [-1, 1]) { const f = O.face(s > 0 ? "z+" : "z-", 0, tW, tD, tx);
+      O.rose(f, nH * .66, tW * .3, s > 0 ? 0 : 3);
+      const g = O.at(f, 0, .3); K.geo(unit("tgable", () => { const sh = new THREE.Shape([new THREE.Vector2(-.5, 0), new THREE.Vector2(.5, 0), new THREE.Vector2(0, 1)]); const e = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }); e.translate(0, 0, -.5); return e; }), g.x, nH - .2, g.z, tW + .6, rh + .8, .7, ASH, 0, f.ry, 0);
+      for (const sx of [-1, 1]) { K.box(1.6, nH + 2, 1.6, tx + sx * (tW / 2 + .2), (nH + 2) / 2, s * (tD / 2 - .2), ASH2); O.pinnacle(tx + sx * (tW / 2 + .2), nH + 2, s * (tD / 2 - .2), .9); }
+      if (s > 0) O.portal(f, 0, 3.6, 7.6); else for (const du of [-2.4, 2.4]) O.glass(f, du, 3, 2, 7, { seed: 2 });
+    }
+    // the crossing: a lantern and a slender lead flèche
+    K.box(5, 4.5, 5, tx, ridge + 1, 0, ASH2); for (const f of ["x+", "x-", "z+", "z-"]) O.glass(O.face(f, 0, 5, 5, tx), 0, ridge - .4, 1.3, 2.6, { cols: 2 });
+    K.cyl(4.4, 1, tx, ridge + 3.6, 0, "#5f6670", 0, 0, 0, 8); K.cone(4, Math.max(10, H * .3), tx, ridge + 4 + Math.max(10, H * .3) / 2, 0, "#5f6670", 8);
+    K.box(.16, 2.4, .16, tx, ridge + 5 + Math.max(10, H * .3), 0, "#c9a24a"); K.box(1.2, .16, .16, tx, ridge + 5.3 + Math.max(10, H * .3), 0, "#c9a24a");
+    // the apse: a seven-sided chevet over a ring of low chapels
+    K.cyl(nD + 2 * aW, aH, ex, aH / 2, 0, ASH2, 0, 0, 0, 14); K.cone(nD + 2 * aW + 1.4, 7, ex, aH + 3.4, 0, WC.slate, 14);
+    K.cyl(nD, nH, ex, nH / 2, 0, ASH, 0, 0, 0, 14); K.cone(nD + 1.4, rh + 1.4, ex, nH + (rh + 1.4) / 2 - .1, 0, WC.slate, 14);
+    for (let k = -2; k <= 2; k++) { const ry = -Math.PI / 2 + k * .52, R1 = nD / 2 - .05, R2 = nD / 2 + aW - .1;
+      O.glass({ x: ex + Math.sin(ry) * R1, z: Math.cos(ry) * R1, ry }, 0, aH + 4.2, 1.8, nH - aH - 6.5, { seed: k + 3 });
+      O.glass({ x: ex + Math.sin(ry) * R2, z: Math.cos(ry) * R2, ry }, 0, 2.4, 1.6, aH - 5, { seed: k });
+      const b = R2 + .7; K.box(1.4, aH + 2, 1.4, ex + Math.sin(ry + .26) * b, (aH + 2) / 2, Math.cos(ry + .26) * b, ASH2, ry + .26); }
+    // bays: buttresses down the aisles, flying arches from them to the clerestory, a pinnacle on each, windows between
+    const bay = 5.8, xs = []; for (let x = tx + tW / 2 + bay; x < fx - 1; x += bay) xs.push(x); for (let x = tx - tW / 2 - bay * .9; x > ex + 1; x -= bay) xs.push(x);
+    const xw = xs.map(x => x - bay / 2).filter(x => x > ex + 1 && (x < tx - tW / 2 - 1 || x > tx + tW / 2 + 1) && x < fx - 1.5);
+    for (const s of [-1, 1]) {
+      const zo = s * (nD / 2 + aW + 1), zi = s * (nD / 2 + .2), yl = aH + 3.4, yh = nH - 4.5;
+      for (const x of xs) {
+        K.box(1.6, aH + 6, 2.4, x, (aH + 6) / 2, zo - s * .3, ASH2); K.box(1.9, 2.4, 3, x, 1.2, zo - s * .1, ASH2); O.pinnacle(x, aH + 6, zo - s * .3);
+        let px = zo, py = yl;                                                                               // the flying arch: a quarter ellipse under a straight sloping coping
+        for (let i = 1; i <= 6; i++) { const t = i / 6 * Math.PI / 2, nz = zi + (zo - zi) * Math.cos(t), ny = yl + (yh - yl) * Math.sin(t); K.rod(x, py, px, x, ny, nz, .7, ASH3, 5); px = nz; py = ny; }
+        K.rod(x, aH + 5.6, zo, x, yh + 1.6, zi, .8, ASH3, 5); K.rod(x, aH + 4.4, zo - s * 1.4, x, yh + .6, zi + s * .6, .5, ASH3, 4);
+      }
+      for (const [i, x] of xw.entries()) {
+        const fa = O.face(s > 0 ? "z+" : "z-", 0, 0, (nD / 2 + aW) * 2), fn = O.face(s > 0 ? "z+" : "z-", 0, 0, nD);
+        O.glass({ ...fa, x }, 0, 2.6, 2.2, aH - 5.4, { seed: i }); O.glass({ ...fn, x }, 0, aH + 3.6, 2.2, nH - aH - 6.6, { seed: i + 4 });
+      }
+    }
+    // the west front: two towers with open belfries and spires, the great portal and the rose between them
+    const tH = nH + 8, bh = 10, sp0 = tH + bh + 2.2, spH = Math.max(14, H - sp0);
+    for (const s of [-1, 1]) { const tz = s * (D / 2 - tw / 2), tcx = L / 2 - tw / 2;
+      K.box(tw, tH, tw, tcx, tH / 2, tz, ASH); K.box(tw + .6, 1.2, tw + .6, tcx, .6, tz, PAL.stone[2]);
+      for (const y of [aH, nH]) K.box(tw + .4, .5, tw + .4, tcx, y, tz, ASH3);                       // string courses
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) { const bx = tcx + cx * (tw / 2 + .2), bz = tz + cz * (tw / 2 + .2); K.box(1.8, tH - 4, 1.8, bx, (tH - 4) / 2, bz, ASH2); K.box(1.3, 4, 1.3, bx - cx * .2, tH - 2, bz - cz * .2, ASH2); }
+      const tf = O.face("x+", -tz, 0, 0); tf.x = L / 2;
+      O.portal(tf, 0, 3.2, 7); O.glass(tf, 0, aH + 2, 2.2, 7.5, { seed: s > 0 ? 1 : 5 });
+      for (const fc of ["z+", "z-"]) if ((fc === "z+") === (s > 0)) O.glass(O.face(fc, 0, tw, tw, tcx, tz), 0, aH + 2, 2, 7.5, { seed: 6 });
+      // the belfry: four open pierced walls (you see the sky through them), a bell inside, a parapet, corner pinnacles
+      const holes = [[-tw * .22, 1.4, tw * .28, bh - 2.4], [tw * .22, 1.4, tw * .28, bh - 2.4]], pw = PIERCED(tw, bh, holes), pw2 = PIERCED(tw - 1.6, bh, [[-tw * .2, 1.4, tw * .26, bh - 2.4], [tw * .2, 1.4, tw * .26, bh - 2.4]]);
+      for (const fc of ["z+", "z-"]) K.geo(pw, tcx, tH, tz + (fc === "z+" ? 1 : -1) * (tw / 2 - .4), 1, 1, .8, ASH);
+      for (const fc of ["x+", "x-"]) K.geo(pw2, tcx + (fc === "x+" ? 1 : -1) * (tw / 2 - .4), tH, tz, 1, 1, .8, ASH, 0, Math.PI / 2, 0);
+      K.box(tw - .6, .5, tw - .6, tcx, tH + .25, tz, "#6e665a"); K.box(tw + .5, .6, tw + .5, tcx, tH + bh + .3, tz, ASH3);
+      K.geo(taper(.32, .5, 10), tcx, tH + bh - 3.4, tz, 2.6, 2.4, 2.6, "#9c7a3a"); K.box(.2, 1, .2, tcx, tH + bh - 1.7, tz, PAL.iron); K.box(tw - 1, .4, .4, tcx, tH + bh - 1.1, tz, WC.beam);
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) O.pinnacle(tcx + cx * (tw / 2 - .4), tH + bh + .6, tz + cz * (tw / 2 - .4), 1.1);
+      for (const f of ["z+", "z-", "x+", "x-"]) for (let i = 0; i < 4; i++) X.onFace(K, f, -tw * .3 + i * tw * .2, tH + bh + 1.1, .9, 1, .4, -.2, ASH3, tw + .5, tw + .5, tcx, tz);   // pierced parapet posts
+      // the spire: an octagonal needle with crocket bands, small gabled lucarnes at its foot, a gilt cross
+      K.cyl(tw * .72, 2.2, tcx, sp0 - 1.1, tz, ASH2, 0, 0, 0, 8); K.cone(tw * .7, spH, tcx, sp0 + spH / 2, tz, ASH, 8);
+      for (const t of [.25, .5, .72]) K.cyl(tw * .7 * (1 - t) + .4, .45, tcx, sp0 + spH * t, tz, ASH3, 0, 0, 0, 8);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, lx = tcx + Math.cos(a) * tw * .3, lz = tz + Math.sin(a) * tw * .3; K.box(1.4, 2.2, 1.4, lx, sp0 + 1.1, lz, ASH2, -a); K.cone(1.6, 2.2, lx, sp0 + 3.3, lz, ASH3, 4, Math.PI / 4 - a); }
+      K.box(.2, 2.6, .2, tcx, sp0 + spH + 1.2, tz, "#c9a24a"); K.box(1.2, .2, .2, tcx, sp0 + spH + 1.6, tz, "#c9a24a");
+    }
+    // between the towers: the nave's west wall, the great portal, a gallery of kings, the rose, the gable
+    { const wf = { x: L / 2 - 1, z: 0, ry: Math.PI / 2 }, gw = D - tw * 2;
+      K.box(tw - 1, nH, gw + .2, fx + (tw - 1) / 2, nH / 2, 0, ASH);
+      O.portal(wf, 0, 5, 10);
+      for (let i = 0; i < 7; i++) { const du = -gw * .38 + i * gw * .76 / 6; O.lancet(K, wf, du, aH + 2.4, 1.2, 2.6, .3, .15, "#3a352e"); const p = O.at(wf, du, .3); K.box(.8, 1.9, .3, p.x, aH + 3.4, p.z, ASH3, wf.ry); }   // kings in their niches
+      K.box(.8, .5, gw, L / 2 - .7, aH + 2.1, 0, ASH3);
+      O.rose(wf, nH * .73, Math.min(gw * .36, 5));
+      X.gableFill(1, nD + 1.6, nH - .2, rh + 1, ASH, L / 2 - 1.5); K.box(.2, 2.4, .2, L / 2 - 1.5, ridge + 1.8, 0, "#c9a24a"); K.box(.2, .2, 1.2, L / 2 - 1.5, ridge + 2.2, 0, "#c9a24a");
+      lamp.push(L / 2 + 2.4, 5, 0); spots.push([L / 2 + 3, 0, 5, 8]); spots.push([L / 2 + 2.5, D / 2 - tw / 2, 3.5, 5]); spots.push([L / 2 + 2.5, -D / 2 + tw / 2, 3.5, 5]); }
+    return "box";
+  },
+};
+Object.assign(HOUSES, HOUSES3);
+Object.assign(MODELS, HOUSES3);
+
 /* shapes with a profile */
 function BARREL() {
   return unit("barrel", () => {
