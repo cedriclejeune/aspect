@@ -111,7 +111,7 @@ const LieuxCamp = (() => {
           n.querySelector("[data-stay]").onclick = () => { clearInterval(timer); n.remove(); try { sessionStorage.setItem(key, "1"); } catch (e) { } };
           // un combat qui s'ouvre pendant qu'on est là : la carte s'ouvre toute seule après 5 secondes
           if (fresh) { let k = 5; clearInterval(timer); const cnt = n.querySelector("[data-count]"); cnt.textContent = ` (ouverture dans ${k} s)`;
-            timer = setInterval(() => { if (!n.isConnected) { clearInterval(timer); return; } k--; cnt.textContent = ` (ouverture dans ${k} s)`; if (k <= 0) { clearInterval(timer); location.href = href; } }, 1000); }
+            timer = setInterval(() => { if (!n.isConnected) { clearInterval(timer); return; } k--; cnt.textContent = ` (ouverture dans ${k} s)`; if (k <= 0) { clearInterval(timer); n.remove(); if (window.RubanLieux) RubanLieux.go(href.split("#")[1]); else location.href = href; } }, 1000); }
         }
       });
     });

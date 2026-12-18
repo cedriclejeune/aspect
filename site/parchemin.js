@@ -50,5 +50,17 @@
   document.addEventListener("click", e => { if (e.target.closest?.("[data-lang]")) setTimeout(label, 0); });
   label();
   document.body.append(rub, rl);
-  window.RubanLieux = { open, close };
+  // ouvrir Lieux sur un lien précis (rejoindre un combat, un lieu de la campagne) sans quitter le manuel
+  const go = hash => {
+    hash = String(hash || "").replace(/^#/, "");
+    if (!fr.getAttribute("src")) fr.src = "lieux/index.html" + (hash ? "#" + hash : "");
+    else if (hash) { try { fr.contentWindow.location.hash = hash; } catch (e) { fr.src = "lieux/index.html#" + hash; } }
+    open();
+  };
+  // tout lien du manuel vers Lieux s'ouvre dans le parchemin
+  document.addEventListener("click", e => {
+    const a = e.target.closest?.('a[href^="lieux/"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault(); a.closest(".lx-annonce")?.remove(); go(a.getAttribute("href").split("#")[1] || "");
+  });
+  window.RubanLieux = { open, close, go };
 })();

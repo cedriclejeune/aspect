@@ -328,12 +328,17 @@
     if (D.moveT) return;
     D.moveT = setTimeout(() => { D.moveT = null; for (const [iid, p] of Object.entries(D.pending)) if (!p.sent || p.sent < p.t) { p.sent = Date.now(); LX().move(D.cid, iid, D.pions[iid], p.x, p.y).catch(e => console.warn("pion", e?.code)); } }, 120);
   }
+  // revenir au manuel : dans le parchemin du manuel, on le roule et le manuel va à la bonne page ; sinon on y retourne
+  function toManual(hash) {
+    try { if (window.parent !== window && window.parent.RubanLieux) { window.parent.location.hash = hash; window.parent.RubanLieux.close(); return; } } catch (e) { }
+    location.href = "../#" + hash;
+  }
   function ended() {
     D.closed = true; const cid = D.cid; stopDirect();
     if (D.restreint) showBlank();
     dialog(`<h2>${T("COMBAT TERMINÉ", "BATTLE OVER")}</h2><p>${T("Le MJ a fermé le combat.", "The GM closed the battle.")}</p>
       <div class="lx-act"><button data-x>${T("Rester ici", "Stay here")}</button><button class="pri" data-back>${T("Retour à la campagne", "Back to the campaign")}</button></div>`, box => {
-      box.querySelector("[data-back]").onclick = () => { location.href = `../#c-${encodeURIComponent(cid)}--lieux`; };
+      box.querySelector("[data-back]").onclick = () => toManual(`c-${encodeURIComponent(cid)}--lieux`);
     });
   }
 
@@ -348,7 +353,7 @@
   function liveBar() {
     document.querySelector(".lx-live")?.remove();
     const b = el(`<div class="lx-live" role="status"><span class="dot"></span><span>${T("En direct", "Live")} · ${esc(campName(D.cid))}</span>${D.role === "mj" ? `<button data-stop>${T("Fermer le combat", "Close the battle")}</button>` : `<button data-leave>${T("Quitter", "Leave")}</button>`}</div>`);
-    b.onclick = e => { if (e.target.closest("[data-stop]")) closeMJ(); if (e.target.closest("[data-leave]")) { const cid = D.cid; stopDirect(); location.href = `../#c-${encodeURIComponent(cid)}--lieux`; } };
+    b.onclick = e => { if (e.target.closest("[data-stop]")) closeMJ(); if (e.target.closest("[data-leave]")) { const cid = D.cid; stopDirect(); toManual(`c-${encodeURIComponent(cid)}--lieux`); } };
     document.body.append(b);
   }
 
