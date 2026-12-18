@@ -177,9 +177,10 @@
     F.onSnapshot(F.query(c("persos"), F.where("mjs", "array-contains", ME)), s => {
       seen.clear(); const m = new Map();
       s.docs.forEach(x => {
-        const v = unpack(x.data()); const cids = v.campagnes || [];
+        // uid, joueur, pour : les champs du haut font foi (prendre, libérer, réserver ne réécrivent pas toute la fiche)
+        const raw = x.data(), v = { ...unpack(raw), uid: raw.uid ?? null, joueur: raw.joueur || "", pour: raw.pour || "" }; const cids = v.campagnes || [];
         seen.set(x.id, { ...v, campagnes: cids });
-        m.set("pj-" + x.id, { p: withCamps(v.p, cids), joueur: v.joueur || "", maj: v.maj || "", uid: v.uid || null, campagnes: cids });
+        m.set("pj-" + x.id, { p: withCamps(v.p, cids), joueur: v.joueur, maj: v.maj || "", uid: v.uid, pour: v.pour, campagnes: cids });
       });
       setPart("mj", "pj", m);
     }, e => console.warn("Porteurs: fiches MJ", e?.code));
@@ -220,7 +221,7 @@
         const pid = t.perso, prev = seen.get(pid) || (mine.has(pid) ? { uid: ME, mjs: mine.get(pid).mjs } : null);
         const cids = campsOf(data.p);
         const out = { p: withCamps(data.p, cids), joueur: data.joueur || "", maj: data.maj || data.p?.maj || "", campagnes: cids,
-          uid: prev ? (prev.uid ?? null) : null, mjs: mjsFor(cids, prev?.mjs || [ME]) };
+          uid: prev ? (prev.uid ?? null) : null, pour: prev?.pour || "", mjs: mjsFor(cids, prev?.mjs || [ME]) };
         return F.setDoc(d("persos", pid), pack(out)).catch(e => { throw errCode(e); });
       }
       let out = data;
@@ -308,6 +309,11 @@
         return mjs;
       },
       async release(pid) { await F.updateDoc(d("persos", pid), { uid: null }); },   // MJ : libérer un personnage de son compte
+      // MJ : réserver une fiche à l'adresse e-mail d'un joueur (elle devient libre ; seul ce compte peut la prendre) ; "" : plus de réservation
+      async reserve(pid, email) {
+        email = String(email || "").trim().toLowerCase();
+        await F.updateDoc(d("persos", pid), email ? { uid: null, joueur: "", pour: email } : { pour: "" });
+      },
       // MJ : ajouter à sa campagne un Porteur qu'il voit déjà, ou l'en retirer
       async attach(cid, pid) {
         const v = seen.get(pid) || (mine.has(pid) ? { ...mine.get(pid), uid: ME, campagnes: mine.get(pid).cids } : null);
@@ -346,10 +352,23 @@
       },
       async freeSheets(cid) {      // personnages libres de cette campagne
         const s = await F.getDocs(F.query(c("persos"), F.where("uid", "==", null)));
-        return s.docs.map(x => ({ id: x.id, ...unpack(x.data()) })).filter(v => (v.campagnes || []).includes(cid));
+        return s.docs.map(x => ({ id: x.id, ...unpack(x.data()), pour: x.data().pour || "" })).filter(v => (v.campagnes || []).includes(cid) && (!v.pour || v.pour === Auth.user.email));
       },
       async claim(cid, pid, joueur) {   // les règles refusent si quelqu'un l'a déjà pris
         await F.updateDoc(d("persos", pid), { uid: ME, joueur: joueur || Auth.user.name || "", via: cid });
+      },
+      // joueur : prendre les fiches libres que le MJ m'a réservées, dans les campagnes où je suis entré ; rend [{ id, nom, cid }]
+      async claimReserved(joueur) {
+        if (!Auth.user?.email) return [];
+        const s = await F.getDocs(F.query(c("persos"), F.where("uid", "==", null), F.where("pour", "==", Auth.user.email)));
+        const got = [];
+        for (const x of s.docs) {
+          const v = unpack(x.data()), cid = (v.campagnes || []).find(id => MEMBER.has(id));
+          if (!cid) continue;
+          try { await F.updateDoc(x.ref, { uid: ME, joueur: joueur || Auth.user.name || "", via: cid, pour: "" }); got.push({ id: x.id, nom: v.p?.nom || "", cid }); }
+          catch (e) { console.warn("Porteurs: fiche réservée", x.id, e?.code); }
+        }
+        return got;
       },
       // mes Porteurs : écrire la fiche (dans toutes ses campagnes), ou l'effacer
       async writeMine(p, joueur) {

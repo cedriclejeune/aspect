@@ -105,6 +105,7 @@ service cloud.firestore {
 
     // Fiches complètes, une par Porteur, liées à une ou plusieurs campagnes.
     //   uid : le seul compte qui joue ce Porteur (null : libre, à prendre) ; mjs : les MJ de ses campagnes.
+    //   pour : l'adresse e-mail à qui le MJ réserve une fiche libre (vide : n'importe quel joueur de la campagne).
     match /persos/{pid} {
       // son joueur, les MJ de ses campagnes ; une fiche libre est visible des personnes connectées (pour la prendre)
       allow read: if signedIn() && (resource.data.uid == me() || me() in resource.data.mjs || resource.data.uid == null);
@@ -118,10 +119,13 @@ service cloud.firestore {
         || (me() in resource.data.mjs && (request.resource.data.uid == resource.data.uid || request.resource.data.uid == null))
         // le MJ peut aussi jouer lui-même une fiche libre de ses campagnes
         || (resource.data.uid == null && request.resource.data.uid == me() && me() in resource.data.mjs)
-        // prendre une fiche libre, en passant par une campagne dont on est membre et où elle se trouve
+        // prendre une fiche libre, en passant par une campagne dont on est membre et où elle se trouve ;
+        // si le MJ l'a réservée à une adresse (champ pour), seul le compte de cette adresse la prend
         || (resource.data.uid == null && request.resource.data.uid == me()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'joueur', 'via'])
-            && request.resource.data.via in resource.data.campagnes && isMember(request.resource.data.via)));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'joueur', 'via', 'pour'])
+            && request.resource.data.via in resource.data.campagnes && isMember(request.resource.data.via)
+            && (resource.data.get('pour', '') == ''
+                || (request.auth.token.get('email', '') is string && request.auth.token.get('email', '').lower() == resource.data.pour))));
       allow delete: if signedIn() && (resource.data.uid == me() || (resource.data.uid == null && me() in resource.data.mjs));
     }
   }

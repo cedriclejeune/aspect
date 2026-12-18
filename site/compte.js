@@ -80,12 +80,20 @@
       apports();
       const j = (() => { try { return JSON.parse(sessionStorage.getItem("porteurs.rejoindre") || "null"); } catch (e) { return null; } })();
       if (j) { try { sessionStorage.removeItem("porteurs.rejoindre"); } catch (e) { } joinFlow(j.cid, j.jeton); }
+      else takeReserved();
       refreshCamp(); refreshSheets();
     });
   }).catch(() => { });
 
   /* ---------- Mes Porteurs, synchronisés avec le compte ---------- */
   const joueurNom = () => playerName() || Auth.user?.name || "";
+  // les fiches que le MJ a réservées à mon adresse, dans mes campagnes : elles deviennent les miennes
+  async function takeReserved() {
+    let got = [];
+    try { got = await C().claimReserved(joueurNom()); } catch (e) { console.warn("Porteurs: fiches réservées", e?.code || e); }
+    if (got.length) toast(`Votre MJ vous a confié ${got.map(g => g.nom || "un Porteur").join(", ")}.`);
+    return got;
+  }
   function syncMine() {
     if (!playerName() && Auth.user.name) setPlayerName(Auth.user.name);
     const sent = new Map();    // pid -> { json } : dernier état envoyé ou reçu
@@ -178,10 +186,13 @@
       <div class="row"><button class="btn" id="invCopy">Copier le lien</button><button class="btn ghost" id="invNew">Nouveau lien</button></div>
       <p class="hint" style="font-size:.85rem">« Nouveau lien » rend l'ancien inutilisable. Les joueurs déjà entrés restent dans la campagne.</p>
       <h2 class="sec">Personnages</h2>
+      <p class="hint" style="font-size:.85rem">« Réserver » confie une fiche à l'adresse e-mail Google d'un joueur : elle devient la sienne dès qu'il entre dans la campagne (ou à sa prochaine visite s'il y est déjà).</p>
       <div class="list">${sheets.map(s => { const u = s.uid ? who(s.uid) : null;
         return `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(s.p.nom)}</h3><span class="row" style="gap:6px">${s.uid
           ? `<span class="pill">${esc(u ? (u.nom || u.email) : s.uid === C().me ? "Vous" : (s.joueur || "Un joueur"))}</span>${s.uid === C().me ? "" : `<button class="btn ghost small" data-free="${esc(s.p.id)}">Libérer</button>`}`
-          : `<span class="pill secret">Libre</span><button class="btn ghost small" data-take="${esc(s.p.id)}">Jouer</button>`}<button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
+          : s.pour ? `<span class="pill secret" title="Réservé">Pour ${esc(s.pour)}</span><button class="btn ghost small" data-unreserve="${esc(s.p.id)}">Annuler</button>`
+          : `<span class="pill secret">Libre</span><button class="btn ghost small" data-take="${esc(s.p.id)}">Jouer</button>`}<button class="btn ghost small" data-reserve="${esc(s.p.id)}">Réserver</button><button class="btn ghost small" data-detach="${esc(s.p.id)}">Retirer</button></span></div>
+          <div class="row" data-reserve-form="${esc(s.p.id)}" hidden style="margin-top:6px"><input type="email" placeholder="adresse e-mail du joueur" value="${esc(s.pour || "")}" style="flex:1;min-width:180px"><button class="btn small" data-reserve-ok="${esc(s.p.id)}">Réserver</button></div></article>`; }).join("") || `<p class="empty">Aucune fiche dans cette campagne. Les joueurs pourront en créer une en arrivant.</p>`}</div>
       <h2 class="sec">Joueurs · ${members.length}</h2>
       <div class="list">${members.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.nom || x.email)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.email || "")}</span>${isMJof(x.uid) ? `<span class="pill">MJ</span><button class="btn ghost small" data-mj="${esc(x.uid)}" data-on="">Retirer MJ</button>` : `<button class="btn ghost small" data-mj="${esc(x.uid)}" data-on="1">Nommer MJ</button>`}<button class="btn ghost small" data-kick="${esc(x.uid)}">Retirer</button></span></div></article>`).join("") || `<p class="empty">Personne n'a encore rejoint la campagne.</p>`}</div>`, body => {
       const inp = body.querySelector("#invLink");
@@ -194,6 +205,20 @@
       }));
       body.querySelectorAll("[data-take]").forEach(b => b.addEventListener("click", async () => {
         try { await C().claim(cid, b.dataset.take, joueurNom()); toast("Ce personnage est maintenant le vôtre."); closeSheet(); } catch (e) { toast("Le personnage n'a pas pu être pris."); }
+      }));
+      body.querySelectorAll("[data-reserve]").forEach(b => b.addEventListener("click", () => {
+        const f = body.querySelector(`[data-reserve-form="${CSS.escape(b.dataset.reserve)}"]`);
+        f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus();
+      }));
+      body.querySelectorAll("[data-reserve-ok]").forEach(b => b.addEventListener("click", async () => {
+        const email = b.parentElement.querySelector("input").value.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("Donnez l'adresse e-mail Google du joueur."); return; }
+        b.disabled = true;
+        try { await C().reserve(b.dataset.reserveOk, email); toast(`Fiche réservée à ${email}. Envoyez-lui le lien d'invitation.`); closeSheet(); }
+        catch (e) { b.disabled = false; toast("La fiche n'a pas pu être réservée."); }
+      }));
+      body.querySelectorAll("[data-unreserve]").forEach(b => b.addEventListener("click", async () => {
+        try { await C().reserve(b.dataset.unreserve, ""); toast("Réservation annulée : la fiche est libre."); closeSheet(); } catch (e) { toast("La réservation n'a pas pu être annulée."); }
       }));
       body.querySelectorAll("[data-detach]").forEach(b => b.addEventListener("click", async () => {
         try { await C().detach(cid, b.dataset.detach); toast("Porteur retiré de la campagne. Sa fiche est gardée."); closeSheet(); } catch (e) { toast("Le Porteur n'a pas pu être retiré."); }
@@ -267,6 +292,8 @@
     if (!r.camp) { openSheet(`<h3 class="st">Campagne introuvable</h3><p>Elle a peut-être été supprimée.</p>`); return; }
     if (r.mj) { go(`c-${cid}--apercu`); toast("Vous êtes le MJ de cette campagne."); return; }
     const camp = r.camp;
+    const mineNow = (await takeReserved()).find(g => g.cid === cid);
+    if (mineNow) { go("p-" + mineNow.id); return; }
     const mineHere = Sheets.local.filter(p => inCampOf(p, cid));
     let free = [];
     try { free = await C().freeSheets(cid); } catch (e) { }

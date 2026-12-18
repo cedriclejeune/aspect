@@ -117,6 +117,19 @@ await t("MJ retire le rôle de MJ à A", assertSucceeds(updateDoc(doc(mj, "campa
 await t("A n'est plus MJ : plus de zone du MJ", assertFails(getDoc(doc(a, "campagnes/arch/prive/histoire"))));
 await t("A reste membre et lit la campagne", assertSucceeds(getDoc(doc(a, "campagnes/arch"))));
 
+// une fiche réservée par le MJ à une adresse e-mail : seul le compte de cette adresse la prend
+const zo = env.authenticatedContext("zo", { email: "Zoub.Joueur@example.com" }).firestore();
+const dd = env.authenticatedContext("dd", { email: "autre@example.com" }).firestore();
+await t("Zo rejoint", assertSucceeds(setDoc(doc(zo, "campagnes/arch/membres/zo"), { uid: "zo", jeton: "NOUVEAU" })));
+await t("D rejoint", assertSucceeds(setDoc(doc(dd, "campagnes/arch/membres/dd"), { uid: "dd", jeton: "NOUVEAU" })));
+await t("MJ joue lui-même Zoub", assertSucceeds(setDoc(doc(mj, "persos/zb"), { nom: "Zoub", uid: "mj", campagnes: ["arch"], mjs: ["mj"] })));
+await t("MJ réserve Zoub à une adresse (et le libère)", assertSucceeds(updateDoc(doc(mj, "persos/zb"), { uid: null, joueur: "", pour: "zoub.joueur@example.com" })));
+await t("D ne prend pas Zoub réservé à un autre", assertFails(updateDoc(doc(dd, "persos/zb"), { uid: "dd", via: "arch" })));
+await t("D ne s'approprie pas la réservation", assertFails(updateDoc(doc(dd, "persos/zb"), { uid: "dd", via: "arch", pour: "autre@example.com" })));
+await t("Zo trouve la fiche réservée à son adresse", assertSucceeds(getDocs(query(collection(zo, "persos"), where("uid", "==", null), where("pour", "==", "zoub.joueur@example.com")))));
+await t("Zo prend Zoub (adresse en majuscules dans son compte)", assertSucceeds(updateDoc(doc(zo, "persos/zb"), { uid: "zo", joueur: "Zo", via: "arch", pour: "" })));
+await t("MJ ne donne pas Zoub en changeant la réservation", assertFails(updateDoc(doc(mj, "persos/zb"), { uid: "dd", pour: "autre@example.com" })));
+
 console.log(`\n${ok} réussis, ${ko} échoués`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);
