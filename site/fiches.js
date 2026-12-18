@@ -155,10 +155,12 @@ function staleIn(b) {
   const mine = id => Sheets.dm ? Store.mj["pj-" + id]?.p : Sheets.local.find(x => x.id === id);
   return (b.sheets || []).filter(p => p?.id && mine(p.id)?.maj && (!p.maj || mine(p.id).maj > p.maj)).map(p => p.id);
 }
-async function importBundle(b, skip = []) {
+async function importBundle(b, skip = [], cid = "") {
   const sheets = (b.sheets || []).filter(p => p && typeof p.nom === "string" && !skip.includes(p.id)).map(p => normalize(p));
   let n = 0;
   if (Sheets.dm) {
+    // importé depuis la page d'une campagne : la fiche y entre (et apparaît dans « Fiches des joueurs »)
+    if (cid) sheets.forEach(p => { p.campagnes = [...new Set([...campsOf(p), cid])]; p.campagne = p.campagnes[0]; });
     for (const p of sheets) { p.id = p.id || uid("pj"); await writeDM(p, b.joueur || ""); n++; }
     await Carnet.importFrom(b);
   } else {
@@ -350,12 +352,13 @@ function importForm() {
     <label class="field"><span>Code</span><textarea id="impCode" style="min-height:140px"></textarea></label><p class="notice" id="impErr" hidden></p>
     <div class="row" style="margin-top:10px"><button class="btn" id="impGo">Importer</button><button class="btn ghost" data-close-sheet>Annuler</button></div>`, body => {
     const er = $("#impErr", body), say = t => { er.hidden = false; er.textContent = t; };
+    const h = decodeURIComponent(location.hash.slice(1)), cid = Sheets.dm && h.startsWith("c-") ? h.slice(2).split("--")[0] : "";
     const run = async (b, skip) => {
       try {
-        const r = await importBundle(b, skip);
+        const r = await importBundle(b, skip, cid);
         closeSheet(); toast(`${r.n} Porteur(s) et ${r.notes} note(s) ou entrée(s) importés.`);
         if (r.first) go("p-" + r.first.id); else refreshSheets();
-      } catch (e) { say("L'import a échoué : rien n'a été remplacé. Réessayez dans un instant."); console.error(e); }
+      } catch (e) { say(`L'import a échoué : rien n'a été remplacé. Réessayez dans un instant.${e?.code ? ` (${e.code})` : ""}`); console.error(e); }
     };
     $("#impGo", body).addEventListener("click", async () => {
       let b;

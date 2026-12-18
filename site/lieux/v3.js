@@ -197,7 +197,9 @@ async function paintGround(svgText) {
     groundTex.dispose(); groundTex = new THREE.CanvasTexture(groundCanvas); groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = 8;
     ground.material.map = groundTex; ground.material.needsUpdate = true;
   }
-  groundCanvas.getContext("2d").drawImage(img, 0, 0, cw, ch);
+  // un canevas en mémoire (willReadFrequently) : Firefox n'arrive pas toujours à envoyer un grand canevas accéléré à WebGL
+  // (« texSubImage: Failed to map source surface ») et le sol reste noir
+  groundCanvas.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, cw, ch);
   groundTex.needsUpdate = true;
   ground.scale.set(W / S, H / S, 1); ground.position.set(L.w / 2, terraBase, L.h / 2);
   shadowsDirty = true; kick();
@@ -213,7 +215,7 @@ function composeGround() {
     ovTex.dispose(); ovTex = new THREE.CanvasTexture(ovCanvas); ovTex.colorSpace = THREE.SRGBColorSpace; ovTex.generateMipmaps = false; ovTex.minFilter = THREE.LinearFilter;
     overlay.material.map = ovTex; overlay.material.needsUpdate = true;
   }
-  const x = ovCanvas.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch);
+  const x = ovCanvas.getContext("2d", { willReadFrequently: true }); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch);
   drawRules(x, k);
   overlay.scale.set(W / S, H / S, 1); overlay.position.x = L.w / 2; overlay.position.z = L.h / 2;
   ovTex.needsUpdate = true; kick();
@@ -252,7 +254,7 @@ function liftItem(it) {
       const img = new Image(), url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${-W / 2} ${-H / 2} ${W} ${H}" width="${Math.round(W * k)}" height="${Math.round(H * k)}">${svg}</svg>`], { type: "image/svg+xml" }));
       img.onload = () => {
         URL.revokeObjectURL(url); if (LIFT !== L0) return;
-        const c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k); c.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height);
         const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
         const p = new THREE.Mesh(new THREE.PlaneGeometry(W / S, H / S), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
         p.rotation.x = -Math.PI / 2; p.renderOrder = 6; L0.g.add(p); kick();
