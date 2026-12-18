@@ -485,7 +485,10 @@ function paintRail(s) {
   const hpd = dOf("HP"), spd = dOf("SPD");
   // Utilisations : chaque capacité limitée (Frappe ensorcelée, Rage, Anneau de garde…) et ce qu'il en reste avant le repos
   const uses = [G.byId[p.vocation], ...equipped(p)].filter(c => c && c.text).map(c => ({ c, u: usesOf(c, t) })).filter(x => x.u && x.u.max);
-  const usesHtml = uses.length ? `<hr><h3><span class="full">Utilisations</span><span class="ab" data-noi18n>${LANG === "en" ? "Uses" : "Util."}</span></h3>${uses.map(({ c, u }) => { const left = Math.max(0, u.max - usedOf(p, c.id)), rest = u.court ? (LANG === "en" ? "S.R." : "C.R.") : (LANG === "en" ? "L.R." : "L.R."); return `<button class="ru${left ? "" : " out"}" data-card="${esc(c.id)}" title="${esc(c.n)} · ${left}/${u.max} · ${rest}"><span class="ru-n" data-noi18n>${esc(abilityName(c))}</span><b>${left}<small>/${u.max}</small></b><em>${rest}</em></button>`; }).join("")}` : "";
+  // les points de sort en tête des utilisations : ils reviennent au long repos et se dépensent en lançant un sort (onglet Combat)
+  const sp = pools(p, t).sorts, spLeft = Math.max(0, sp - num(p.sorts.depense));
+  const spHtml = sp > 0 ? `<button class="ru${spLeft ? "" : " out"}" data-go="p-${esc(p.id)}--combat" title="${LANG === "en" ? "Spell points" : "Points de sort"} · ${spLeft}/${sp} · L.R."><span class="ru-n" data-noi18n>${LANG === "en" ? "Spell points" : "Points de sort"}</span><b>${spLeft}<small>/${sp}</small></b><em>L.R.</em></button>` : "";
+  const usesHtml = uses.length || spHtml ? `<hr><h3><span class="full">Utilisations</span><span class="ab" data-noi18n>${LANG === "en" ? "Uses" : "Util."}</span></h3>${spHtml}${uses.map(({ c, u }) => { const left = Math.max(0, u.max - usedOf(p, c.id)), rest = u.court ? (LANG === "en" ? "S.R." : "C.R.") : (LANG === "en" ? "L.R." : "L.R."); return `<button class="ru${left ? "" : " out"}" data-card="${esc(c.id)}" title="${esc(c.n)} · ${left}/${u.max} · ${rest}"><span class="ru-n" data-noi18n>${esc(abilityName(c))}</span><b>${left}<small>/${u.max}</small></b><em>${rest}</em></button>`; }).join("")}` : "";
   const en = LANG === "en";
   el.innerHTML = `<button class="rail-tog" data-railfold aria-label="${en ? "Show or hide totals" : "Afficher ou replier les totaux"}"><span class="rt-open">›</span><span class="rt-shut">‹ ${en ? "Totals" : "Totaux"}</span></button><div class="rail-in"><h3>Tests</h3>${K.map(k => row(k, "test")).join("")}
     <hr><h3>Sauvegardes</h3>${K.map(k => row(k, "save")).join("")}
@@ -555,7 +558,7 @@ function tabCombat(s, body, ed) {
     ${ed ? `<div class="row" style="margin-top:8px"><button class="btn ghost small" id="addWound">Tirer une Blessure</button><button class="btn ghost small" id="pickWound">Choisir une Blessure</button></div>` : ""}
     ${ed ? `<h2 class="sec">Repos</h2><div class="row"><button class="btn ghost small" data-rest="court">Court repos</button><button class="btn ghost small" data-rest="long">Long repos</button><button class="btn ghost small" data-rest="conv">Convalescence</button></div>` : ""}
     <h2 class="sec">Attaques · ${atk.length}</h2>
-    <button class="btn" data-roll="" style="margin:0 0 10px">${DICE_ICON} Lancer les dés</button>
+    <div class="row" style="gap:8px;margin:0 0 10px"><button class="btn" data-roll="">${DICE_ICON} Lancer les dés</button><button class="btn ghost" data-roll="free">${DICE_ICON} Dés libres</button></div>
     <div class="list">${atk.map(a => `<div class="atk-row"><button class="item" data-card="${esc(a.id)}" style="text-align:left;cursor:pointer;color:inherit"><div class="item-h"><h3>${esc(a.n)}</h3><span class="minis"><span>Toucher <b>${a.hit}</b></span><span>Dégâts <b>${esc(a.dmg)}</b></span></span></div><span class="muted" style="font-size:.85rem">${esc(a.ab)}${a.kw ? " · " + esc(a.kw) : ""}</span></button><button class="atk-roll" data-roll="${esc(a.key)}" aria-label="Lancer : ${esc(a.n)}">${DICE_ICON}</button></div>`).join("") || `<p class="empty">Aucune arme, aucun Livre de sorts ni Rune de Pouvoirs équipés.</p>`}</div>
     <h2 class="sec">Effets et habiletés</h2>
     <div class="plist">${[G.byId[p.vocation], ...equipped(p)].filter(c => c && c.text).map(c => { const u = usesOf(c, t); const oi = ed && c.tk === "Consumable" ? p.equip.objet.findIndex(v => cardId(v) === c.id) : -1, cid = esc(c.id || c.n);
@@ -920,6 +923,7 @@ function lieuxDice(p, t) {
   const has = id => p.vocation === id || equipped(p).some(c => c.id === id);
   const opts = DiceUI.options(p).filter(o => o.kind !== "free").map(o => ({ key: o.key, kind: o.kind, n: o.n, sub: o.sub || "", hit: o.hit, dmg: o.dmg || [], dmod: o.dmod || 0,
     twoH: !!o.twoH, brutal: !!o.brutal, ranged: !!o.ranged, weapon: !!o.weapon, heal: !!o.heal, maxAdv: o.maxAdv, ab: o.ab || "", src: o.src || "", kw: o.kw || "", def: o.def || "",
+    cost: num(o.cost),
     uses: o.kind === "eff" && o.src ? (u => u ? { max: u.max, left: Math.max(0, u.max - usedOf(p, o.src)) } : null)(usesOf(G.byId[o.src], t)) : null,
     // un consommable (potion…) : combien il en reste dans les emplacements d'objets ; Lieux en retire un à chaque usage
     qty: o.kind === "eff" && G.byId[o.src]?.tk === "Consumable" ? p.equip.objet.filter(v => cardId(v) === o.src).reduce((a, v) => a + (v.n || 1), 0) : null }));

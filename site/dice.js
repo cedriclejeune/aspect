@@ -37,7 +37,9 @@ const DiceUI = (() => {
       const defOf = x => { const k = String(x.kw || "").match(/(?:Vise|Targets)\s+(FOR|AGI|INT|VOL|STR|DEX|WIL)/) || String(x.text || "").match(/D[ée]fense (?:de |d')?(FOR|AGI|INT|VOL)|(STR|DEX|INT|WIL) Defense/);
         const a = k && (k[1] || k[2]); return a ? ({ FOR: "STR", AGI: "DEX", VOL: "WIL" }[a] || a) : ""; };
       if (!pw.length) out.push({ kind: "atk", key: `s-${c.id}`, src: c.id, n: c.n, sub: symLabel(c.satk[0]), abil: c.satk[0], base: c.satk[1], hit, dmg: [], dmod: 0, maxAdv: 3 });
-      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, abil: c.satk[0], base: c.satk[1], hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 3, kw: x.kw || "", def: defOf(x) }); });
+      pw.forEach(x => { const m = x.text.match(ATK); out.push({ kind: "atk", key: `s-${c.id}-${x.pid}`, src: c.id, n: x.n, sub: c.n, abil: c.satk[0], base: c.satk[1], hit, dmg: m[1] ? [{ n: +m[1], f: +m[2] }] : [], dmod: m[3] ? +m[3] : 0, maxAdv: 3, kw: x.kw || "", def: defOf(x),
+        // un sort d'un Livre coûte son niveau en points de sort (9.2), décomptés au lancer ; un tour de magie ne coûte rien
+        cost: c.tk === "Spellbook" ? num(x.cost) : 0 }); });
     });
     // effets d'équipement et de Runes qui lancent des dés (Anneau d'étincelles : 2d6 Foudre ; récupérez 1d10 + 3 PV…)
     [G.byId[p.vocation], ...equipped(p)].forEach(c => {
@@ -91,6 +93,9 @@ const DiceUI = (() => {
     }
     return out.filter(x => left(x.id) > 0 || S.use[x.k]);
   }
+  // points de sort qui restent, et le coût d'un sort de Livre (0 pour une arme, un pouvoir ou un tour de magie)
+  function sortsLeft() { const t = totals(S.p); return pools(S.p, t).sorts - num(S.p.sorts.depense); }
+  const castCost = o => o.kind === "atk" && S.next !== "dmg" ? num(o.cost) : 0;
   function ardeurLeft() { const t = totals(S.p); return pools(S.p, t).ardeur - num(S.p.ardeur.depense); }
   function critMult(o) { return o.brutal ? 3 : 2; }
 
@@ -288,6 +293,7 @@ const DiceUI = (() => {
       spec.hidden = !lims.length;
       spec.innerHTML = lims.length ? `<span class="spec-h">${L("Habiletés spéciales", "Special abilities")}</span>` + lims.map(x => `<button class="spec-b${S.use[x.k] ? " on" : ""}" data-uselim="${x.k}" aria-pressed="${!!S.use[x.k]}"><i class="spec-box">${S.use[x.k] ? "✓" : ""}</i><span><b>${esc(abilName(x.id))}</b><small>${esc(x.t)}</small></span><em>${leftTxt(x.id)}</em></button>`).join("") : "";
     }
+    if (castCost(o)) { const c = castCost(o), l = sortsLeft(), tot = pools(S.p, totals(S.p)).sorts; fx.push(`<span class="dfx${l >= c ? " on" : " off"}">${L("Points de sort", "Spell points")} · ${l >= c ? L(`${c} dépensé${c > 1 ? "s" : ""} au lancer (reste ${l}/${tot})`, `${c} spent on casting (${l}/${tot} left)`) : L(`il en faut ${c}, reste ${l}/${tot}`, `needs ${c}, ${l}/${tot} left`)}</span>`); }
     if (o.kind === "eff" && o.src) { const u = usesOf(G.byId[o.src], totals(S.p)); if (u) fx.push(`<span class="dfx${left(o.src) ? " on" : " off"}">${esc(cardName(o.src))} · ${left(o.src) ? L(`une utilisation sera cochée (${leftTxt(o.src)})`, `one use will be ticked (${leftTxt(o.src)})`) : L("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`); }
     if (fx.length) h += `<div class="dice-fx">${fx.join("")}</div>`;
     h += `<div class="dice-bonus"><span>${o.kind === "free" ? L("Modificateur", "Modifier") : L("Bonus ou malus", "Bonus or penalty")}</span><button data-bonus="-1" aria-label="−1">−</button><b>${S.bonus >= 0 ? "+" : "−"}${Math.abs(S.bonus)}</b><button data-bonus="1" aria-label="+1">+</button>${o.kind !== "free" ? `<button class="icon-btn" data-bonus="aide">${L("Aide +3", "Help +3")}</button>` : ""}</div>`;
@@ -387,7 +393,7 @@ const DiceUI = (() => {
     const waitAct = S.next !== "dmg" && (o.kind === "test" || o.kind === "save") && !S.action && actList(o).length > 0;
     roll.innerHTML = `${D20_ICON}<span>${S.next === "dmg" ? (S.crit ? L(`Lancer les dégâts ×${critMult(o)}`, `Roll damage ×${critMult(o)}`) : L("Lancer les dégâts", "Roll damage")) : o.kind === "atk" ? L("Lancer l'attaque", "Roll attack") : waitAct ? L("Lancer sans action", "Roll without action") : L("Lancer", "Roll")}</span>`;
     roll.classList.toggle("waiting", waitAct);
-    roll.disabled = o.kind === "free" && !S.free.length;
+    roll.disabled = (o.kind === "free" && !S.free.length) || sortsLeft() < castCost(o);
     alt.hidden = S.next !== "dmg"; alt.textContent = L("Relancer", "Reroll");
     // après un coup réussi : pas de « Fermer », le bouton des dégâts passe au vert pour attirer l'œil
     const q = $("#dQuit", S.el); if (q) q.hidden = S.next === "dmg";
@@ -882,6 +888,7 @@ const DiceUI = (() => {
   function throwDice(vel) {
     if (!S) return;
     const o = cur(), list = stepDice(); if (!list.length) return;
+    const cost = castCost(o); if (sortsLeft() < cost) return;   // pas assez de points de sort pour ce sort
     S.phase = "rolling"; S.step = o.kind === "free" ? "free" : o.kind === "eff" ? "eff" : S.next;
     $("#dTray", S.el).classList.remove("crit", "fumble");
     const values = list.map(f => roll1(f));
@@ -890,6 +897,8 @@ const DiceUI = (() => {
     if (S.step === "atk") { tick("visee", FX.visee, "+2"); tick("pointFaible", FX.pointFaible, `+${half("INT")}`); }
     if (S.step === "dmg") { tick("frappe", FX.frappe, `+${totals(S.p).INT}`); tick("colere", FX.colere, `+${half("STR")}d6`); }
     if (S.step === "eff" && o.src && usesOf(G.byId[o.src], totals(S.p)) && left(o.src) > 0) { spend(o.src); lim.push(`${cardName(o.src)} : ${L("utilisation cochée", "use ticked")} (${leftTxt(o.src)})`); }
+    if (cost) { S.p.sorts = { ...(S.p.sorts || {}), depense: num(S.p.sorts?.depense) + cost }; S.dirty = true; if (typeof saveSoon === "function") saveSoon(S.sheet, 300);
+      lim.push(L(`Points de sort : ${cost} dépensé${cost > 1 ? "s" : ""} (reste ${sortsLeft()})`, `Spell points: ${cost} spent (${sortsLeft()} left)`)); }
     S.limUsed = { hit: limHit(o), dmg: limDmg(o), rows: limRows(o, S.step) };
     S.pending = { values, list, rr: {}, notes: lim, flat: 0, flatRows: [] };
     $("#dHint", S.el).textContent = ""; paintFoot();

@@ -21,7 +21,9 @@
   }
   window.LieuxPJ = { pjOf, read: () => PJ, openRoll: (u, key, step) => openRoll(u, key, step),
     // des PV changés par le combat (combat.js) : dans le résumé, et dans la fiche si elle est sur cet appareil
-    setHP(u, hp, temp) { const p = pjOf(u); if (!p) return false; p.pv.actuel = hp; if (temp != null) p.pv.temp = temp; u.hp = hp; saveHP(p); return true; } };
+    setHP(u, hp, temp) { const p = pjOf(u); if (!p) return false; p.pv.actuel = hp; if (temp != null) p.pv.temp = temp; u.hp = hp; saveHP(p); return true; },
+    // un sort de Livre lancé (combat.js, sorts de zone) : ses points de sort décomptés ; false s'il n'en reste pas assez (dry : vérifier seulement)
+    cast(u, o, dry) { const p = pjOf(u); return p ? castSpell(p, o, dry) : true; } };
 
   /* les valeurs du pion viennent de la fiche */
   function sync(u) {
@@ -83,7 +85,7 @@
   const WATCH = new Map();
   function fromSheet(p, f) {
     if (PEND[p.id] || BUSY[p.id]) return false;   // une écriture d'ici est en route : la carte a déjà la bonne valeur
-    const num = v => +v || 0, was = JSON.stringify([p.pv, p.des, p.ardeur]);
+    const num = v => +v || 0, was = JSON.stringify([p.pv, p.des, p.ardeur, p.sorts]);
     if (f.pv) { p.pv.actuel = f.pv.actuel ?? p.pv.max; p.pv.temp = num(f.pv.temp); }
     const used = id => num((f.uses || {})[id]);
     if (p.des) {
@@ -94,7 +96,8 @@
       }
     }
     if (p.ardeur) { p.ardeur[0] = Math.max(0, p.ardeur[1] - num(f.ardeur?.depense)); if (p.des) p.des.ardeur = p.ardeur[0]; }
-    return JSON.stringify([p.pv, p.des, p.ardeur]) !== was;
+    if (p.sorts) p.sorts[0] = Math.max(0, p.sorts[1] - num(f.sorts?.depense));
+    return JSON.stringify([p.pv, p.des, p.ardeur, p.sorts]) !== was;
   }
   function watchAll() {
     const A = FA(); if (!A) return;
@@ -120,6 +123,19 @@
     p.des.ardeur -= n; if (p.ardeur) p.ardeur[0] = Math.max(0, p.ardeur[0] - n);
     const dep = p.ardeur ? p.ardeur[1] - p.ardeur[0] : null;
     save(p, x => { x.ardeur = { ...(x.ardeur || {}) }; x.ardeur.depense = dep != null ? dep : (+x.ardeur.depense || 0) + n; });
+  }
+  // points de sort dépensés (n > 0) ou rendus (n < 0), sur la carte et dans la fiche
+  function spendSorts(p, n) {
+    if (!p.sorts) return; p.sorts[0] = Math.max(0, Math.min(p.sorts[1], p.sorts[0] - n));
+    const dep = p.sorts[1] - p.sorts[0]; save(p, x => { x.sorts = { ...(x.sorts || {}), depense: dep }; });
+  }
+  // un sort de Livre coûte son niveau en points de sort (9.2) ; un tour de magie, une arme ou un pouvoir ne coûtent rien ici
+  const costOf = (p, o) => p.sorts && o?.kind === "atk" ? +o.cost || 0 : 0;
+  function castSpell(p, o, dry) {
+    const c = costOf(p, o); if (!c) return true;
+    if (p.sorts[0] < c) { if (typeof toast === "function") toast(T(`${o.n} : il faut ${c} point${c > 1 ? "s" : ""} de sort, il en reste ${p.sorts[0]}.`, `${o.n}: needs ${c} spell point${c > 1 ? "s" : ""}, ${p.sorts[0]} left.`)); return false; }
+    if (!dry) spendSorts(p, c);
+    return true;
   }
   // un consommable utilisé (potion…) : un de moins dans la fiche
   /* ---------- le Reset du combat (combat.js) : l'état des fiches au début du combat, et le repos long ---------- */
@@ -217,6 +233,8 @@
     if (o.kind === "atk" && o.brutal) notes.push(`<span class="on">${T("Brutale · critique : dégâts lancés trois fois", "Brutal · critical: damage rolled three times")}</span>`);
     if (o.kind === "test" && fx.filou) notes.push(`<button data-jrel="1" aria-pressed="${J.reliable}">${T("Coup sûr", "Reliable")} · ${T("se faufiler, crocheter, poches, pièges : un d20 sous 10 compte 10", "sneak, locks, pockets, traps: a d20 under 10 counts as 10")}</button>`);
     if (J.step === "atk" && fx.chance) notes.push(`<span class="${fx.chance.left > 0 ? "" : "off"}">${esc(fx.chance.n)} · ${fx.chance.left > 0 ? T("un 1 sur le d20 peut être relancé (1/C.R.)", "a 1 on the d20 can be rerolled (1/S.R.)") : T("utilisée, revient au repos court", "used, back on a short rest")}</span>`);
+    const sc = J.step === "atk" ? costOf(p, o) : 0;
+    if (sc) notes.push(`<span class="${p.sorts[0] >= sc ? "on" : "off"}">${T("Points de sort", "Spell points")} · ${p.sorts[0] >= sc ? T(`${sc} dépensé${sc > 1 ? "s" : ""} au lancer (reste ${p.sorts[0]}/${p.sorts[1]})`, `${sc} spent on casting (${p.sorts[0]}/${p.sorts[1]} left)`) : T(`il en faut ${sc}, reste ${p.sorts[0]}/${p.sorts[1]}`, `needs ${sc}, ${p.sorts[0]}/${p.sorts[1]} left`)}</span>`);
     if (o.kind === "eff" && o.uses) notes.push(`<span class="${o.uses.left ? "on" : "off"}">${o.uses.left ? T(`une utilisation sera cochée (reste ${o.uses.left}/${o.uses.max})`, `one use will be ticked (${o.uses.left}/${o.uses.max} left)`) : T("plus d'utilisation (revient au repos)", "no uses left (back on a rest)")}</span>`);
     if (notes.length) h += `<div class="pj-fx">${notes.join("")}</div>`;
     if (J.step !== "dmg" && J.step !== "done") h += `<div class="pj-bon"><span>${T("Bonus ou malus", "Bonus or penalty")}</span><button data-jbon="-1">−</button><b>${J.bonus >= 0 ? "+" : "−"}${Math.abs(J.bonus)}</b><button data-jbon="1">+</button><button class="aide" data-jbon="aide">${T("Aide +3", "Help +3")}</button></div>`;
@@ -261,12 +279,14 @@
     if (J.step === "done") return;
     if (J.step === "atk" && J.tgt && !J.spent && window.LieuxCombat && !LieuxCombat.canAct(u)) return;
     if (J.step === "atk") {
+      if (!castSpell(p, o, true)) return;
       const lim = [];
       if (o.kind === "atk") for (const k of ["visee", "pointFaible"]) if (J.use[k] && spend(p, k)) lim.push(`${p.des.fx[k].ab} : ${k === "visee" ? "+2" : "+" + half(p, "INT")} · ${T("utilisation cochée", "use ticked")}`);
       const mod = o.hit + J.bonus + limHit(p, o), n = 1 + Math.abs(J.adv), keep = J.adv > 0 ? "high" : J.adv < 0 ? "low" : null;
       const lab = o.kind === "atk" ? o.n + T(" : toucher", ": to hit") : o.n;
       const r = await rollSpec({ label: lab, who, groups: [{ sides: 20, n, keep }], mod, kind: o.kind === "atk" ? "attack" : "check" });
       if (!r) return;
+      const sc = costOf(p, o); if (sc && castSpell(p, o)) lim.push(T(`Points de sort : ${sc} dépensé${sc > 1 ? "s" : ""} (reste ${p.sorts[0]}/${p.sorts[1]})`, `Spell points: ${sc} spent (${p.sorts[0]}/${p.sorts[1]} left)`));
       const R = d20Result(p, o, { nat: r.nat, vals: r.vals, mod, keep, notes: lim });
       R.rr = rerolls(p, o, R); J.res = R; J.use = { ...J.use, visee: false, pointFaible: false };
       if (J.tgt) { window.LieuxCombat?.attacked(u, o, R, J); if (R.hit === false) J.step = "done"; }
@@ -343,6 +363,7 @@
       if (o?.kind === "atk" && !d.jstep) { if (!(J && J.uid === u.id && J.key === d.jopen && J.step === "atk")) openRoll(u, d.jopen); go(u); return true; }
       openRoll(u, d.jopen, d.jstep); return true;
     }
+    if (d.sorts) { if (p.kind !== "pub") spendSorts(p, +d.sorts); renderSheet(); return true; }
     if (!J || J.uid !== u.id) { if (d.roll === "free" || d.roll === "death") return oClick(e, u); return false; }
     if (d.jx) { J = null; renderSheet(); return true; }
     if (d.jadv) { const o = optOf(p); J.adv = Math.max(-o.maxAdv, Math.min(o.maxAdv, J.adv + +d.jadv)); }
@@ -410,7 +431,16 @@
     o += `<div class="pj-hp"><div class="pj-hpn"><img src="symbols/hp.svg" alt=""><label><span class="sr">${T("Points de vie", "Hit points")}</span><input id="sel-hp" type="number" min="0" value="${cur}"></label><small>/ ${max}</small>${p.pv.temp ? pill("+" + p.pv.temp + T(" temp.", " temp."), "on") : ""}${pill(T(COND[cond][0], COND[cond][1]), COND[cond][2])}</div>
       <div class="pj-spd" title="${T("Vitesse", "Speed")}"><img src="symbols/spd.svg" alt="${T("Vitesse", "Speed")}">${len(p.spd)}</div></div>
       <div class="pj-bar"><i style="width:${max ? Math.max(0, Math.min(100, 100 * cur / max)) : 0}%${cur <= max / 4 ? ";background:#b5564a" : ""}"></i></div>`;
-    if (p.sorts || p.ardeur) o += `<div class="pj-pools">${p.sorts ? `<span>${T("Points de sort", "Spell points")} <b>${p.sorts[0]}</b><small> / ${p.sorts[1]}</small></span>` : ""}${p.ardeur ? `<span>${T("Ardeur", "Resolve")} <b>${p.ardeur[0]}</b><small> / ${p.ardeur[1]}</small></span>` : ""}</div>`;
+    if (p.ardeur) o += `<div class="pj-pools"><span>${T("Ardeur", "Resolve")} <b>${p.ardeur[0]}</b><small> / ${p.ardeur[1]}</small></span></div>`;
+    // Utilisations : les points de sort (décomptés à chaque sort de Livre lancé, − et + pour corriger), puis les habiletés limitées
+    const lfx = Object.values(p.des?.fx || {}).filter(x => x.max);
+    if (p.sorts || lfx.length) {
+      o += `<h4 class="pj-sec">${T("Utilisations", "Uses")}</h4><div class="pj-uses">`;
+      if (p.sorts) o += `<div class="pj-use sp${p.sorts[0] ? "" : " out"}"><span class="nm">${T("Points de sort", "Spell points")}<small>${T("long repos", "long rest")}</small></span><span class="pips">${Array.from({ length: p.sorts[1] }, (_, i) => `<i class="${i < p.sorts[0] ? "on" : ""}"></i>`).join("")}</span><b>${p.sorts[0]}<small>/${p.sorts[1]}</small></b>` +
+        `<button data-sorts="1"${p.sorts[0] > 0 ? "" : " disabled"} aria-label="${T("Dépenser 1 point de sort", "Spend 1 spell point")}">−</button><button data-sorts="-1"${p.sorts[0] < p.sorts[1] ? "" : " disabled"} aria-label="${T("Rendre 1 point de sort", "Regain 1 spell point")}">+</button></div>`;
+      o += lfx.map(x => `<div class="pj-use${x.left ? "" : " out"}"><span class="nm">${esc(x.ab)}</span><span class="pips">${Array.from({ length: x.max }, (_, i) => `<i class="${i < x.left ? "on" : ""}"></i>`).join("")}</span><b>${x.left}<small>/${x.max}</small></b></div>`).join("");
+      o += `</div>`;
+    }
     if (p.kind === "pub") o += `<p class="pj-pub">${T("Vue publique de ce Porteur : ses Runes et Techniques sont cachées à ce compte, leurs effets (Armes lourdes, Chance…) ne s'appliquent donc pas ici. Connecte-toi avec le compte qui joue ce Porteur pour sa fiche complète.", "Public view of this Bearer: its Runes and Techniques are hidden from this account, so their effects (Great Weapons, Luck…) don't apply here. Sign in with the account that plays this Bearer for the full sheet.")}</p>`;
     if (J) o += rollHTML(p);
     const btn = (kind, k, v) => { const op = O({ kind, ab: k }); return `<button class="pj-rr${J?.key === op?.key ? " on" : ""}" ${op ? `data-jopen="${op.key}"` : `data-roll="${kind === "save" ? "save" : "check"}" data-ab="${k}"`}><img src="symbols/${SYM[k]}.svg" alt=""><span>${abilName(k)}</span><b>${v}</b></button>`; };
@@ -482,6 +512,14 @@
   .sheet.pj .pj-pill.on{border-color:#e3953f;color:#e3953f}.sheet.pj .pj-pill.ok{border-color:#7fa889;color:#7fa889}.sheet.pj .pj-pill.ko{border-color:#b5564a;color:#e0a39a}
   .sheet.pj .pj-bar{height:7px;border-radius:4px;background:#24333d;overflow:hidden;margin:8px 0 2px}.sheet.pj .pj-bar i{display:block;height:100%;background:#e3953f}
   .sheet.pj .pj-pools{display:flex;gap:14px;margin-top:6px;font-size:.88rem;color:#9fb9c4}.sheet.pj .pj-pools b{font:700 1.05rem Cinzel,serif;color:#f4ecdc}
+  .sheet.pj .pj-uses{display:grid;gap:4px}
+  .sheet.pj .pj-use{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:.86rem;color:#cfd6d2}
+  .sheet.pj .pj-use.sp{grid-template-columns:minmax(0,1fr) auto auto auto auto}
+  .sheet.pj .pj-use .nm small{display:block;font-size:.66rem;color:#9fb9c4}
+  .sheet.pj .pj-use .pips{display:flex;flex-wrap:wrap;gap:3px;max-width:120px;justify-content:flex-end}.sheet.pj .pj-use .pips i{width:9px;height:9px;border-radius:50%;border:1px solid #6f8fa0}
+  .sheet.pj .pj-use .pips i.on{background:#8fb7e8;border-color:#8fb7e8}.sheet.pj .pj-use.out b{color:#e0a39a}
+  .sheet.pj .pj-use b{font:700 1rem Cinzel,serif;color:#f4ecdc;white-space:nowrap}.sheet.pj .pj-use b small{font-size:.7rem;color:#9fb9c4}
+  .sheet.pj .pj-use button{width:24px;height:24px;border-radius:50%;border:1px solid #24333d;background:none;color:#f4ecdc;cursor:pointer;font-size:.95rem;line-height:1}.sheet.pj .pj-use button:disabled{opacity:.35;cursor:default}
   .sheet.pj .pj-adv{display:grid;grid-template-columns:repeat(3,1fr);margin-top:10px;border:1px solid #24333d;border-radius:999px;overflow:hidden}
   .sheet.pj .pj-adv button{background:none;border:0;border-left:1px solid #24333d;padding:5px 4px;font:.7rem Cinzel,serif;letter-spacing:.06em;color:#cfd6d2;cursor:pointer}
   .sheet.pj .pj-adv button:first-child{border-left:0}.sheet.pj .pj-adv button[aria-pressed="true"]{background:rgba(227,149,63,.18);color:#e3953f}

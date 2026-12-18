@@ -813,6 +813,7 @@
   function zoneStart(u, key) {
     const pj = PJ()?.pjOf(u), o = pj?.des?.opts.find(x => x.key === key), z = zoneOf(o); if (!z) return false;
     if (!canAct(u)) return true;
+    if (PJ()?.cast && !PJ().cast(u, o, true)) return true;   // pas assez de points de sort : le gabarit ne s'ouvre pas
     ZONE = { by: u.id, key, o, z, pt: z.shape === "aura" ? { x: u.x, y: u.y } : null, placed: z.shape === "aura" };
     if (ZONE.placed) ZONE.hits = zoneTargets(ZONE);
     closeSheet(); drawZ(); render(); return true;
@@ -821,6 +822,7 @@
     const Z = ZONE, u = byId(Z.by), o = Z.o; if (!u || !Z.hits?.length) return;
     const you = clamp((u.hidden ? 1 : 0) - (u.state === "prone" ? 1 : 0), -1, 1), n = 1 + Math.abs(you), keep = you > 0 ? "high" : you < 0 ? "low" : null;
     const r = await rollSpec({ label: o.n + T(" : zone", ": area"), who: u, groups: [{ sides: 20, n, keep }], mod: o.hit, kind: "attack" }); if (!r) return;
+    PJ()?.cast?.(u, o);   // un sort de Livre : ses points de sort décomptés
     if (inCombat()) { if (player()) send({ k: "act", by: u.id, n: 1 }); else TR.spend(u, 1); }
     castFx(u, null, o, { shape: Z.z.shape, x: (Z.pt || u).x, y: (Z.pt || u).y, size: Z.z.size });
     let dmg = null;
