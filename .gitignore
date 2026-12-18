@@ -26,3 +26,10 @@ dashboard/helper/porteurs-helper.log
 
 # Session recordings, kept locally (too large to version)
 Campagnes/*/Enregistrements/
+
+# Fichiers lourds gardés sur ce PC, hors de Git (Blender, vidéos, rendus du storyboard)
+*.blend
+*.blend1
+*.mp4
+Campagnes/C1/Storyboard/**/*.png
+rules/art/characters/cutout/**/render/
