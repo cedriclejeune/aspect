@@ -1,0 +1,81 @@
+{
+ "pieces": {
+  "far-reacher_side.arm.L": {
+   "z": 0.12892
+  },
+  "far-reacher_side.arm.R": {
+   "x": -0.00274,
+   "y": -0.0441,
+   "z": 0.14538
+  },
+  "far-reacher_side.cloak": {
+   "y": -0.0063,
+   "z": 0.12892
+  },
+  "far-reacher_side.cuff.R": {
+   "x": -0.00274,
+   "z": 0.14538
+  },
+  "far-reacher_side.eyes.angry": {
+   "sx": 1.5,
+   "sz": 2.0,
+   "x": -0.03566,
+   "z": 0.12343
+  },
+  "far-reacher_side.flap": {
+   "x": -0.06309,
+   "z": 0.12892
+  },
+  "far-reacher_side.hand.L.inside": {
+   "rot": 17.05093,
+   "x": 0.04115,
+   "y": 0.0042,
+   "z": 0.04389
+  },
+  "far-reacher_side.hand.R.fist": {
+   "rot": 15.98423,
+   "x": 0.03291,
+   "y": -0.0378,
+   "z": 0.08229
+  },
+  "far-reacher_side.head": {
+   "z": 0.06583
+  },
+  "far-reacher_side.hood": {
+   "rot": 16.94812,
+   "x": -0.13207,
+   "y": 0.0021,
+   "z": 0.0778
+  },
+  "far-reacher_side.mantle": {
+   "x": 0.09601,
+   "y": -0.0504,
+   "z": 0.10423
+  },
+  "far-reacher_side.mouth.gritted": {
+   "x": 0.00055,
+   "z": 0.10323
+  },
+  "far-reacher_side.skulls": {
+   "z": 0.12892
+  },
+  "far-reacher_side.sword": {
+   "rot": 22.65451,
+   "x": 0.06858,
+   "y": -0.0378,
+   "z": 0.04663
+  },
+  "far-reacher_side.torso": {
+   "rot": -3.39886,
+   "z": 0.12892
+  }
+ },
+ "poses": {
+  "far-reacher_side_run": {
+   "upper_arm.L|rotation_euler|2": {
+    "1": 2.6634,
+    "13": 2.6634
+   }
+  }
+ }
+}

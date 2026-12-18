@@ -1255,7 +1255,7 @@ globalThis.BEARERS_CARDS = {
     "Calling"
    ],
    "text": [
-    "**Weak Spot (½ WIL/L.R.):** when you cast a spell at a single creature, it targets the creature's lowest Defense instead of the one the spell names, with +½ INT to hit. Your checks to recall lore add both INT and WIL."
+    "**Stillness (½ INT/L.R.):** when you finish a short rest, you can regain no HP from it and regain spell points equal to your WIL instead. Your checks to recall lore add both INT and WIL."
    ],
    "strip": {
     "STR": 0,

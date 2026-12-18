@@ -60,9 +60,59 @@ Negative prompt: `duck, bird, beak, moustache, beard, stubble, bald, shaved head
 "Duck face" is never written: the pout is described as a shape, and "duck, bird, beak" go in the negative prompt.
 He still frowns in the profiles.
 
+### Zug: `zug-turnaround.png`
+
+Images: 1 `zug-supplied.png` (grey render of his mini, `tools/render_minis.py`), 2 `style-refs/close-ups.png`,
+3 `style-refs/style-board.png`. Size 2688×1536, two results; the first kept. The look is a choice made at the table (November 2026): a half-elf
+navigator with Far Reacher's moustache, long dark hair, a thin face, a longbow and a quiver. The mini's short sword is dropped; its
+compass hangs from his belt.
+
+> Character turnaround sheet for 2D animation, Viking age Norse setting. Image 1 is a grey 3D render of the figure: copy only its build, clothes, gear and stance, not its grey clay look. Draw him entirely in the flat cel-shaded style of images 2 and 3: clean even dark outlines, flat colour fills, one hard-edged shadow tone, muted natural palette. Images 2 and 3 give style only: copy none of their characters, creatures or scenery. Plain white background, four full-body views in a row, same height, feet on one line, standing upright, neutral pose. Zug, a half-elf ship's navigator: lean and wiry, a thin long face with hollow cheeks, high cheekbones and a narrow pointed chin, slightly pointed elf ears showing through his hair, narrow watchful eyes. Long straight dark brown-black hair falling to the middle of his back, the top pulled back into two thin braids. A thick bushy moustache covering the upper lip, the same dark colour as his hair; cheeks and chin clean-shaven. A loose deep sea-blue wool tunic with a V neck, sleeves pushed to the forearms over leather bracers, a wide brown leather belt with a round brass compass hanging from it on a cord and a small pouch, dark grey trousers tucked into tall brown leather boots with buckled straps. A leather quiver full of arrows on his back, the fletchings showing above his right shoulder. A tall wooden longbow as tall as he is, held upright in his left hand, its lower tip resting on the ground beside his left foot, outside the legs, the whole bow in clear view; right hand empty, relaxed at his side. VIEW 1 FRONT: the thin face and moustache facing us, the bow upright at his left. VIEW 2 LEFT PROFILE, facing left: the pointed ear, the long hair down his back, the quiver behind his shoulder. VIEW 3 BACK: the quiver across his back over the long hair, the arrows' fletchings at the top, the bow at his left side. VIEW 4 RIGHT PROFILE, facing right: the moustache and narrow chin in profile, the quiver behind. Only one man and one bow in each view. No text.
+
+Negative prompt: `shield, sword, dagger, second bow, two bows, full beard, goatee, stubble, short hair, blond hair, red hair, helmet, hood, open mouth, teeth, second character, duplicate character, egg creature, poster, scenery, background, photorealistic, photo, 3D render, grey clay, monochrome, hatching, pencil texture, sketchy lines, gradients, text, labels, watermark, extra limbs`
+
+### Kramus: `kramus-turnaround.png`
+
+Same images, with `kramus-supplied.png` as image 1; two results, the second kept (spear in all four views, eye patch on his right eye as in the user's picture; the mini has it on the left). Colours and spear from a picture of Kramus supplied by the user (navy robe,
+red sash, grey scale apron, beaded beard braids, boots, a long leaf-bladed spear); build, eye patch and pack from the mini.
+
+> Character turnaround sheet for 2D animation, Viking age Norse setting. Image 1 is a grey 3D render of the figure: copy only its build, clothes, gear and stance, not its grey clay look. Draw him entirely in the flat cel-shaded style of images 2 and 3: clean even dark outlines, flat colour fills, one hard-edged shadow tone, muted natural palette. Images 2 and 3 give style only: copy none of their characters, creatures or scenery. Plain white background, four full-body views in a row, same height, feet on one line, standing upright, neutral pose. Kramus, an old dwarf priest: short, broad and barrel-chested, thick arms, a big round bald head, a heavy brow, a broad nose, a stern scowl. A black leather eye patch over his left eye, its strap across his head. A long full white beard and a thick white moustache; the beard ends in four short braids, each tipped with a small white bead. A long dark navy-blue wool robe with long sleeves, reaching below the knee. A wide crimson-red sash wrapped round the waist and knotted at the front, its two ends hanging down to his knees. Over the lower robe, a grey apron of small overlapping metal scales hanging from the sash. Brown leather boots. On his back a wooden pack frame with a big rolled bundle of pale parchment lying across the top behind his head. In his right hand a tall spear taller than he is: a plain wooden shaft, its butt resting on the ground beside his right foot, outside the legs, and at the top a long, narrow, leaf-shaped steel blade, as long as his forearm; the whole spear in clear view. Left hand a closed fist at his side. VIEW 1 FRONT: the scowl, eye patch and beaded beard braids facing us, the red sash knot, the spear upright at his right. VIEW 2 LEFT PROFILE, facing left: the pack frame sticking out behind his back with the parchment roll on top, the beard in profile, the sash ends hanging. VIEW 3 BACK: the pack frame and parchment roll covering his back, the bald head with the eye-patch strap across it, the spear at his right side. VIEW 4 RIGHT PROFILE, facing right: the spear upright in front of him, the beard braids, the pack behind. Only one dwarf and one spear in each view. No text.
+
+Negative prompt: `hair on top of the head, helmet, hood, axe, axe blade, halberd, double blade, sword, shield, second weapon, sandals, bare feet, sleeveless, bare arms, pale robe, white robe, two eye patches, thin body, tall, open mouth, teeth, second character, duplicate character, egg creature, poster, scenery, background, photorealistic, photo, 3D render, grey clay, monochrome, hatching, pencil texture, sketchy lines, gradients, text, labels, watermark, extra limbs`
+
+A first try (not kept) followed the mini alone: a pale sleeveless robe, an ochre sash, sandals and a
+double-crescent poleaxe.
+
+### Goblin: `goblin-turnaround.png`
+
+Images: 1 `goblin-supplied.png` (grey render of `Campagnes/C1/Models/Gobelins/G-sword.stl`, made with `tools/render_minis.py`'s
+`load_stl`, `turned` and `render`; `goblin-three-quarter.png` and `goblin-side.png` too), 2 and 3 the style references.
+Size 2688×1536, two results, the first kept: the second drew the front view's head in the render's grey clay. Unarmed on
+purpose: weapons (sword, bow, sling) are added per shot.
+
+> Character turnaround sheet for 2D animation, Viking age Norse setting. Image 1 is a grey 3D render of the figure: copy only its build, clothes, gear and stance, not its grey clay look. Draw the figure entirely in the flat cel-shaded style of images 2 and 3: clean even dark outlines, flat colour fills, one hard-edged shadow tone, muted natural palette. Images 2 and 3 give style only: copy none of their characters, creatures or scenery. Plain white background, four full-body views in a row, same height, feet on one line, standing upright, neutral pose. A goblin, one of a raiding band: small and wiry, about the height of a child, long thin sinewy arms with big knobbly hands, a slight pot belly, thin bandy legs, big bare feet with long toes. A bald, lumpy head with a few wrinkles, two huge pointed ears sticking out sideways and up, a heavy wrinkled brow over small narrow mean eyes, a long thin pointed nose hanging over a wide thin-lipped mouth, a weak jutting chin, a sly sneer. Mottled grey-green skin. A ragged sleeveless vest of dirty brown leather hanging open over his bare chest and belly, torn at the hem; baggy faded grey-brown trousers held up with a rope belt, ripped with holes at the knees and frayed at the ankles. Both hands empty, no weapon of any kind: the left hand hanging open, fingers spread, the right hand a loose fist. Ignore the sword in the hand of image 1. VIEW 1 FRONT: the sneer and the big ears facing us, the open vest. VIEW 2 LEFT PROFILE, facing left: the long nose and jutting chin in profile, one ear sticking up and back, the pot belly. VIEW 3 BACK: the bald head with both ears, the back of the vest, the torn trouser seat. VIEW 4 RIGHT PROFILE, facing right: the nose and ear in profile, the bandy legs. Only one goblin in each view. No text.
+
+Negative prompt: `sword, weapon, dagger, knife, club, axe, spear, bow, shield, anything held in the hands, hair, beard, helmet, hat, shoes, armour, cute, chibi, baby face, open mouth, teeth, second character, duplicate character, egg creature, poster, scenery, background, photorealistic, photo, 3D render, grey clay, monochrome, hatching, pencil texture, sketchy lines, gradients, text, labels, watermark, extra limbs`
+
+Then one edit (image 1 the sheet alone) for greener skin, two results, the second kept (the first leaned yellow):
+
+> Edit the character turnaround sheet in image 1. Make only this change: the goblin's skin is greener, a clear olive green with a slightly darker green in the shadows, instead of the grey-green; the same green on the face, ears, arms, chest, belly, legs and feet in all four views. Keep everything else exactly as it is: the same four views, poses, face, clothes, colours of the vest and trousers, outlines, flat cel-shaded style and white background.
+
+Negative prompt: `grey skin, bright lime green, neon, yellow skin, text, labels, watermark, photorealistic, 3D render, gradients`
+
+### Goblins' stolen weapons: `goblin-weapons.png`
+
+Images: 1 `style-refs/close-ups.png`, 2 `style-refs/style-board.png` (style only, no figure). Size 2688×1536, two results, the
+first kept: the second's axe came out with a malformed double blade. A prop sheet: Norse weapons the goblins recently stole, to arm
+the unarmed `goblin-turnaround.png` per shot. The bow came out shorter than asked, a recurve rather than a longbow.
+
+> Prop reference sheet for 2D animation, Viking age Norse setting: the weapons a band of goblins has just stolen from Norse warriors. Draw everything entirely in the flat cel-shaded style of images 1 and 2: clean even dark outlines, flat colour fills, one hard-edged shadow tone, muted natural palette. Images 1 and 2 give style only: copy none of their characters, creatures or scenery. Plain white background, no people, no hands. Seven separate objects, each whole, in clear view and not touching, laid out in two rows. TOP ROW, left to right: 1. A Norse bearded axe standing upright on the butt of its handle: a straight ash-wood haft wrapped in leather near the bottom, a single iron head with a long hooked 'beard' blade sweeping down, a little rust and a fresh nick in the edge. 2. A Norse sword lying flat, point to the right: a broad straight double-edged blade with a fuller groove down the middle, a short straight crossguard, a leather-wrapped grip and a lobed bronze pommel. 3. A tall wooden longbow standing upright, strung, its whole length in view, the grip wrapped in leather, with three arrows with grey goose fletching lying flat beside it. 4. A sling laid out flat: a long braided cord with a small worn leather pouch in the middle and a finger loop at one end, with two smooth round stones lying beside it. BOTTOM ROW, three Norse shields seen from the front, each clearly a different shape and colour: 5. A large round wooden shield of planks with a domed iron boss in the middle and a rawhide rim, painted in four quarters of deep red and off-white. 6. A smaller round shield with an iron rim and boss, painted dark blue with a large yellow ochre spiral sweeping from the boss. 7. A tall kite-shaped shield, rounded at the top and pointed at the bottom, painted dark green with a single broad black stripe down the middle, its paint chipped. Every object shows a little wear, scratches and dirt. No text, no labels, no numbers.
+
+Negative prompt: `people, goblin, hands, figure, character, text, labels, numbers, letters, watermark, photorealistic, photo, 3D render, hatching, pencil texture, sketchy lines, gradients, modern weapons, guns, katana, broken objects, duplicate objects, extra weapons`
+
 ## Storyboards and start frames
 
-### Hilda and the cairn: `hilda-cairn/1.png`–`5.png`
+### Hilda and the cairn: `hilda-cairn/shot1-holds-stone.png`–`shot5-aftermath.png`
 
 Images: 1 `hilda-turnaround-flat.png`, 2 the forest still, 3 the close-ups. Size 2688×1536. Each frame is the shared
 opening, then `SHOT n: `, the shot, and ` No text, no panel border.`
@@ -79,7 +129,7 @@ Shared opening:
 
 Negative prompt: `character sheet, several Hildas, duplicate character, fox, text, labels, panel border, photorealistic, 3D render, hatching, extra limbs`
 
-Frames 2 and 5 came out with two Hildas.
+Frames 2 and 5 came out with two Hildas. Files: `shot1-holds-stone`, `shot2-tiptoe`, `shot3-off-balance`, `shot4-collapse`, `shot5-aftermath` (.png).
 
 The vector animatic (`hilda-cairn/animatic.py`, 1920×1080, 24 fps, 8 s) is drawn in code, no prompt.
 
@@ -113,7 +163,7 @@ Result: the motion followed the animatic exactly, but so did the look (blocky sh
 ### Hilda 3: Seedance 2.5, start frame (`hilda-cairn/hilda-cairn-seedance.mp4`)
 
 Runway API (`seedance2_5`, `image_to_video`, key `seedance` in `.env`), 1280:720, 5 s, 150 credits ($1.50).
-`promptImage` = storyboard frame 1 (`hilda-cairn/1.png`, 1280×720 JPEG).
+`promptImage` = storyboard frame 1 (`hilda-cairn/shot1-holds-stone.png`, 1280×720 JPEG).
 
 > 2D flat cel-shaded animation, static camera, side view. The halfling woman rises on the tips of her toes, stretches up and sets the flat stone on top of the cairn, smiles proudly. Then she wobbles on tiptoe, arms flailing, the heavy pack of rocks pulls her backwards, the top of the cairn sways with her. She falls backwards: the cairn collapses onto her and the rocks spill out of her pack over her head. She ends sitting on the ground buried to the waist in stones, dazed, and the flat stone lands last on top of her head. Comedic timing. Keep her design and the drawing style exactly as in the image.
 
@@ -126,3 +176,49 @@ Runway API, `seedance2_5`, 854:480, 5 s, 100 credits ($1.00). `promptImage` = `f
 > 2D flat cel-shaded animation, clean dark outlines, flat colours, one hard shadow tone. Night, a dark, dense forest of tall twisted trunks, roots and ferns, cold blue-green moonlight in thin shafts, faint mist on the ground. Far Reacher, the lean bearded warrior wearing a whole grey wolf pelt (the wolf head as a hood, the pelt as a long cloak), round wooden shield on his left arm, sword in his right hand, walks slowly forward, lost. He stops, turns his head left and right, uneasy, breath steaming, gripping his sword tighter. Around him in the darkness, pairs of glowing eyes open one after another between the trees and in the undergrowth, yellow and pale green, more and more of them, all watching him. He freezes and raises his shield a little. Slow push-in of the camera toward him. Tense, quiet, eerie mood. Only one man, no creatures visible except their eyes.
 
 Result: eyes open and multiply around him, push-in, shield raised. All eyes came out yellow.
+
+### Séance 03, round 1, shot 00 (Chadbjorn falls): Seedance 2.5, reference video + 4 references (`Campagnes/C1/Storyboard/round1/seedance/shot-00.mp4`)
+
+Runway API, `seedance2_5`, `POST /v1/text_to_video`, 854:480, 10 s, `audio: false`, 300 credits ($3.00).
+Sent with `tools/seedance_shot.py` from `round1/seedance/shot-00.json`.
+- `referenceVideos`: the Blender blocking render `round1/shot-00-chad-falls.mp4` (grey minis with prop weapons), inline.
+- `references`, in order: 1 the styled start frame `round1/seedance/shot-00-start-2.png` (Qwen Image 3.0 from Blender frame 1 +
+  `chadbjorn-turnaround.png` + `goblin-turnaround.png`), 2 `chadbjorn-turnaround.png`, 3 `goblin-turnaround.png`,
+  4 `goblin-weapons.png` (sent as JPEG, 2048 px wide).
+
+> 2D flat cel-shaded animation, clean dark outlines, flat colours, one hard shadow tone, muted natural palette. The reference video is a grey 3D blocking animatic: use it ONLY for character placement, the lighting direction and the camera (framing, the slow zoom out, the camera position); do not copy its grey clay look, its plain shapes or its stiff motion. Reference image 1 is the look of the opening frame. Reference image 2 is the character sheet of Chadbjorn: draw him exactly like it, only one boy. Reference image 3 is the goblin character sheet: every goblin looks like it. Reference image 4 shows the stolen Norse weapons and shields the goblins carry. Setting: a grey stone beach of wet shingle at the foot of a pale cliff, the sea behind, a low winter sun from the side, long shadows. Shot: Chadbjorn, a lanky blond 15-year-old in an open white tunic, runs for his life straight toward the camera along the shingle, terrified, sweating, gasping, eyes wide. Extreme close-up on his face at first, then the camera slowly zooms out as he runs. Halfway, he twists round mid-stride and looks back: a pack of six goblins is right behind him, gaining, carrying stolen swords, bearded axes and round painted shields (red and off-white quarters, dark blue with an ochre spiral) and a green kite shield. He turns forward again, more frightened, and runs harder. By the end the shot is wide. The lead goblin, who has a sling and no shield, pulls up, whirls the sling once over its head and lets fly: the stone arcs across the beach and hits the back of the boy's head; his head snaps forward and he pitches face-first onto the stones and lies still. The goblins run on past the camera. No text, no subtitles, no music.
+
+Result: the first 6 s are right: the start frame's look, Chadbjorn's design, sweat and terror, the zoom out, goblins with the
+red/white and blue spiral shields and green kite behind him. From about 7 s, as the shot goes wide, it slides into the reference
+video's look: grey 3D rocks and pebble particles, and the last 2 s are almost the Blender render itself (the boy lying
+face-down drawn as the grey mini). The look back is weak (a glance sideways) and the sling throw does not read.
+
+
+### Séance 03, round 1, shot 00, take 2: two halves, first and last frames, no reference video (`round1/seedance/shot-00-take2.mp4`)
+
+Take 1 copied the Blender render too much (stiff minis, no faces), so the shot is split at Blender frame 150 and each half
+is sent to `seedance2_5` `POST /v1/image_to_video` with `promptImage` = first and last frame, 854:480, 5 s, `audio: false`,
+100 credits each ($2.00 in all). Sent with `tools/seedance_shot.py` (`first`/`last` spec keys). The two halves are joined
+into `shot-00-take2.mp4` (10 s).
+
+Frames (Qwen Image 3.0, each from a Blender frame + `chadbjorn-turnaround.png` + `goblin-turnaround.png`):
+`shot-00-start-2.png` (frame 1), `shot-00-mid-1.png` (frame 150, medium shot after the look-back),
+`shot-00-end-1-shingle-1.png` (frame 240, then edited: the Blender's big even stones replaced by packed shingle).
+
+00a (`shot-00a.json`, start → mid):
+
+> Expressive hand-drawn 2D character animation, flat cel-shaded, clean dark outlines, flat colours, one hard shadow tone, muted natural palette: squash and stretch, overlapping action, his blond hair and white tunic flapping, his face changing on every beat. Keep the designs and drawing style of the first frame exactly. Chadbjorn, a lanky blond Norse boy of 15, runs for his life straight toward the camera along a shingle beach, goblins close behind. Acting, beat by beat: 0-1 s, extreme close-up, eyes wide, panting through an open mouth, sweat running down his brow; 1-2 s, a flash of dread crosses his face, he twists his whole upper body round mid-stride and looks back over his shoulder, eyes bulging, at the snarling goblins gaining on him; 2-3 s, he whips his head forward again, mouth stretched in a silent scream, sweat flying off his face, and pumps his arms harder; 3-5 s, he sprints flat out, leaning forward, desperate. Camera: one slow continuous pull back from the extreme close-up on his face to a medium shot of him from the waist up with the goblins right behind him and a dark rock on the left, ending exactly on the last frame. No text, no subtitles, no music.
+
+00b (`shot-00b.json`, mid → end):
+
+> Expressive hand-drawn 2D character animation, flat cel-shaded, clean dark outlines, flat colours, one hard shadow tone, muted natural palette: squash and stretch, overlapping action, smear frames on fast moves, hair and cloth flapping. Keep the designs and drawing style of the first frame exactly, and the shingle beach of small packed pebbles of the last frame. Chadbjorn, the blond boy in the white tunic, sprints across the shingle, terrified, goblins chasing him with stolen swords, axes and painted shields. Action, beat by beat: 0-1.5 s, he runs past the dark rock, sobbing for breath; the goblin at the back, who has a leather sling, pulls up and whirls the sling twice over its head with a nasty grin; 1.5-2.5 s, it lets fly: a small stone streaks across the beach and cracks into the back of the boy's head; his head snaps forward, his eyes roll up, his body goes limp mid-stride; 2.5-3.5 s, he pitches forward and slams face-first onto the pebbles, arms flung out, bouncing once; 3.5-5 s, he lies still while the goblins run on past him toward the beached longship, whooping. Camera: one continuous move pulling back and rising from the medium shot to a wide high-angle view looking down on the beach, ending exactly on the last frame. No text, no subtitles, no music.
+
+Result: far livelier than take 1. 00a: real acting (dread, a full twist to look back, a scream, hair flying); a brief
+see-through crossfade on the goblins during the turn. 00b: the sling whirls and the stone flies, he throws his arms out
+and dives; the stone does not clearly strike the back of his head, a stray pole crosses the frame once, and the
+camera does not rise: it cuts from the dive to the wide end frame with him already down.
+
+`shot-00-mid-2-final-1.png`: `shot-00-mid-2.png` corrected to the loadout in three Qwen edit passes (image 1 the frame,
+plus `goblin-weapons.png` in the first two): slinger with no shield, kite shield + sword, red/white shield + raised axe,
+blue spiral shield + sword, the boy unarmed. Lesson: ask for one or two gear changes per pass; a full-loadout edit moves
+weapons between goblins and adds floating blades.

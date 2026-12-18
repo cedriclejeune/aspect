@@ -1,0 +1,15 @@
+{
+  "video": "Campagnes/C1/Storyboard/round1/shot-00-chad-falls.mp4",
+  "video_seconds": 10,
+  "images": [
+    "Campagnes/C1/Storyboard/round1/seedance/shot-00-start-2.png",
+    "Campagnes/C1/Storyboard/round1/seedance/shot-00-end-1-shingle-1.png",
+    "rules/art/characters/chadbjorn-turnaround.png",
+    "rules/art/characters/goblin-turnaround.png",
+    "rules/art/characters/goblin-weapons.png"
+  ],
+  "duration": 10,
+  "ratio": "854:480",
+  "out": "Campagnes/C1/Storyboard/round1/seedance/shot-00-take2.mp4",
+  "prompt": "2D flat cel-shaded animation, clean dark outlines, flat colours, one hard shadow tone, muted natural palette, from the first frame to the last. @Video 1 — Camera angles, framing and continuous camera path only: extreme close-up on the boy's face, then one slow continuous pull back and rise to a wide high-angle view of the beach. Ignore everything else in it: its grey clay look, its round pebbles, its plain shapes, its figures and their motion. Reference image 1 is the opening frame: start exactly on it. Reference image 2 is the closing frame: end exactly on it, and keep its drawn look all through the wide part. Reference image 3 is the character sheet of Chadbjorn: draw him exactly like it, only one boy. Reference image 4 is the goblin character sheet: every goblin looks like it. Reference image 5 shows the stolen Norse weapons and shields the goblins carry. Setting: a Nordic shingle beach of densely packed small flat pebbles of mixed sizes and muted colours (blue-grey, slate, a few ochre, rust and cream), drawn flat with thin outlines, strands of dark kelp and bleached driftwood, a beached longship, the sea behind, a low winter sun from the side, long shadows. Shot: Chadbjorn, a lanky blond 15-year-old in an open white tunic, runs for his life straight toward the camera along the shingle, terrified, sweating, gasping, eyes wide. Halfway, he twists his whole upper body round mid-stride and looks back over his shoulder: a pack of six goblins is right behind him, gaining, carrying stolen swords, bearded axes and round painted shields (red and off-white quarters, dark blue with an ochre spiral) and a green kite shield. He turns forward again, more frightened, and runs harder. As the camera pulls back and rises, the lead goblin, who has a sling and no shield, pulls up, whirls the sling twice over its head and lets fly: the stone arcs across the beach and hits the back of the boy's head; his head snaps forward and he pitches face-first onto the stones, arms flung out, and lies still. The goblins run on past him toward the longship. No text, no subtitles, no music."
+}

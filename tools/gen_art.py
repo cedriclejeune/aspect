@@ -51,6 +51,7 @@ ART = ROOT / "rules" / "art"
 ITEM_ART = ART / "items"
 CARD_ART = ART / "cards"
 CHARACTER_ART = ART / "characters"
+NPC_ART = ART / "npcs"
 SYMBOL_ART = ROOT / "rules" / "symbols" / "qwen"
 SOURCES = ART / "sources.json"  # drawing path under rules/art/ -> Eachlabs URL of the image it came from
 API = "https://api.eachlabs.ai/v1"
@@ -279,6 +280,7 @@ def table(items):
     return {"items": (art_prompts.ITEMS, ITEM_STYLE, ITEM_ART),
             "cards": (art_prompts.CARDS, STYLE, CARD_ART),
             "characters": (art_prompts.CHARACTERS, CHARACTER_STYLE, CHARACTER_ART),
+            "npcs": (art_prompts.NPCS, CHARACTER_STYLE, NPC_ART),
             "symbols": (art_prompts.SYMBOLS, SYMBOL_STYLE, SYMBOL_ART)}.get(items, (art_prompts.SUBJECTS, STYLE, ART))
 
 
@@ -420,6 +422,8 @@ def main():
                       help="the other card backs: Callings, Runes, deck cards, Wounds (CARDS, rules/art/cards/)")
     kind.add_argument("--characters", action="store_const", const="characters", dest="kind",
                       help="the campaign's Bearers from their minis' renders (CHARACTERS, rules/art/characters/)")
+    kind.add_argument("--npcs", action="store_const", const="npcs", dest="kind",
+                      help="the people met in the campaign (NPCS, CHARACTER_STYLE, no render, rules/art/npcs/)")
     ap.add_argument("--force", action="store_true", help="overwrite an existing drawing")
     a = ap.parse_args()
     global use_backup

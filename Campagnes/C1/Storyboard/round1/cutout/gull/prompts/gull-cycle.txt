@@ -1,0 +1,11 @@
+Animation sprite sheet: a flight cycle of ONE white and grey seagull, drawn in the style of image 1 and image 2: crayon and marker strokes, rough black outlines, the same seagull as images 1 and 2 (white head and body, light grey wings with black wingtips, white trailing edge, yellow-orange beak, black eye, orange feet tucked under the tail). Side view, the bird always facing RIGHT, the SAME bird at the SAME size in every drawing, all the bodies level on the same horizontal line, only the wings change. Nine separate drawings with wide empty space between them, nothing touching, in reading order, five in the top row and four in the bottom row:
+1. both wings raised high above the back, fully spread, feathers fanned, tips pointing up and back;
+2. wings sweeping down, level with the body, stretched out behind and to the side, primaries spread;
+3. wings pushed down below the body, the tips curling forward and under;
+4. wings at the very bottom of the stroke, below the belly, the near wing foreshortened toward us;
+5. wings starting to rise, bent sharply at the wrist, the hand feathers hanging down;
+6. wings half up, the arm raised, the hands trailing behind and below;
+7. wings nearly up, the hands unfolding;
+8. wings up and opening, almost back to drawing 1;
+9. a GLIDE: both wings held straight out, level, long and flat, the bird sailing.
+Plain flat pure bright green background (#00FF00), one even colour, no shadows. No text, no numbers, no frame borders.

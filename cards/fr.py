@@ -204,6 +204,8 @@ TEXT = {
         "**Présence :** vos tests pour se produire, persuader et tromper ajoutent l'AGI et la VOL.",
     "**Weak Spot (½ WIL/L.R.):** when you cast a spell at a single creature, it targets the creature's lowest Defense instead of the one the spell names, with +½ INT to hit. Your checks to recall lore add both INT and WIL.":
         "**Point faible (½ VOL/L.R.) :** quand vous lancez un sort contre une seule créature, il vise sa Défense la plus basse au lieu de celle que nomme le sort, avec +½ INT au toucher. Vos tests pour se souvenir de connaissances ajoutent l'INT et la VOL.",
+    "**Stillness (½ INT/L.R.):** when you finish a short rest, you can regain no HP from it and regain spell points equal to your WIL instead. Your checks to recall lore add both INT and WIL.":
+        "**Recueillement (½ INT/L.R.) :** quand vous terminez un repos court, vous pouvez ne regagner aucun PV et regagner à la place des points de sort égaux à votre VOL. Vos tests pour se souvenir de connaissances ajoutent l'INT et la VOL.",
     "**Scrapper:** +STR to hit with Grapples and Shoves.":
         "**Teigneux :** +FOR au toucher pour Empoigner et Bousculer.",
     "**Slip Free:** your Escape attacks add 2 × DEX instead of STR or DEX.":

@@ -208,11 +208,10 @@ Traits and Domains are built from four sources:
 |---|---|---|---|---|---|
 | **STR perk:** HP maximum | +3 | +5 | +8 | +12 | +15 |
 | **DEX perk:** Speed | +5 ft | +5 ft | +10 ft | +10 ft | +15 ft |
-| **INT perk:** spell points | +1 | +1 | +2 | +2 | +3 |
-| **WIL perk:** extra Resolve (P 9.5) | +1 | +1 | +2 | +2 | +3 |
+| **INT or WIL perk:** spell points | +1 | +1 | +2 | +2 | +3 |
 | **Activity bonus** | +2 | +3 | +4 | +5 | +6 |
 
-Perk spell points add to the Bearer's spell point total, and perk Resolve to their Resolve total, both kept on the tally card (P 9.2, 9.5, 12.3). Each counts only while the Bearer has a Spellbook, or a WIL deck.
+Perk spell points add to the Bearer's spell point total, kept on the tally card (P 9.2, 12.3). They count only while the Bearer has a Spellbook or a WIL deck.
 
 **Strong perks:**
 - **Doubled perk:** twice a perk from the table.
@@ -399,7 +398,7 @@ Each game term has one meaning, in both books.
 | **Boss** | A strong monster with special powers, including a half turn during the characters' side. |
 | **Brutal** | A weapon keyword: on a critical hit, roll its damage dice three times instead of twice. |
 | **Calling** | The pair of abilities a Bearer's past has shaped, kept for life: +2 in both, HP, Speed and its own effects and powers. It decides which gear and Runes you can equip. It is neither a Rune nor gear. Two per pair: Duelist and Brawler (STR · DEX), Templar and Patriot (STR · WIL), Spellblade and Tactician (STR · INT), Infiltrator and Ranger (DEX · INT), Performer and Trickster (DEX · WIL), Sage and Hermit (INT · WIL). |
-| **Cantrip** | A spell that costs nothing. Cast at will. |
+| **Cantrip** | A small utility spell that costs nothing. Cast at will. |
 | **Capture** | Setting a lingering Rune into a blank Runestone. |
 | **Card** | The physical component for a Calling, a piece of gear, a Rune, a spell, a Wound, a foe or an amount of gold. |
 | **Card ID** | The code in a card's bottom-right corner: type letter, Rank if it has one, and number (W-II-02, L-04). |
@@ -471,7 +470,6 @@ Each game term has one meaning, in both books.
 | **Release** | Wiping a Runestone blank. Its Rune is gone for good. |
 | **Reroll** | The roll is made again (all its d20s) and the new result counts. A roll can be rerolled only once. |
 | **Resist (type)** | Take half damage of that type. |
-| **Resolve** | The points your WIL magic costs: one pool, what your best WIL deck prints + WIL (minimum 1), kept on your tally card. It returns on a short rest. |
 | **Rune** | A power in the shape of a sign: a Trait, Technique, Domain or WIL deck. Magical creatures nearly always carry a few, anchored in them for life; in others they are the exception (a veteran, a master). A Rune never anchors in a Bearer: only a Bearer can etch one and take it out again. Outside a creature, it sits in a Runestone. |
 | **Rune Slot** | A Slot that holds one Rune. You start with 3 and can reach 8. |
 | **Runestone** | A bulky stone that holds one Rune, or nothing (a blank Runestone). An item, but never in a Slot. |
@@ -482,13 +480,13 @@ Each game term has one meaning, in both books.
 | **Slot frame** | The table component for one Slot: a holder with two corner slits that a card tucks into. A framed card is equipped. A Runestone is a Runestone frame. |
 | **Spell** | One card of a Spellbook, never on its own. Its level is its cost in spell points. |
 | **Spell level** | A spell's power and its cost in spell points, from 1st to 6th. |
-| **Spell points** | The points your spells cost: one pool, what your best Spellbook prints + INT (minimum 1), kept on your tally card. It returns on a long rest. |
-| **Spellbook** | An item holding a fixed list of spells. Your best equipped book adds its spell points to your one pool. This is INT magic: it uses INT. |
+| **Spell points** | The points your magic costs, spells and WIL powers alike: one pool, what your best Spellbook or WIL deck prints + your INT or WIL, the higher (minimum 1), kept on your tally card. It returns on a long rest; only a card or a Calling returns some on a short rest. |
+| **Spellbook** | An item holding a fixed list of spells. This is INT magic: it uses INT. If it prints the most, it sets your spell points. |
 | **Story** | The campaign's big arc, made of quests. Completing one grants a milestone. |
 | **Subdue** | The keyword of a spell or power that takes a creature out of the fight. It names its state (Stunned, Charmed, banished…). The target loses its next turn, then the source repeats the attack at each of its turns, with decay, until a repeat misses. |
 | **Subtle** | Nobody notices you casting it. |
 | **Swim N** | A swim speed: swimming costs no extra movement, and full speed underwater. |
-| **Tally card** | The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points, Resolve and features. |
+| **Tally card** | The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points and features. |
 | **Target question** | The second of the three questions asked before an attack: the target's conditions (Prone, Restrained, Stunned). One advantage die at most, however many apply. |
 | **Targets X** | The attack is against the target's X Defense (STR, DEX, INT or WIL). |
 | **Technique** | A Rune type: a fighting move. |
@@ -507,7 +505,7 @@ Each game term has one meaning, in both books.
 | **Vulnerable (type)** | Take double damage of that type. |
 | **Wake** | At a long rest, releasing a Runestone that holds a Rune of equal or higher Rank, so that a Dormant Rune works again. |
 | **Weapon** | The type of held gear you attack with; it fits a Hand Slot. It prints its to-hit bonus and damage, adding the higher of the abilities it names (*+2 to hit, 1d8 + STR or DEX Physical*). |
-| **WIL deck** | A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the Resolve it adds to yours. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule. |
+| **WIL deck** | A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the spell points it prints. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule. |
 | **Wound** | A lasting injury, drawn at random each time you fall to 0 HP. It stays until a downtime heals it. A Crippling Wound blocks a Gear Slot. |
 | **You question** | The first of the three questions asked before an attack: your position and conditions (unseen; long range, can't see the target, Prone…). One die at most. The only question asked on checks, saves and area rolls. |
 

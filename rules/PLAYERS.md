@@ -442,14 +442,14 @@ If damage brings you to 0 HP and **what remains ≥ your HP maximum**, you die. 
 | **Duration** | 1 hour of light activity | 8 hours (at least 6 asleep) | **3 days** in a safe place: a town, a temple, a guarded camp |
 | **Limit** | 2 per long rest | 1 per 24 hours | None |
 | **HP** | Regain **half your missing HP** (rounded up) | Regain **all** HP | Regain **all** HP |
-| **Uses** | "Short rest" uses and Resolve recharge | **All** uses, Resolve and spell points recharge | As a long rest |
+| **Uses** | "Short rest" uses recharge | **All** uses and spell points recharge | As a long rest |
 | **Other** | Don or doff Armor | Swap Runes | As a long rest, and **heal all your Wounds** (7.6) |
 
-An hour of fighting, walking or other strain interrupts a long rest, which then gives nothing. A long rest needs at least 1 HP. Any adventure breaks a downtime. Resolve and spell points pay for magic (Chapter 9).
+An hour of fighting, walking or other strain interrupts a long rest, which then gives nothing. A long rest needs at least 1 HP. Any adventure breaks a downtime. Spell points pay for magic (Chapter 9).
 
-- **Tend:** at a short or long rest, you can **Tend** your Runes instead of healing: you regain no HP; uses, Resolve and spell points still return.
+- **Tend:** at a short or long rest, you can **Tend** your Runes instead of healing: you regain no HP; everything else the rest gives still returns.
 - **Heal and roll:** if a rest gives you HP, roll **1d8** after a short rest or **1d4** after a long rest. On a **1**, one of your etched Runes goes **Dormant**, your choice. A downtime, and healing outside a rest, never roll.
-- **Dormant Rune:** turn its card face down. It does nothing (no effect, power, bonus, HP or Resolve) but keeps its Slot. You can still etch it out into a Runestone, where it stays Dormant.
+- **Dormant Rune:** turn its card face down. It does nothing (no effect, power, bonus, HP or spell points) but keeps its Slot. You can still etch it out into a Runestone, where it stays Dormant.
 - **Wake (long rest):** release a Runestone that holds a Rune of equal or higher Rank. One of your Dormant Runes wakes.
 
 ### 7.6 Wounds
@@ -494,12 +494,13 @@ A spell or power with the **Subdue** keyword takes a creature out of the fight. 
 
 ## 9. Magic
 
-- **INT magic** is learned: spells written in **Spellbooks** (gear), paid with **spell points**, which return on a long rest (9.1–9.4).
-- **WIL magic** comes from within: a Rune called a **WIL deck**, paid with **Resolve**, which returns on a short rest (9.5).
+- **INT magic** is learned: spells written in **Spellbooks** (gear) (9.1–9.4).
+- **WIL magic** comes from within: a Rune called a **WIL deck** (9.5).
+- Both are paid with **spell points**: one pool, which returns on a long rest (9.2).
 
 ### 9.1 Spellbooks
 
-A **Spellbook** prints its Rank, its **Spell attack** bonus, its **spell points**, its **max spell level** (the highest you can cast or upcast to with it), then its **cantrips** (cast at will) and its **spells**: a fixed list that never moves to another book. To change spells, equip another book.
+A **Spellbook** prints its Rank, its **Spell attack** bonus, its **spell points**, its **max spell level** (the highest you can cast or upcast to with it), then its **cantrips** (small utility, cast at will) and its **spells**: a fixed list that never moves to another book. To change spells, equip another book.
 
 A book takes an **Item Slot**, and casting from it needs **one empty Hand** (a Two-Handed weapon fills both). You may equip several books; your spell points pay for any of them.
 
@@ -509,8 +510,9 @@ A book takes an **Item Slot**, and casting from it needs **one empty Hand** (a T
 |---|---|---|---|---|---|---|
 | **Cost** | 1 | 2 | 3 | 4 | 6 | 8 |
 
-- **One pool:** the spell points of your **best** equipped Spellbook (the one that prints the most) **+ your INT** (minimum 1), plus any from your Calling, Traits and gear. Your other books add only their spells. With no Spellbook, you have none. They return on a long rest.
-- If your INT or books change, so does your total; points already spent stay spent. A book comes off only if those points still fit in the new total.
+- **One pool:** the spell points of your **best** Spellbook or WIL deck (the one that prints the most) **+ your INT or WIL, the higher** (minimum 1), plus any from your Calling, Traits and gear. Your other books and decks add only their spells and powers. With neither, you have none. They pay for spells and WIL powers alike.
+- **They return on a long rest.** A short rest returns none, unless a card or your Calling says so; if several do, they add up.
+- If your INT, WIL, books or decks change, so does your total; points already spent stay spent. A book or deck comes off only if those points still fit in the new total.
 - **Cantrips** cost nothing. **Upcast:** pay a higher level's cost, up to the book's max, to cast a spell at that level.
 
 ### 9.3 Casting a Spell
@@ -553,19 +555,19 @@ A **WIL deck** is a **Rune**: captured and etched like any Rune (4.4), held in a
 | **Nature** | An **Instinct** of beasts | Beasts and healing: Forms (9.6), Mends |
 | **Pact** | A **Pact** with a patron | Curses and harm: Dirges, Cues |
 
-- **A fixed list:** a deck prints its Rank, its **Attack** bonus, the **Resolve** it adds, then its powers. To change powers, etch another deck.
-- **Resolve:** one pool, the Resolve of your **best** WIL deck (the one that prints the most) **+ your WIL** (minimum 1), plus any from your Calling, Traits and gear. Your other decks add only their powers. With no deck, you have none. Any deck's powers spend it; it returns on a short or long rest. If your WIL or decks change, so does your total; Resolve already spent stays spent. A power costing **0** is used at will.
+- **A fixed list:** a deck prints its Rank, its **Attack** bonus, the **spell points** it adds (9.2), then its powers. To change powers, etch another deck.
+- **Cost:** each power prints its cost in spell points, from 0 to 3. A power costing **0** is used at will. Powers have no levels and can't be upcast.
 - **Attack:** d20 + WIL + the deck's Attack bonus.
 - **Be heard:** a power needs your voice (not while Incapacitated, underwater or shifted), and an Anthem, Dirge or Cue acts only on creatures who hear you. A **Visual** power needs no voice and acts on creatures who see you. Shifting needs neither. No power needs a Hand, and all are obvious.
 - **Fate dice:** a d4 at Rank I–II, d6 at III, d8 at IV–V, added to or taken from a roll.
-- **Loose powers:** some Runes carry a single power, with uses instead of Resolve (*Rallying Cry*).
+- **Loose powers:** some Runes carry a single power, with uses instead of spell points (*Rallying Cry*).
 - **Focus** gear (an Instrument, a holy amulet, a druid's staff) strengthens your WIL magic as printed.
 
 ### 9.6 Forms
 
 A **Form** is a beast in an Instinct, printed like a Calling for the body only: **STR, DEX, HP, Speed and Size**, then its movement, senses, natural weapons and any natural Defense bonus. You keep your mind.
 
-- **Shift (action):** pay its Resolve and fill a **fresh tally card** with the Form's numbers, your **Calling's INT and WIL** and your **Runes** (12.3). Your gear merges into the Form and counts for nothing until you revert. Shifting into another Form costs its Resolve and a fresh tally card.
+- **Shift (action):** pay its cost and fill a **fresh tally card** with the Form's numbers, your **Calling's INT and WIL** and your **Runes** (12.3). Your gear merges into the Form and counts for nothing until you revert. Shifting into another Form costs that Form's cost and a fresh tally card.
 - **Two bodies:** damage comes off the Form's HP first; your own HP (temporary HP included) waits on your own tally card.
 - **Natural weapons** attack with the Form's STR or DEX, as printed, like weapons. Underwater they count as unarmed.
 - **No Hands, no voice:** your only WIL power is another Form. Subdues you hold go on.
@@ -725,7 +727,7 @@ A **Slot frame** is a holder a little larger than a card, with two corner slits.
 
 ### 12.3 Keeping Your Totals
 
-Your **tally card** is your sheet: a double-width card you write on in pencil. Its strip lines up with every bonus strip and holds your ten **totals**. Beside it: your **HP** (temporary HP in the grey corner), **death saves**, **spell points**, **Resolve**, and ten lines for the **features** you want to keep in mind, with a circle per use.
+Your **tally card** is your sheet: a double-width card you write on in pencil. Its strip lines up with every bonus strip and holds your ten **totals**. Beside it: your **HP** (temporary HP in the grey corner), **death saves**, **spell points**, and ten lines for the **features** you want to keep in mind, with a circle per use.
 
 <!-- figure: tally -->
 
@@ -734,13 +736,13 @@ Your **tally card** is your sheet: a double-width card you write on in pencil. I
 
 <!-- figure: totals -->
 
-- **Spell points and Resolve:** write the total right of the slash, and one mark left of it per point spent (*||| / 5*: 2 left). A rest erases the marks. When the total changes, keep the marks.
+- **Spell points:** write the total right of the slash, and one mark left of it per point spent (*||| / 5*: 2 left). A long rest erases the marks; points you regain erase as many. When the total changes, keep the marks.
 - **Wounds:** a shared, shuffled deck. A penalty Wound joins your stack like any card with a strip; a Crippling Wound is tucked into the frame it blocks. Healed, it returns to the deck.
-- **Forms:** a shifted Bearer fills a fresh tally card (9.6), with the Form's HP in its HP box; spell points and Resolve stay on their own card. Lay the Form's card on your Calling.
+- **Forms:** a shifted Bearer fills a fresh tally card (9.6), with the Form's HP in its HP box; spell points stay on their own card. Lay the Form's card on your Calling.
 
 ### 12.4 Decks
 
-A Spellbook or a WIL deck is a **deck**: a **cover card** (Rank, attack bonus, spell points or Resolve, max spell level) and **one card per spell or power**, each marked with the deck's name. It moves as one card.
+A Spellbook or a WIL deck is a **deck**: a **cover card** (Rank, attack bonus, spell points and, for a book, max spell level) and **one card per spell or power**, each marked with the deck's name. It moves as one card.
 
 ---
 
@@ -751,7 +753,7 @@ A Spellbook or a WIL deck is a **deck**: a **cover card** (Rank, attack bonus, s
 1. **Choose a Calling** (13.2).
 2. **Choose your gear and Runes** from the starter list (13.3, all Rank I), among the cards your Calling can equip: **1 Armor**, up to **2** cards for your **Hands**, **1 Jewelry** and **3 Runes** (a WIL deck is one of them). A caster also picks a **Spellbook**.
 3. **Take** a *Potion of Healing* in an Item Slot and, in your Pack, **3 blank Runestones** and a *Coin Pouch* holding **50 gp**. The Party Stash starts with **2 blank Runestones per character**.
-4. **Add up** your ten totals on a tally card (12.3), with your HP, spell points (9.2) and Resolve (9.5). Work out your attack bonuses and passive Awareness (3.3).
+4. **Add up** your ten totals on a tally card (12.3), with your HP and spell points (9.2). Work out your attack bonuses and passive Awareness (3.3).
 5. **Fill in your Bearer card** (2.5), with at least one bond.
 
 ### 13.2 The Callings
@@ -763,7 +765,7 @@ A Spellbook or a WIL deck is a **deck**: a **cover card** (Rank, attack bonus, s
 | **Spellblade** | STR · INT | 13 | 30 ft | **Battle Caster:** a weapon you hold counts as an empty Hand for casting from a Spellbook. **Spell Strike (½ STR/S.R.):** when you hit with a melee weapon attack: +INT damage. |
 | **Infiltrator** | DEX · INT | 10 | 35 ft | **Unseen:** your checks to sneak, pick locks and spot traps add both DEX and INT. |
 | **Performer** | DEX · WIL | 10 | 35 ft | **Presence:** your checks to perform, persuade and deceive add both DEX and WIL. |
-| **Sage** | INT · WIL | 9 | 35 ft | **Weak Spot (½ WIL/L.R.):** when you cast a spell at a single creature, it targets the creature's lowest Defense instead of the one the spell names, with +½ INT to hit. Your checks to recall lore add both INT and WIL. |
+| **Sage** | INT · WIL | 9 | 35 ft | **Stillness (½ INT/L.R.):** when you finish a short rest, you can regain no HP from it and regain spell points equal to your WIL instead. Your checks to recall lore add both INT and WIL. |
 | **Brawler** | STR · DEX | 14 | 30 ft | **Scrapper:** +STR to hit with Grapples and Shoves. **Slip Free:** your Escape attacks (6.9) add 2 × DEX instead of STR or DEX. |
 | **Patriot** | STR · WIL | 12 | 35 ft | **Righteous Fury (½ WIL/S.R.):** when you hit with a weapon attack: +½ STR d6 Radiant damage. |
 | **Tactician** | STR · INT | 12 | 35 ft | **Command (½ STR/S.R.):** action. An ally within 30 ft who can hear you takes the Attack action at once, with +INT to hit. |
@@ -908,7 +910,7 @@ Each game term has one meaning, in both books.
 | **Boss** | A strong monster with special powers, including a half turn during the characters' side. |
 | **Brutal** | A weapon keyword: on a critical hit, roll its damage dice three times instead of twice. |
 | **Calling** | The pair of abilities a Bearer's past has shaped, kept for life: +2 in both, HP, Speed and its own effects and powers. It decides which gear and Runes you can equip. It is neither a Rune nor gear. Two per pair: Duelist and Brawler (STR · DEX), Templar and Patriot (STR · WIL), Spellblade and Tactician (STR · INT), Infiltrator and Ranger (DEX · INT), Performer and Trickster (DEX · WIL), Sage and Hermit (INT · WIL). |
-| **Cantrip** | A spell that costs nothing. Cast at will. |
+| **Cantrip** | A small utility spell that costs nothing. Cast at will. |
 | **Capture** | Setting a lingering Rune into a blank Runestone. |
 | **Card** | The physical component for a Calling, a piece of gear, a Rune, a spell, a Wound, a foe or an amount of gold. |
 | **Card ID** | The code in a card's bottom-right corner: type letter, Rank if it has one, and number (W-II-02, L-04). |
@@ -980,7 +982,6 @@ Each game term has one meaning, in both books.
 | **Release** | Wiping a Runestone blank. Its Rune is gone for good. |
 | **Reroll** | The roll is made again (all its d20s) and the new result counts. A roll can be rerolled only once. |
 | **Resist (type)** | Take half damage of that type. |
-| **Resolve** | The points your WIL magic costs: one pool, what your best WIL deck prints + WIL (minimum 1), kept on your tally card. It returns on a short rest. |
 | **Rune** | A power in the shape of a sign: a Trait, Technique, Domain or WIL deck. Magical creatures nearly always carry a few, anchored in them for life; in others they are the exception (a veteran, a master). A Rune never anchors in a Bearer: only a Bearer can etch one and take it out again. Outside a creature, it sits in a Runestone. |
 | **Rune Slot** | A Slot that holds one Rune. You start with 3 and can reach 8. |
 | **Runestone** | A bulky stone that holds one Rune, or nothing (a blank Runestone). An item, but never in a Slot. |
@@ -991,13 +992,13 @@ Each game term has one meaning, in both books.
 | **Slot frame** | The table component for one Slot: a holder with two corner slits that a card tucks into. A framed card is equipped. A Runestone is a Runestone frame. |
 | **Spell** | One card of a Spellbook, never on its own. Its level is its cost in spell points. |
 | **Spell level** | A spell's power and its cost in spell points, from 1st to 6th. |
-| **Spell points** | The points your spells cost: one pool, what your best Spellbook prints + INT (minimum 1), kept on your tally card. It returns on a long rest. |
-| **Spellbook** | An item holding a fixed list of spells. Your best equipped book adds its spell points to your one pool. This is INT magic: it uses INT. |
+| **Spell points** | The points your magic costs, spells and WIL powers alike: one pool, what your best Spellbook or WIL deck prints + your INT or WIL, the higher (minimum 1), kept on your tally card. It returns on a long rest; only a card or a Calling returns some on a short rest. |
+| **Spellbook** | An item holding a fixed list of spells. This is INT magic: it uses INT. If it prints the most, it sets your spell points. |
 | **Story** | The campaign's big arc, made of quests. Completing one grants a milestone. |
 | **Subdue** | The keyword of a spell or power that takes a creature out of the fight. It names its state (Stunned, Charmed, banished…). The target loses its next turn, then the source repeats the attack at each of its turns, with decay, until a repeat misses. |
 | **Subtle** | Nobody notices you casting it. |
 | **Swim N** | A swim speed: swimming costs no extra movement, and full speed underwater. |
-| **Tally card** | The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points, Resolve and features. |
+| **Tally card** | The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points and features. |
 | **Target question** | The second of the three questions asked before an attack: the target's conditions (Prone, Restrained, Stunned). One advantage die at most, however many apply. |
 | **Targets X** | The attack is against the target's X Defense (STR, DEX, INT or WIL). |
 | **Technique** | A Rune type: a fighting move. |
@@ -1016,7 +1017,7 @@ Each game term has one meaning, in both books.
 | **Vulnerable (type)** | Take double damage of that type. |
 | **Wake** | At a long rest, releasing a Runestone that holds a Rune of equal or higher Rank, so that a Dormant Rune works again. |
 | **Weapon** | The type of held gear you attack with; it fits a Hand Slot. It prints its to-hit bonus and damage, adding the higher of the abilities it names (*+2 to hit, 1d8 + STR or DEX Physical*). |
-| **WIL deck** | A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the Resolve it adds to yours. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule. |
+| **WIL deck** | A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the spell points it prints. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule. |
 | **Wound** | A lasting injury, drawn at random each time you fall to 0 HP. It stays until a downtime heals it. A Crippling Wound blocks a Gear Slot. |
 | **You question** | The first of the three questions asked before an attack: your position and conditions (unseen; long range, can't see the target, Prone…). One die at most. The only question asked on checks, saves and area rolls. |
 

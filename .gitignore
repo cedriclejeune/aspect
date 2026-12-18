@@ -23,3 +23,6 @@ dashboard/helper/porteurs-helper.log
 
 # Sauvegardes locales des données Firestore avant une modification à la main
 .sauvegardes/
+
+# Session recordings, kept locally (too large to version)
+Campagnes/*/Enregistrements/

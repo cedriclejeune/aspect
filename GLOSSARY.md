@@ -244,15 +244,15 @@ _Avoid_: weakening
 A set length of time a spell or power lasts, printed on it.
 
 **Spellbook**:
-An item holding a fixed list of spells. Your best equipped book adds its spell points to your one pool. This is INT magic: it uses INT.
+An item holding a fixed list of spells. This is INT magic: it uses INT. If it prints the most, it sets your spell points.
 _Avoid_: grimoire, spell list
 
 **Spell points**:
-The points your spells cost: one pool, what your best Spellbook prints + INT (minimum 1), kept on your tally card. It returns on a long rest.
-_Avoid_: spell slots, mana
+The points your magic costs, spells and WIL powers alike: one pool, what your best Spellbook or WIL deck prints + your INT or WIL, the higher (minimum 1), kept on your tally card. It returns on a long rest; only a card or a Calling returns some on a short rest.
+_Avoid_: spell slots, mana, Resolve
 
 **WIL deck**:
-A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the Resolve it adds to yours. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule.
+A Rune of WIL magic: a fixed list of powers, with an Attack bonus and the spell points it prints. Its type (Divine, Glamour, Nature or Pact) says which powers it holds and changes no other rule.
 _Avoid_: prayer book, songbook, WIL book, spell (for its powers)
 
 **Divine**:
@@ -270,10 +270,6 @@ _Avoid_: Remembrance, Memories, Bestiary, Wilds, Calling, druidic magic, primal 
 **Pact**:
 A type of WIL deck: magic granted by a patron. Its deck is a **Pact**, which holds curses and harm: Dirges and Cues.
 _Avoid_: warlock magic, Patronage, Grimoire
-
-**Resolve**:
-The points your WIL magic costs: one pool, what your best WIL deck prints + WIL (minimum 1), kept on your tally card. It returns on a short rest.
-_Avoid_: Presence points, Wild points, will points, mana
 
 **Form**:
 One beast body in an Instinct (Nature), printed like a Calling: STR, DEX, HP, Speed and Size. While you are shifted into it, it replaces your body; your mind and Runes stay.
@@ -308,7 +304,7 @@ The type of worn gear that fits the Jewelry Slot: rings, amulets, circlets, cloa
 One card of a Spellbook, never on its own. Its level is its cost in spell points.
 
 **Cantrip**:
-A spell that costs nothing. Cast at will.
+A small utility spell that costs nothing. Cast at will.
 
 **Consumable**:
 An item gone once used. Up to 3 identical Consumables share one Item Slot.
@@ -478,5 +474,5 @@ The double-width card you fill in ink at character creation: portrait, name, age
 _Avoid_: character sheet, identity card
 
 **Tally card**:
-The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points, Resolve and features.
+The card you write on in pencil: your ten totals, HP and temporary HP, death saves, spell points and features.
 _Avoid_: character sheet (as the term)

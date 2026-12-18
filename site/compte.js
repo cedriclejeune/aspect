@@ -215,9 +215,29 @@
     const mineList = Sheets.local.filter(p => !inCampOf(p, cid)).map(p => ({ p, mine: true }));
     const others = Object.values(Store.mj || {}).filter(d => d && d.p && !inCampOf(d.p, cid) && !Sheets.local.some(x => x.id === d.p.id)).map(d => ({ p: d.p, joueur: d.joueur }));
     const list = [...mineList, ...others];
+    // les PJ de la Compagnie (notes du MJ) qui n'ont pas encore de fiche dans cette campagne
+    const hasSheet = new Set([
+      ...Object.values(Store.mj || {}).filter(d => d && d.p && inCampOf(d.p, cid)).map(d => norm(d.p.nom || "")),
+      ...Sheets.local.filter(p => inCampOf(p, cid)).map(p => norm(p.nom || "")),
+      ...Object.values(Sheets.table || {}).filter(t => t && inCampOf(t, cid)).map(t => norm(t.nom || ""))]);
+    const sansFiche = (c.personnages || []).filter(p => p.statut === "PJ" && p.nom && !hasSheet.has(norm(p.nom)));
     openSheet(`<h3 class="st">Ajouter un Porteur à « ${esc(c.nom)} »</h3>
       <p class="muted">Vos Porteurs, et ceux de vos autres campagnes. Sa fiche reste la même dans toutes ses campagnes. Pour le Porteur d'un nouveau joueur, invitez-le : il l'ajoutera lui-même.</p>
-      <div class="list">${list.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.p.nom)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.mine ? "Le vôtre" : (x.joueur || "Libre"))}${campsOf(x.p).length ? " · " + campsOf(x.p).map(id => getCamp(id)?.nom).filter(Boolean).map(esc).join(", ") : ""}</span><button class="btn small" data-add="${esc(x.p.id)}">Ajouter</button></span></div></article>`).join("") || `<p class="empty">Aucun Porteur à ajouter.</p>`}</div>`, body => {
+      ${sansFiche.length ? `<h2 class="sec">PJ de la Compagnie sans fiche</h2>
+      <p class="hint" style="font-size:.85rem">Créez sa fiche, libre : vous pouvez la remplir, puis le joueur invité la prend avec « Jouer ce personnage ».</p>
+      <div class="list">${sansFiche.map(p => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(p.nom)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(p.role || "")}</span><button class="btn small" data-free-new="${esc(p.nom)}">Créer sa fiche</button></span></div></article>`).join("")}</div>
+      <h2 class="sec">Porteurs existants</h2>` : ""}
+      <div class="list">${list.map(x => `<article class="item" style="margin:0"><div class="item-h"><h3>${esc(x.p.nom)}</h3><span class="row" style="gap:6px"><span class="muted" style="font-size:.85rem">${esc(x.mine ? "Le vôtre" : (x.joueur || "Libre"))}${campsOf(x.p).length ? " · " + campsOf(x.p).map(id => getCamp(id)?.nom).filter(Boolean).map(esc).join(", ") : ""}</span><button class="btn small" data-add="${esc(x.p.id)}">Ajouter</button></span></div></article>`).join("") || (sansFiche.length ? `<p class="empty">Aucun autre Porteur.</p>` : `<p class="empty">Aucun Porteur à ajouter.</p>`)}</div>`, body => {
+      body.querySelectorAll("[data-free-new]").forEach(b => b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await dataReady;
+          const p = newCharacter(b.dataset.freeNew, "", cid);
+          p.maj = new Date().toISOString();
+          await C().createFree(cid, p);
+          toast("Fiche créée, libre. Invitez le joueur : il la prendra avec « Jouer ce personnage »."); closeSheet(); refreshCamp();
+        } catch (e) { b.disabled = false; toast("La fiche n'a pas pu être créée."); }
+      }));
       body.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", async () => {
         const pid = b.dataset.add, own = Sheets.local.find(p => p.id === pid);
         b.disabled = true;

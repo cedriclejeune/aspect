@@ -670,3 +670,60 @@ CHARACTERS = {  # the campaign's Bearers, drawn with gen_art.py --characters int
               "scale-mail apron, sandals. Standing straight, right hand holding a tall halberd upright, blade above his "
               "head, a pack of rolled scrolls on his back, ink stains on the sleeves",
 }
+
+
+NPCS = {  # the people the party met in campaign C1 (Archipel doc), drawn with gen_art.py --npcs into rules/art/npcs/
+    # with gen_art.CHARACTER_STYLE (the Bearers' ink, not the foes' caricature); the raven takes ANIMAL_STYLE.
+    "Chadbjorn": "a lanky, scrawny 15-year-old boy with a blond bowl cut and shaved sides, a long narrow face, a big "
+                 "Adam's apple, acne on the cheeks, lips pushed out in a pout, a loose open white tunic with "
+                 "embroidered collar and rolled sleeves on a hollow chest, a belt with a dangling end, baggy trousers, "
+                 "wrapped shins. Front view, chest puffed out, tapping his own jaw with a small hammer in the right hand",
+    "Toofig": "a small wiry boy of twelve with jug ears, a gap between the front teeth, spiky hair and a huge grin, a "
+              "patched wool cloak, a sling tucked in the belt, wrapped shins. Front view, standing, left hand holding "
+              "a walking staff taller than him planted beside his foot, right hand pressed flat on his chest",
+    "Akkar": "a broad-shouldered hunter in his forties with a square face, a broken nose, a short beard and a scar "
+             "pulling his upper lip, a fur mantle over a quilted jerkin, a hunting bow slung on the shoulder, a dead "
+             "hare hanging from the belt by its hind legs. Front view, standing feet apart, arms crossed, wary look",
+    "Clitaria": "an unearthly beautiful witch, long wavy hair woven with flowers, little bones and trinkets, a "
+                "knowing half smile, bare shoulders. Front view, standing in a big iron cauldron up to the waist, "
+                "steam curling up as a few strokes, both arms resting on the rim, the whole cauldron in clear view",
+    "Clitaria Homme": "Clitaria's glamour, seen as an unearthly beautiful man: long wavy hair woven with flowers, "
+                      "little bones and trinkets, a knowing half smile, bathing bare-chested. Front view, standing in "
+                      "a big iron cauldron, the water up to his waist, steam curling up as a few strokes, both arms "
+                      "resting on the rim, the whole cauldron in clear view",
+    "Clitaria Chignon": "Clitaria's glamour, androgynous: long wavy hair gathered in a loose bun, flowers and little "
+                        "bones pinned in it, a few strands falling, a soft feminine face with fuller lips and long "
+                        "lashes, a knowing half smile, a slim neck and narrow shoulders, bathing bare-chested. Front "
+                        "view, standing in a big iron cauldron, the water up to the waist, steam curling up as a few "
+                        "strokes, both arms resting on the rim, the whole cauldron in clear view",
+    "Clitaria Vraie": "a stooped very old woman with wrinkled spotted skin, a long thin pointed nose, a few teeth and "
+                      "wispy white hair, a shapeless dress and an apron smeared with garden soil. Front view, "
+                      "standing, knobbly hands holding a small garden trowel, a basket of roots at her feet",
+    "Loup de Clitaria": "a big shaggy grey wolf standing upright on its hind legs like a cook, an apron tied round "
+                        "its waist, a calm dignified look. Front view, right paw holding an iron frying pan with "
+                        "eggs and bacon by its handle, left paw holding a wooden spatula",
+    "Marchand nain": "a short pot-bellied dwarf shopkeeper with a bulbous nose, bushy eyebrows and a long braided "
+                     "beard tucked into his belt, a leather apron, rolled sleeves. Front view, standing beside sacks "
+                     "and a coil of rope, one hand on his heart, the other palm up, a mock-offended look",
+    "Faux orphelins": "three grimy little children in rags, gap-toothed cheeky grins, tangled hair, bare feet, side "
+                      "by side. The left one holds out a crudely carved wooden charm, the middle one a half-eaten "
+                      "jar of jam, the right one an open empty palm. Front view, all three whole",
+    "Mere des orphelins": "a sturdy woman with flour-dusted forearms, a round red face drawn in line only, a loose "
+                          "bun with escaping strands, a plain dress and a stained apron. Front view, standing, both "
+                          "fists on her hips, one eyebrow raised, unimpressed",
+    "Corbeau": "a huge raven four times the size of a normal one, ruffled feathers drawn in outline, a heavy beak "
+               "holding a small shiny pebble, a tiny flame burning in each pupil, perched on a thick wooden yard "
+               "with a bit of rope. Side view, the whole bird in clear view",
+    "Ormr": "a tall upright man who looks about sixty, ash-grey hair to the shoulders, very pale eyes, a long narrow "
+            "face with a deep line at one corner of the mouth, a wool mantle trimmed with fur over a long tunic. Front "
+            "view, standing, left hand pressed on his side, right hand raising a drinking horn, a calm smile",
+    "Asta": "a thin 15-year-old girl with freckles, a strong nose, a stubborn frown and an unruly lock of hair over "
+            "the brow, a plain wool dress and a belt with a knife. Front view, standing, right hand resting flat on "
+            "a waist-high rune stone beside her, a thin wisp of smoke rising from under her palm",
+    "Aelweth": "a very tall slender elf woman, ageless angular face with high cheekbones, long frost-white hair, "
+               "large calm eyes, long pointed ears, a long hooded mantle with a pine-branch brooch. Front view, "
+               "standing very still, hands folded in front of her",
+    "Ulfar": "a stocky old skald with a wild white beard, a bulbous drinker's nose, bushy brows and a missing tooth, a "
+             "patched tunic and a fur vest. Front view, standing, a small lyre held against the chest, plucking it, "
+             "mouth open in song, above his head a longship drawn as curling smoke",
+}

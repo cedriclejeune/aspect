@@ -316,6 +316,13 @@
         await F.updateDoc(d("persos", pid), { campagnes: cids, mjs: mjsFor(cids, v.mjs) });
         await F.setDoc(d("campagnes", cid, "table", pid), pack({ ...proj(withCamps(v.p, cids), v.joueur), campagne: cid, campagnes: cids }));
       },
+      // MJ : créer dans sa campagne une fiche libre (personne ne la joue encore) ; un joueur invité la prendra
+      async createFree(cid, p) {
+        if (!MJ.has(cid)) throw new Error("pas MJ");
+        const cids = [cid], pp = withCamps(p, cids), maj = p.maj || new Date().toISOString();
+        await F.setDoc(d("persos", p.id), pack({ p: pp, uid: null, joueur: "", maj, campagnes: cids, mjs: mjsFor(cids, [ME]) }));
+        await writeTables(p.id, proj(pp, ""), cids, false);
+      },
       async detach(cid, pid) {
         const v = seen.get(pid); if (!v) throw new Error("introuvable");
         const cids = (v.campagnes || []).filter(x => x !== cid);

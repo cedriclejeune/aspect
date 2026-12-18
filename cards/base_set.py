@@ -47,7 +47,7 @@ CALLINGS = [
     calling("Performer", ("DEX", "WIL"), 10, 35,
             "**Presence:** your checks to perform, persuade and deceive add both DEX and WIL."),
     calling("Sage", ("INT", "WIL"), 9, 35, 
-            "**Weak Spot (½ WIL/L.R.):** when you cast a spell at a single creature, it targets the creature's lowest Defense instead of the one the spell names, with +½ INT to hit. Your checks to recall lore add both INT and WIL."),
+            "**Stillness (½ INT/L.R.):** when you finish a short rest, you can regain no HP from it and regain spell points equal to your WIL instead. Your checks to recall lore add both INT and WIL."),
     # the second Calling of each pair: same +2 / +2, another perk, HP and Speed
     calling("Brawler", ("STR", "DEX"), 14, 30,
             "**Scrapper:** +STR to hit with Grapples and Shoves.",
