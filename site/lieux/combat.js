@@ -562,17 +562,17 @@
       if (AUTHHP[a.id] !== undefined && AUTHHP[a.id] !== a.hp) PJ()?.setHP(byId(a.id) || a, a.hp);   // le MJ a changé ses PV : la fiche suit
       AUTHHP[a.id] = a.hp;
     }
-    drawAO(); drawDeath(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); }
+    drawAO(); drawDeath(); jbtn(); if (OPEN && !L?.tour?.log?.length) { OPEN = false; drawJ(); } if (RESET && !L?.tour?.log?.length) { RESET = false; drawR(); }
     return r;
   };
 
   /* ---------- le journal du MJ : chaque changement, avec l'état d'avant ---------- */
-  let JRN = [], PREV = null, OPEN = false;
+  let JRN = [], PREV = null, OPEN = false, RESET = false;
   const KEYS = ["x", "y", "hp", "state", "hidden"];
   const pick = () => ({ items: Object.fromEntries(L.items.filter(isUnit).map(u => [u.id, { label: u.label, ...Object.fromEntries(KEYS.map(k => [k, k === "hp" ? hpOf(u) : u[k] ?? null])) }])),
     act: { ...(L.tour?.act || {}) }, react: { ...(L.tour?.react || {}) }, ph: TR.key(L.tour) });
   const full = () => JSON.stringify({ ...L, hour: undefined });
-  function begin() { JRN = [{ id: 0, txt: T("Début du combat", "Start of combat"), before: full(), ch: null, at: Date.now() }]; PREV = null; NOTE = null; keep(); }
+  function begin() { JRN = [{ id: 0, txt: T("Début du combat", "Start of combat"), before: full(), pj: PJ()?.snap?.() || null, ch: null, at: Date.now() }]; PREV = null; NOTE = null; keep(); }
   function describe(ch) {
     const s = [];
     for (const [id, f] of Object.entries(ch.items)) {
@@ -624,6 +624,41 @@
     changed(); record(); keep(); drawJ();
     toast(T("Retour à cet instant du combat.", "Back to this moment of the fight."));
   }
+  /* le Reset : tout revient à l'état de départ du journal (carte, PV, états, round, actions), fiches comprises ;
+     en option, tout le monde à ses PV max et un repos long pour les Porteurs, sans jet de Rune dormante */
+  function reset(rest) {
+    const s = JRN[0]; if (!s) return;
+    const lid = L.lid; L = JSON.parse(s.before); if (lid) L.lid = lid;
+    const pj = PJ();
+    if (pj) {
+      if (s.pj && pj.restore) pj.restore(s.pj);
+      for (const u of L.items) { if (!isUnit(u) || sideOf(u) !== "hero") continue; const p = pj.pjOf(u); if (!p) continue;
+        if (s.pj?.[p.id]) u.hp = p.pv.actuel; else pj.setHP(u, hpOf(u)); }   // un journal plus ancien, sans les fiches : au moins les PV de la carte
+    }
+    if (rest) for (const u of L.items) {
+      if (!isUnit(u)) continue;
+      const p = pj?.pjOf?.(u); if (p) pj.longRest(p);
+      u.hp = hpMax(u); if (u.state === "dead" || u.state === "down") u.state = null; u.saves = { ok: 0, ko: 0 }; u.stable = false;
+    }
+    PREV = null; lastFull = null; NOTE = null;
+    JRN = [{ id: 0, txt: rest ? T("Combat réinitialisé · PV au maximum, repos long", "Combat reset · full HP, long rest") : T("Combat réinitialisé", "Combat reset"), before: full(), pj: pj?.snap?.() || null, ch: null, at: Date.now() }];
+    RESET = false; drawR(); changed(); record(); keep(); drawJ();
+    toast(rest ? T("Combat remis au début, PV au maximum et repos long.", "Fight back to the start, full HP and a long rest.") : T("Combat remis au début.", "Fight back to the start."));
+  }
+  const rbox = document.createElement("div"); rbox.id = "resetbox"; rbox.hidden = true; document.body.append(rbox);
+  function drawR() {
+    if (player() || !RESET || !JRN.length) { rbox.hidden = true; return; }
+    rbox.hidden = false;
+    rbox.innerHTML = `<b>↺ ${T("Réinitialiser le combat", "Reset the fight")}</b>
+      <p>${T("Tout revient comme au début du combat enregistré par le journal : positions, PV, états, round et actions. Les fiches des Porteurs aussi (PV, utilisations, Ardeur, points de sort) ; les potions bues ne reviennent pas.", "Everything goes back to the start of the fight saved by the log: positions, HP, conditions, round and actions. The Bearers' sheets too (HP, uses, Resolve, spell points); potions drunk don't come back.")}</p>
+      <label><input type="checkbox" data-rrest> ${T("Remettre tous les PV au maximum et faire un repos long, sans risque qu'une Rune devienne dormante", "Restore all HP and take a long rest, with no risk of a Rune going dormant")}</label>
+      <div class="rr"><button class="pri" data-rgo="1">${T("Réinitialiser", "Reset")}</button><button data-rno="1">${T("Annuler", "Cancel")}</button></div>`;
+  }
+  rbox.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.rno) { RESET = false; drawR(); jbtn(); }
+    if (b.dataset.rgo) reset(!!rbox.querySelector("[data-rrest]")?.checked);
+  });
   function undo(i) {
     const e = JRN[i]; if (!e?.ch || e.undone) return;
     for (const [id, f] of Object.entries(e.ch.items)) {
@@ -677,6 +712,9 @@
     let b = t.querySelector("[data-journal]");
     if (!b) { const row = t.querySelector(".rw:last-child"); if (!row) return; row.insertAdjacentHTML("afterbegin", `<button class="tb" data-journal="1">📜 ${T("Journal", "Log")}</button>`); b = t.querySelector("[data-journal]"); b.onclick = ev => { ev.stopPropagation(); OPEN = !OPEN; drawJ(); jbtn(); }; }
     b.setAttribute("aria-pressed", OPEN);
+    let r = t.querySelector("[data-creset]");
+    if (!r) { b.insertAdjacentHTML("afterend", `<button class="tb" data-creset="1" title="${T("Remettre le combat à son début", "Put the fight back to its start")}">↺ ${T("Reset", "Reset")}</button>`); r = t.querySelector("[data-creset]"); r.onclick = ev => { ev.stopPropagation(); RESET = !RESET; drawR(); jbtn(); }; }
+    r.setAttribute("aria-pressed", RESET);
   }
 
   document.head.insertAdjacentHTML("beforeend", `<style>
@@ -723,6 +761,9 @@
   #journal .t{color:var(--givre);font-size:.75rem}#journal .a{grid-column:2;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
   #journal .a button{font:inherit;font-size:.72rem;border:1px solid var(--roche);background:none;color:inherit;border-radius:999px;padding:1px 8px;cursor:pointer}
   #journal .a input{width:52px;font:inherit;font-size:.78rem}
+  #resetbox{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:61;width:min(420px,calc(100vw - 24px));background:#fbf6e9;color:#2b1d12;border:2px solid #8a1c1c;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.88rem}
+  #resetbox p{margin:5px 0 8px;font-size:.82rem;opacity:.85}#resetbox label{display:flex;gap:7px;align-items:flex-start}
+  #resetbox .rr{display:flex;gap:6px;margin-top:10px}#resetbox button{font:inherit;font-size:.82rem;border:1px solid #8a1c1c;background:none;border-radius:999px;padding:3px 12px;cursor:pointer;color:inherit}#resetbox .pri{background:#8a1c1c;color:#fbf6e9}
   </style>`);
 
   /* ---------- les habiletés de zone (6.6, 9.4) : un gabarit posé sur la carte ----------

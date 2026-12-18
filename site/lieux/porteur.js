@@ -122,6 +122,36 @@
     save(p, x => { x.ardeur = { ...(x.ardeur || {}) }; x.ardeur.depense = dep != null ? dep : (+x.ardeur.depense || 0) + n; });
   }
   // un consommable utilisé (potion…) : un de moins dans la fiche
+  /* ---------- le Reset du combat (combat.js) : l'état des fiches au début du combat, et le repos long ---------- */
+  const usesMap = p => { const u = {}; if (p.des) { for (const x of Object.values(p.des.fx || {})) if (x.max != null && x.id) u[x.id] = x.max - x.left; for (const o of p.des.opts || []) if (o.uses && o.src) u[o.src] = o.uses.max - o.uses.left; } return u; };
+  window.LieuxPJ.snap = () => Object.fromEntries(PJ.map(p => [p.id, { hp: p.pv.actuel, temp: p.pv.temp, ardeur: p.ardeur ? p.ardeur[0] : null, sorts: p.sorts ? p.sorts[0] : null,
+    fx: Object.fromEntries(Object.entries(p.des?.fx || {}).filter(([, x]) => x.max != null).map(([k, x]) => [k, x.left])),
+    ou: Object.fromEntries((p.des?.opts || []).filter(o => o.uses).map(o => [o.key, o.uses.left])) }]));
+  // remet chaque fiche comme au début du combat : PV, utilisations, Ardeur, points de sort (les potions bues ne reviennent pas)
+  window.LieuxPJ.restore = snap => {
+    for (const p of PJ) {
+      const s = snap?.[p.id]; if (!s) continue;
+      p.pv.actuel = s.hp; p.pv.temp = s.temp;
+      if (p.ardeur && s.ardeur != null) { p.ardeur[0] = s.ardeur; if (p.des) p.des.ardeur = s.ardeur; }
+      if (p.sorts && s.sorts != null) p.sorts[0] = s.sorts;
+      for (const [k, v] of Object.entries(s.fx || {})) if (p.des?.fx?.[k]) p.des.fx[k].left = v;
+      for (const o of p.des?.opts || []) if (o.uses && s.ou?.[o.key] != null) o.uses.left = s.ou[o.key];
+      const hp = s.hp, temp = s.temp, uses = usesMap(p), dep = p.ardeur ? p.ardeur[1] - p.ardeur[0] : null, sdep = p.sorts ? p.sorts[1] - p.sorts[0] : null;
+      save(p, f => { f.pv = { ...(f.pv || {}), actuel: hp, temp }; f.uses = { ...(f.uses || {}), ...uses }; if (dep != null) f.ardeur = { ...(f.ardeur || {}), depense: dep }; if (sdep != null) f.sorts = { ...(f.sorts || {}), depense: sdep }; });
+    }
+    syncAll();
+  };
+  // un repos long sans jet de Rune dormante : PV au maximum, points de sort, Ardeur et utilisations rendus, jets contre la mort effacés
+  window.LieuxPJ.longRest = p => {
+    if (!p) return;
+    p.pv.actuel = p.pv.max; p.pv.temp = 0; p.morts = { ok: 0, ko: 0 };
+    if (p.sorts) p.sorts[0] = p.sorts[1];
+    if (p.ardeur) { p.ardeur[0] = p.ardeur[1]; if (p.des) p.des.ardeur = p.ardeur[1]; }
+    for (const x of Object.values(p.des?.fx || {})) if (x.max != null) x.left = x.max;
+    for (const o of p.des?.opts || []) if (o.uses) o.uses.left = o.uses.max;
+    const max = p.pv.max;
+    save(p, f => { delete f.charges; f.pv = { ...(f.pv || {}), actuel: max, temp: 0 }; f.sorts = { ...(f.sorts || {}), depense: 0 }; f.ardeur = { ...(f.ardeur || {}), depense: 0 }; f.morts = { ok: 0, ko: 0 }; f.uses = {}; });
+  };
   function consume(p, o) { if (o.qty == null || o.qty <= 0) return false; o.qty--; const n = o.qty; save(p, x => setQty(x, o.src, n)); return true; }
 
   /* ---------- le jet en préparation : les règles du lanceur de dés du manuel ----------
